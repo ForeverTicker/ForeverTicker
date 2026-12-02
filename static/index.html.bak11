@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverTicker — WoW: Forever Market Terminal</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #0b1220; --surface: #111a2e; --surface2: #16213a; --border: #23314f;
+    --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --accent-bg: rgba(56,189,248,0.14);
+    --up: #10b981; --up-bg: rgba(16,185,129,0.15);
+    --down: #f43f5e; --down-bg: rgba(244,63,94,0.15);
+    --warn: #f59e0b; --warn-bg: rgba(245,158,11,0.15);
+  }
+  [data-theme="light"] {
+    --bg: #f1f5f9; --surface: #ffffff; --surface2: #f8fafc; --border: #cbd5e1;
+    --text: #0f172a; --muted: #64748b; --accent: #0284c7; --accent-bg: rgba(2,132,199,0.12);
+    --up: #059669; --up-bg: rgba(5,150,105,0.12);
+    --down: #e11d48; --down-bg: rgba(225,29,72,0.12);
+    --warn: #d97706; --warn-bg: rgba(217,119,6,0.12);
+  }
+  * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 18px; transition: background .2s, color .2s; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+
+  /* Top Navigation */
+  .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .brand-row { display: flex; align-items: center; gap: 10px; }
+  .logo-box { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #2dd4bf, #0ea5e9); display: grid; place-items: center; font-weight: 900; color: #0b1220; font-size: 16px; }
+  .brand { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
+  .live-pill { font-size: 0.68rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--up-bg); color: var(--up); border: 1px solid var(--up); letter-spacing: 0.05em; }
+
+  .nav-tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); padding: 3px; border-radius: 10px; }
+  .nav-tab { padding: 6px 12px; border-radius: 7px; border: none; background: transparent; color: var(--muted); font-weight: 700; font-size: 0.82rem; cursor: pointer; }
+  .nav-tab.active { background: var(--accent); color: #0b1220; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: relative; }
+  input, select, button {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 9px; padding: 7px 11px; font-size: 0.84rem;
+  }
+  input#search { width: 240px; }
+  button { cursor: pointer; font-weight: 600; }
+  button.active { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+  button.ma-active { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+
+  #results {
+    position: absolute; top: 40px; left: 0; width: 320px; max-height: 360px; overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 14px 30px rgba(0,0,0,0.45); z-index: 90; display: none;
+  }
+  .res-item { padding: 8px 12px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); }
+  .res-item:hover { background: var(--surface2); }
+  .res-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .res-icon { width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--border); object-fit: cover; flex-shrink: 0; }
+
+  /* Quote Header */
+  .quote-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .item-id-block { display: flex; align-items: center; gap: 14px; }
+  
+.item-icon-wrap { position: relative; cursor: pointer; }
+.item-tooltip {
+  position: fixed; z-index: 200; width: 290px;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: 12px;
+  padding: 12px 14px; box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+  pointer-events: none; display: none; font-size: 0.82rem; line-height: 1.45;
+}
+.tt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.tt-title { font-weight: 800; font-size: 0.96rem; }
+.tt-id { font-size: 0.72rem; color: var(--muted); font-weight: 700; }
+.tt-type { color: var(--accent); font-weight: 600; font-size: 0.76rem; margin-bottom: 8px; }
+.tt-row { display: flex; justify-content: space-between; padding: 3px 0; border-top: 1px solid var(--border); }
+.tt-row span:first-child { color: var(--muted); }
+.tt-row b { font-variant-numeric: tabular-nums; }
+.tt-note { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 0.74rem; color: var(--muted); }
+
+  .item-icon-wrap {
+    width: 54px; height: 54px; border-radius: 12px; background: var(--surface2);
+    border: 2px solid #6366f1; overflow: hidden; display: grid; place-items: center;
+    box-shadow: 0 0 18px rgba(99,102,241,0.28); flex-shrink: 0;
+  }
+  .item-icon-wrap img { width: 100%; height: 100%; object-fit: cover; }
+  .item-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .item-title { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; }
+  .id-tag { font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); }
+  .item-sub { color: var(--muted); font-size: 0.85rem; margin-top: 3px; }
+  .price-block { text-align: right; }
+  .price-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+  .price-big { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .chg-pill { font-size: 0.82rem; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid transparent; }
+  .chg-pill.up { background: var(--up-bg); color: var(--up); border-color: var(--up); }
+  .chg-pill.down { background: var(--down-bg); color: var(--down); border-color: var(--down); }
+  .scan-sub { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+
+  /* Chart Card */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .btn-group { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+  .ohlc-bar {
+    font-size: 0.78rem; color: var(--muted); background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; margin-bottom: 10px; display: inline-flex; flex-wrap: wrap; gap: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ohlc-bar b { color: var(--text); }
+  #chart { width: 100%; height: 400px; }
+
+  /* 4 Stat Cards */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .stat-top { display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-main { font-size: 1.25rem; font-weight: 800; margin: 8px 0 6px; font-variant-numeric: tabular-nums; }
+  .range-track { height: 6px; background: var(--surface2); border-radius: 999px; position: relative; overflow: hidden; margin: 8px 0 6px; }
+  .range-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #2dd4bf); border-radius: 999px; }
+  .stat-foot { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); }
+  .sig-badge { display: inline-block; font-size: 0.78rem; font-weight: 800; padding: 5px 10px; border-radius: 8px; margin: 8px 0 6px; }
+  .sig-up { background: var(--up-bg); color: var(--up); border: 1px solid var(--up); }
+  .sig-down { background: var(--down-bg); color: var(--down); border: 1px solid var(--down); }
+  .sig-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+
+  /* Tables */
+  .table-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .table-title { font-size: 1rem; font-weight: 800; }
+  .table-sub { font-size: 0.78rem; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 11px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  tr.click-row { cursor: pointer; }
+  tr.click-row:hover { background: var(--surface2); }
+  .num { text-align: right; }
+  .pill { font-size: 0.7rem; font-weight: 800; padding: 3px 9px; border-radius: 6px; display: inline-block; }
+  .pill-profit { background: var(--up-bg); color: var(--up); border: 1px solid var(--up); }
+  .pill-tight { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+  .pill-loss { background: var(--down-bg); color: var(--down); border: 1px solid var(--down); }
+  .pill-none { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+  .prof-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .footer { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-top: 10px; flex-wrap: wrap; gap: 8px; }
+  .hidden { display: none !important; }
+
+  .overlay-toggle { transition: all 0.15s ease; cursor: pointer; }
+  .overlay-toggle:not(.ma-active):not(.us-active) { opacity: 0.48; text-decoration: line-through; }
+  .overlay-toggle.us-active { background: rgba(192,132,252,0.16) !important; border-color: rgba(192,132,252,0.55) !important; color: #e9d5ff !important; }
+  .res-item.kb-active { background: rgba(56,189,248,0.16) !important; }
+  .chart-wrap { position: relative; }
+  .supply-badge {
+    position: absolute; left: 10px; bottom: 28px; z-index: 5; pointer-events: none;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;
+    color: #7dd3fc; background: rgba(15,23,42,0.78); border: 1px solid rgba(56,189,248,0.28);
+  }
+  .supply-badge i { display: inline-block; width: 8px; height: 10px; border-radius: 2px; background: rgba(56,189,248,0.55); }
+
+  .axis-pill {
+    position: absolute; right: 2px; z-index: 6; pointer-events: none;
+    transform: translateY(-50%); display: none; align-items: baseline; gap: 4px;
+    padding: 2px 6px; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    font-size: 0.72rem; font-weight: 800; white-space: nowrap;
+  }
+  .axis-pill .lbl { font-size: 0.63rem; font-weight: 700; opacity: 0.92; }
+  .axis-pill.live { background: #0284c7; border: 1px solid #38bdf8; color: #f8fafc; z-index: 7; }
+  .axis-pill.live .lbl { color: #fde047; }
+  .axis-pill.srv  { background: #854d0e; border: 1px solid #facc15; color: #fef9c3; }
+  .axis-pill.us   { background: #581c87; border: 1px solid #c084fc; color: #f3e8ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand-row">
+      <div class="logo-box">FT</div>
+      <div class="brand">ForeverTicker</div>
+      <span class="live-pill">LIVE</span>
+      <div class="nav-tabs">
+        <button class="nav-tab active" id="tabTerminal">Market Terminal</button>
+        <button class="nav-tab" id="tabCrafts">Crafting Profits (288)</button>
+      </div>
+    </div>
+    <div class="controls">
+      <input id="search" type="text" placeholder="Search any item (e.g. Black Lotus)..." autocomplete="off" />
+      <div id="results"></div>
+      <select id="house">
+        <option value="113">US PvP • Horde</option>
+        <option value="110">US PvP • Alliance</option>
+        <option value="114">US PvE • Horde</option>
+        <option value="111">US PvE • Alliance</option>
+      </select>
+      <button id="btnFmt" title="Toggle Gold/Silver vs Decimal">10g 21s</button>
+      <button id="btnTheme" title="Toggle Dark/Light">☀ Light</button>
+    </div>
+  </div>
+
+  <!-- VIEW 1: MARKET TERMINAL -->
+  <div id="viewTerminal">
+    <div class="quote-header">
+      <div class="item-id-block">
+        <div class="item-icon-wrap" id="iconWrap"><span>✦</span></div>
+        <div class="item-tooltip" id="itemTooltip"></div>
+        <div>
+          <div class="item-name-row">
+            <span class="item-title" id="itemName">Loading...</span>
+            <span class="id-tag" id="itemIdTag">#13468</span>
+          </div>
+          <div class="item-sub" id="itemMeta">Connecting to live SQLite feed...</div>
+        </div>
+      </div>
+      <div class="price-block">
+        <div class="price-row">
+          <span class="price-big" id="priceBig">--</span>
+          <span class="chg-pill up" id="priceChg">--</span>
+        </div>
+        <div class="scan-sub" id="scanSub">--</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="btn-group">
+          <button class="tf" data-mode="1D">1D</button>
+          <button class="tf active" data-mode="7D">7D</button>
+          <button class="tf" data-mode="14D">14D</button>
+          <button class="tf" data-mode="30D">30D</button>
+          <span style="width:8px"></span>
+          <span style="font-size:0.70rem;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-right:4px">OVERLAYS (CLICK)</span>
+          <button id="btnMA" class="overlay-toggle ma-active" title="Click to toggle rolling average of this server's AH prices">● Avg Server Price</button>
+          <button id="btnUSAvg" class="overlay-toggle us-active" title="Click to toggle avg sale price across all US realms &amp; factions">┄ US Realm Avg</button>
+        </div>
+        <div class="btn-group">
+          <span style="font-size:0.72rem;color:var(--muted);font-weight:700;margin-right:4px">PRICE FILTER</span>
+          <button id="btnP5" class="active">5th-Pct Clean</button>
+          <button id="btnRaw">Raw Min Buyout</button>
+        </div>
+      </div>
+
+      <div class="ohlc-bar" id="ohlcBar">Hover chart to inspect Live AH, Supply &amp; Averages</div>
+      <div class="chart-wrap"><div id="chart"></div><div class="supply-badge"><i></i><span>Supply (AH qty)</span></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div></div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-top"><span>Day Range</span><span>Last 24h</span></div>
+        <div class="stat-main" id="stDayRange">--</div>
+        <div class="range-track"><div class="range-fill" id="barDay" style="width:50%"></div></div>
+        <div class="stat-foot"><span>Low</span><b id="pctDay">--</b><span>High</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>14D Range</span><span>Rolling 14d</span></div>
+        <div class="stat-main" id="st14Range">--</div>
+        <div class="range-track"><div class="range-fill" id="bar14" style="width:50%"></div></div>
+        <div class="stat-foot"><span>14D Low</span><b id="pct14">--</b><span>14D High</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>Active Supply</span><span>AH Depth</span></div>
+        <div class="stat-main"><span id="stQty">--</span> <span style="font-size:0.8rem;color:var(--muted);font-weight:600">listed</span></div>
+        <div id="stSupDelta" class="stat-foot">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>Market Signal</span><span>vs 7D Avg</span></div>
+        <div id="stSigBadge" class="sig-badge sig-up">--</div>
+        <div class="stat-foot" id="stSigSub">--</div>
+      </div>
+    </div>
+
+    <div class="card" id="marginCard">
+      <div class="table-head">
+        <div class="table-title" id="marginTitle">Live Crafting Margins</div>
+        <div class="table-sub" id="marginSub">Net profit includes 5% AH cut • Powered by your Master Sheet</div>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead id="marginHead"></thead>
+          <tbody id="marginBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 2: ALL 288 CRAFTING PROFITS -->
+  <div id="viewCrafts" class="hidden">
+    <div class="card">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Master Sheet Live Crafting Profits (All 8 Professions • Skill 125–300)</div>
+          <div class="table-sub">Calculated live from your SQLite Blizzard API ticks + Master Sheet vendor prices (click any row to open its chart)</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="demandFilter" onchange="renderCraftsTable()"><option value="0">All Demand</option><option value="0.01">Active (&gt;0/day)</option><option value="1">Fast (&ge;1/day)</option><option value="5">High Vol (&ge;5/day)</option></select><select id="craftSort" onchange="renderCraftsTable()"><option value="profit">Sort: Net Profit</option><option value="sold">Sort: Sold/Day</option><option value="rate">Sort: Sale Rate</option><option value="roi">Sort: ROI %</option></select><input id="craftFilter" type="text" placeholder="Filter craft name..." style="width:210px" /></div>
+      </div>
+      <div class="prof-filters" id="profFilters"></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Craft Item</th>
+              <th>Profession</th>
+              <th class="num">Craft Cost</th>
+              <th class="num">AH Sell Price</th>
+              <th class="num">Net Profit (5% Cut)</th>
+              <th class="num">ROI %</th>
+              <th class="num">Sold/Day</th>
+              <th class="num">Sale Rate</th>
+              <th class="num">Status</th>
+            </tr>
+          </thead>
+          <tbody id="craftsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>ForeverTicker • Bare-Metal Blizzard API + Master Sheet Engine</span>
+    <span>Charts powered by TradingView Lightweight Charts (Apache 2.0)</span>
+  </div>
+</div>
+
+<script>
+let currentItemId = 13468; // Black Lotus
+let currentHouseId = 113;
+let currentMode = "7D";
+let showMA = true;
+let showUSAvg = true;
+let usAvgSeries = null;
+let useP5 = true;
+let useDecimal = false;
+let lastData = null;
+let allCrafts = [];
+let selectedProf = "All";
+
+const chartEl = document.getElementById("chart");
+let chart, mainSeries, maSeries, volSeries;
+
+function buildChart() {
+  if (chart) chart.remove();
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  chart = LightweightCharts.createChart(chartEl, {
+    layout: { background: { color: isLight ? "#ffffff" : "#111a2e" }, textColor: isLight ? "#475569" : "#94a3b8" },
+    grid: { vertLines: { color: isLight ? "#e2e8f0" : "#1e293b" }, horzLines: { color: isLight ? "#e2e8f0" : "#1e293b" } },
+    timeScale: { timeVisible: true, secondsVisible: false, borderColor: isLight ? "#cbd5e1" : "#23314f" },
+    rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f" },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  });
+  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
+  volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
+  mainSeries = null; maSeries = null;
+}
+buildChart();
+
+function fmtGold(c) {
+  if (c == null) return "--";
+  const neg = c < 0 ? "-" : "";
+  const a = Math.abs(Math.round(c));
+  if (useDecimal) return `${neg}${(a / 10000).toFixed(2)}g`;
+  const g = Math.floor(a / 10000);
+  const s = Math.floor((a % 10000) / 100);
+  const cop = a % 100;
+  if (g > 0) return `${neg}${g}g ${String(s).padStart(2,"0")}s`;
+  if (s > 0) return `${neg}${s}s ${String(cop).padStart(2,"0")}c`;
+  return `${neg}${cop}c`;
+}
+
+function pillClass(st) {
+  if (st === "PROFIT") return "pill pill-profit";
+  if (st === "TIGHT") return "pill pill-tight";
+  if (st === "LOSS") return "pill pill-loss";
+  return "pill pill-none";
+}
+
+function fmtAsOf(tsSec) {
+  if (!tsSec) return "";
+  const dt = new Date(tsSec * 1000);
+  const mins = Math.max(0, Math.round((Date.now() - dt.getTime()) / 60000));
+  const ago = mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : `${Math.floor(mins / 60)}h ${mins % 60}m ago`;
+  const tStr = dt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return `as of ${tStr} (${ago})`;
+}
+
+function fmtGoldAxis(g) {
+  const c = Math.round(g * 10000);
+  if (!isFinite(c) || c <= 0) return "0c";
+  const go = Math.floor(c / 10000), si = Math.floor((c % 10000) / 100), co = c % 100;
+  if (go >= 100) return `${go.toLocaleString()}g`;
+  if (go > 0) return si > 0 ? `${go}g ${si}s` : `${go}g`;
+  if (si > 0) return co > 0 ? `${si}s ${co}c` : `${si}s`;
+  return `${co}c`;
+}
+
+function renderChart() {
+  if (!lastData) return;
+  if (mainSeries) { chart.removeSeries(mainSeries); mainSeries = null; }
+  if (maSeries) { chart.removeSeries(maSeries); maSeries = null; }
+  if (usAvgSeries) { chart.removeSeries(usAvgSeries); usAvgSeries = null; }
+
+  const curved = (window.LightweightCharts && LightweightCharts.LineType && LightweightCharts.LineType.Curved != null)
+    ? LightweightCharts.LineType.Curved : 0;
+  const pf = { type: "custom", minMove: 0.0001, formatter: fmtGoldAxis };
+
+  if (!window._ftStyled) {
+    window._ftStyled = true;
+    chart.applyOptions({
+      grid: { vertLines: { color: "rgba(148,163,184,0.07)" }, horzLines: { color: "rgba(148,163,184,0.09)" } },
+      crosshair: {
+        vertLine: { color: "rgba(56,189,248,0.45)", width: 1, style: 2, labelBackgroundColor: "#1e293b" },
+        horzLine: { color: "rgba(56,189,248,0.45)", width: 1, style: 2, labelBackgroundColor: "#1e293b" },
+      },
+      rightPriceScale: { borderColor: "rgba(148,163,184,0.16)" },
+      timeScale: { borderColor: "rgba(148,163,184,0.16)" },
+    });
+  }
+
+  const useDaily = currentMode !== "1D" && lastData.daily.length >= 2;
+  const points = (useDaily
+    ? lastData.daily.map(d => ({ time: d.day, value: d.close_c / 10000, vol: d.avg_qty }))
+    : lastData.hourly.map(h => ({ time: h.ts, value: (useP5 ? h.p5_copper : h.min_copper) / 10000, vol: h.total_qty }))).filter(p => p.value > 0);
+  if (!points.length) return;
+
+  mainSeries = chart.addAreaSeries({
+    lineColor: "#38bdf8",
+    topColor: "rgba(56,189,248,0.38)",
+    bottomColor: "rgba(56,189,248,0.01)",
+    lineWidth: 2.5,
+    lineType: curved,
+    crosshairMarkerVisible: true,
+    crosshairMarkerRadius: 5,
+    crosshairMarkerBorderWidth: 2,
+    crosshairMarkerBorderColor: "#0b1220",
+    crosshairMarkerBackgroundColor: "#38bdf8",
+    lastValueVisible: false,
+    priceLineVisible: true,
+    priceFormat: pf,
+  });
+  mainSeries.setData(points.map(p => ({ time: p.time, value: p.value })));
+  volSeries.setData(points.map(p => ({ time: p.time, value: p.vol, color: "rgba(56,189,248,0.20)" })));
+
+  // High / Low markers on the line
+  let hiIdx = 0, loIdx = 0;
+  points.forEach((p, i) => {
+    if (p.value > points[hiIdx].value) hiIdx = i;
+    if (p.value < points[loIdx].value) loIdx = i;
+  });
+  if (points.length >= 3 && points[hiIdx].value !== points[loIdx].value) {
+    const mk = [
+      { idx: hiIdx, time: points[hiIdx].time, position: "aboveBar", color: "#34d399", shape: "circle", text: "Hi " + fmtGoldAxis(points[hiIdx].value) },
+      { idx: loIdx, time: points[loIdx].time, position: "belowBar", color: "#fb7185", shape: "circle", text: "Lo " + fmtGoldAxis(points[loIdx].value) },
+    ].sort((a, b) => a.idx - b.idx);
+    mainSeries.setMarkers(mk);
+  }
+
+  window._lastMaVal = null;
+  if (showMA && points.length >= 2) {
+    maSeries = chart.addLineSeries({
+      color: "#facc15", lineWidth: 2, lineType: curved,
+      priceLineVisible: false, lastValueVisible: false, title: "",
+      crosshairMarkerRadius: 4, priceFormat: pf,
+    });
+    const win = useDaily ? 7 : 24;
+    const maPts = points.map((p, idx) => {
+      const slice = points.slice(Math.max(0, idx - win + 1), idx + 1);
+      return { time: p.time, value: slice.reduce((s, x) => s + x.value, 0) / slice.length };
+    });
+    window._lastMaVal = maPts.length ? maPts[maPts.length - 1].value : null;
+    maSeries.setData(maPts);
+  }
+
+  const usC = lastData.tsm ? (lastData.tsm.avg_sale_price || 0) : 0;
+  if (showUSAvg && usC > 0) {
+    usAvgSeries = chart.addLineSeries({
+      color: "#c084fc", lineWidth: 2, lineStyle: 2,
+      priceLineVisible: true, lastValueVisible: false, title: "",
+      crosshairMarkerVisible: false, priceFormat: pf,
+    });
+    usAvgSeries.setData(points.map(p => ({ time: p.time, value: usC / 10000 })));
+  }
+
+  const bar = document.getElementById("ohlcBar");
+  const lastP = points[points.length - 1];
+  const defaultBar = () => {
+    bar.innerHTML =
+      `<span>Live AH: <b style="color:#38bdf8">${fmtGold(lastP.value*10000)}</b> <small style="color:var(--muted);font-weight:600">(${fmtAsOf(lastData.latest.ts)} • hourly pull)</small></span>` +
+      `<span>Range: <b style="color:#fb7185">${fmtGold(points[loIdx].value*10000)}</b> – <b style="color:#34d399">${fmtGold(points[hiIdx].value*10000)}</b></span>` +
+      `<span>▌ Supply: <b>${Math.round(lastP.vol).toLocaleString()}</b></span>` +
+      (usC > 0 ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(usC)}</b></span>` : "");
+  };
+  defaultBar();
+
+  if (!window._ftHoverBound) {
+    window._ftHoverBound = true;
+    chart.subscribeCrosshairMove(param => {
+      if (!param || !param.time || !mainSeries) return;
+      const d = param.seriesData.get(mainSeries);
+      const v = param.seriesData.get(volSeries);
+      const m = maSeries ? param.seriesData.get(maSeries) : null;
+      const u = usAvgSeries ? param.seriesData.get(usAvgSeries) : null;
+      if (!d || d.value == null) return;
+      bar.innerHTML =
+        `<span>Live AH: <b style="color:#38bdf8">${fmtGold(d.value*10000)}</b> <small style="color:var(--muted);font-weight:600">(${typeof param.time === "number" ? "as of " + new Date(param.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "daily avg " + param.time})</small></span>` +
+        `<span>▌ Supply: <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>` +
+        (m ? `<span>Server Avg: <b style="color:#facc15">${fmtGold(m.value*10000)}</b></span>` : "") +
+        (u ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(u.value*10000)}</b></span>` : "");
+    });
+  }
+  chart.timeScale().fitContent();
+
+  const [livePill, avgPill, usPill] = ["liveAxisPill", "avgAxisPill", "usAxisPill"].map(id => document.getElementById(id));
+  const updateLivePill = () => {
+    const hChart = document.getElementById("chart").clientHeight;
+    if (!mainSeries || !lastData || !points.length) {
+      [livePill, avgPill, usPill].forEach(p => { p.style.display = "none"; });
+      return;
+    }
+    const items = [];
+    const val = points[points.length - 1].value;
+    const yLive = mainSeries.priceToCoordinate(val);
+    if (yLive != null) {
+      const tStr = lastData.latest?.ts
+        ? new Date(lastData.latest.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+      items.push({ el: livePill, y: yLive, html: `<span class="lbl">Live AH</span><span>${fmtGoldAxis(val)}</span>` + (tStr ? `<span class="lbl">@ ${tStr}</span>` : "") });
+    } else livePill.style.display = "none";
+
+    const yAvg = (showMA && maSeries && window._lastMaVal != null) ? maSeries.priceToCoordinate(window._lastMaVal) : null;
+    if (yAvg != null) items.push({ el: avgPill, y: yAvg, html: `<span class="lbl">Server Avg</span><span>${fmtGoldAxis(window._lastMaVal)}</span>` });
+    else avgPill.style.display = "none";
+
+    const usVal = lastData.tsm?.avg_sale_price ? lastData.tsm.avg_sale_price / 10000 : 0;
+    const yUs = (showUSAvg && usAvgSeries && usVal > 0) ? usAvgSeries.priceToCoordinate(usVal) : null;
+    if (yUs != null) items.push({ el: usPill, y: yUs, html: `<span class="lbl">US Avg</span><span>${fmtGoldAxis(usVal)}</span>` });
+    else usPill.style.display = "none";
+
+    items.sort((a, b) => a.y - b.y);
+    const gap = 23, minY = 14, maxY = Math.max(minY, hChart - 32);
+    for (let i = 1; i < items.length; i++) if (items[i].y < items[i - 1].y + gap) items[i].y = items[i - 1].y + gap;
+    if (items.length && items[items.length - 1].y > maxY) {
+      items[items.length - 1].y = maxY;
+      for (let i = items.length - 2; i >= 0; i--) if (items[i].y > items[i + 1].y - gap) items[i].y = Math.max(minY, items[i + 1].y - gap);
+    }
+    items.forEach(it => { it.el.innerHTML = it.html; it.el.style.top = `${it.y}px`; it.el.style.display = "inline-flex"; });
+  };
+  requestAnimationFrame(updateLivePill);
+  if (!window._ftPillBound) {
+    window._ftPillBound = true;
+    window.addEventListener("resize", updateLivePill);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(updateLivePill);
+  }
+}
+
+function renderMargins(d) {
+  const head = document.getElementById("marginHead");
+  const body = document.getElementById("marginBody");
+  const title = document.getElementById("marginTitle");
+  const sub = document.getElementById("marginSub");
+
+  if (d.related_crafts && d.related_crafts.length > 0) {
+    title.textContent = `What's Moving ${d.name} — Live Crafting Margins`;
+    sub.textContent = `${d.related_crafts.length} Master Sheet recipes use ${d.name} • Net profit includes 5% AH cut`;
+    head.innerHTML = `<tr><th>Craft & Role</th><th class="num">Craft Cost</th><th class="num">AH Sell Price</th><th class="num">Net Profit (5% Cut)</th><th class="num">Status</th></tr>`;
+    body.innerHTML = d.related_crafts.map(c => `
+      <tr class="click-row" onclick="openItem(${c.item_id || 0})">
+        <td><b>${c.name}</b><div style="font-size:0.75rem;color:var(--muted)">${c.profession} • ${c.role_note || c.category || ""}</div></td>
+        <td class="num">${fmtGold(c.craft_cost_c)}</td>
+        <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
+        <td class="num" style="font-weight:800;color:${c.net_profit_c>=0?'var(--up)':'var(--down)'}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
+        <td class="num"><span class="${pillClass(c.status)}">${c.status}</span></td>
+      </tr>`).join("");
+    document.getElementById("marginCard").classList.remove("hidden");
+  } else if (d.this_recipe) {
+    const r = d.this_recipe;
+    title.textContent = `${d.name} — Live Reagent Breakdown (${r.profession})`;
+    sub.textContent = `Craft Cost: ${fmtGold(r.craft_cost_c)} • Net Profit: ${r.net_profit_c>=0?'+':''}${fmtGold(r.net_profit_c)} (${r.roi_pct}% ROI)`;
+    head.innerHTML = `<tr><th>Reagent</th><th>Source</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Subtotal</th></tr>`;
+    body.innerHTML = r.breakdown.map(b => `
+      <tr class="${b.item_id ? 'click-row' : ''}" onclick="${b.item_id ? `openItem(${b.item_id})` : ''}">
+        <td><b>${b.name}</b></td>
+        <td style="color:var(--muted)">${b.source}</td>
+        <td class="num">${b.qty}×</td>
+        <td class="num">${fmtGold(b.unit_copper)}</td>
+        <td class="num"><b>${fmtGold(b.subtotal_copper)}</b></td>
+      </tr>`).join("");
+    document.getElementById("marginCard").classList.remove("hidden");
+  } else {
+    document.getElementById("marginCard").classList.add("hidden");
+  }
+}
+
+async function loadTicker() {
+  const days = currentMode === "1D" ? 2 : parseInt(currentMode);
+  const r = await fetch(`/api/ticker/${currentHouseId}/${currentItemId}?days=${days}`);
+  if (!r.ok) {
+    document.getElementById("itemName").textContent = "No data on this house yet";
+    return;
+  }
+  const d = await r.json();
+  lastData = d;
+
+  const iconWrap = document.getElementById("iconWrap");
+  iconWrap.innerHTML = d.icon_url
+    ? `<img src="${d.icon_url}" alt="${d.name}" />`
+    : `<span style="font-size:24px;color:var(--accent)">✦</span>`;
+
+  document.getElementById("itemName").textContent = d.name;
+  document.getElementById("itemIdTag").textContent = `#${d.item_id}`;
+  document.getElementById("itemMeta").textContent = `${d.house_name} • ${d.hourly.length} hourly ticks • ${d.daily.length} daily averages`;
+
+  const price = useP5 ? d.latest.p5_copper : d.latest.min_copper;
+  document.getElementById("priceBig").textContent = fmtGold(price);
+  const chgEl = document.getElementById("priceChg");
+  const up = d.change_copper >= 0;
+  chgEl.textContent = `${up ? "▲ +" : "▼ "}${fmtGold(d.change_copper)} (${up ? "+" : ""}${d.change_pct}%)`;
+  chgEl.className = "chg-pill " + (up ? "up" : "down");
+  document.getElementById("scanSub").textContent = `● Blizzard AH Snapshot • ${fmtAsOf(d.latest.ts)} (pulls hourly)`;
+
+  // Range cards
+  const pct = (val, lo, hi) => hi > lo ? Math.min(100, Math.max(0, Math.round((val - lo) / (hi - lo) * 100))) : 50;
+  const pDay = pct(d.latest.p5_copper, d.day_low, d.day_high);
+  const p14 = pct(d.latest.p5_copper, d.d14_low, d.d14_high);
+  document.getElementById("stDayRange").textContent = `${fmtGold(d.day_low)} — ${fmtGold(d.day_high)}`;
+  document.getElementById("barDay").style.width = `${pDay}%`;
+  document.getElementById("pctDay").textContent = `${pDay}% of range`;
+  document.getElementById("st14Range").textContent = `${fmtGold(d.d14_low)} — ${fmtGold(d.d14_high)}`;
+  document.getElementById("bar14").style.width = `${p14}%`;
+  document.getElementById("pct14").textContent = `${p14}% of range`;
+
+  document.getElementById("stQty").textContent = d.latest.total_qty.toLocaleString();
+  const sUp = d.supply_vs_7d_pct >= 0;
+  document.getElementById("stSupDelta").innerHTML = `<span class="pill ${sUp?'pill-tight':'pill-profit'}">${sUp?'▲ +':'▼ '}${d.supply_vs_7d_pct}% vs 7D avg</span><span>${sUp?'Building':'Tightening'}</span>`;
+
+  const sig = document.getElementById("stSigBadge");
+  if (d.vs_7d_pct >= 8) { sig.textContent = "▲ BREAKOUT / PEAK"; sig.className = "sig-badge sig-up"; }
+  else if (d.vs_7d_pct <= -8) { sig.textContent = "▼ DIP / BUY ZONE"; sig.className = "sig-badge sig-down"; }
+  else { sig.textContent = "▬ FAIR VALUE"; sig.className = "sig-badge sig-warn"; }
+  document.getElementById("stSigSub").textContent = `${d.vs_7d_pct>=0?'+':''}${d.vs_7d_pct}% vs 7D avg (${fmtGold(d.avg_7d_copper)})`;
+
+  renderChart();
+  renderMargins(d);
+}
+
+async function loadCrafts() {
+  const r = await fetch(`/api/crafts/${currentHouseId}`);
+  allCrafts = await r.json();
+  const profs = ["All", ...new Set(allCrafts.map(c => c.profession))];
+  document.getElementById("profFilters").innerHTML = profs.map(p =>
+    `<button class="${p===selectedProf?'active':''}" onclick="setProf('${p}')">${p}</button>`
+  ).join("");
+  renderCraftsTable();
+}
+
+function setProf(p) {
+  selectedProf = p;
+  document.querySelectorAll("#profFilters button").forEach(b => b.classList.toggle("active", b.textContent === p));
+  renderCraftsTable();
+}
+
+function renderCraftsTable() {
+  const q = document.getElementById("craftFilter").value.trim().toLowerCase();
+  const minSold = parseFloat((document.getElementById("demandFilter") || {value: "0"}).value) || 0;
+  const sortBy = (document.getElementById("craftSort") || {value: "profit"}).value;
+  const rows = allCrafts.filter(c =>
+    (selectedProf === "All" || c.profession === selectedProf) &&
+    (!q || c.name.toLowerCase().includes(q)) &&
+    ((c.sold_per_day || 0) >= minSold)
+  ).slice();
+  if (sortBy === "sold") rows.sort((a, b) => (b.sold_per_day || 0) - (a.sold_per_day || 0));
+  else if (sortBy === "rate") rows.sort((a, b) => (b.sale_rate || 0) - (a.sale_rate || 0));
+  else if (sortBy === "roi") rows.sort((a, b) => (b.roi_pct || 0) - (a.roi_pct || 0));
+  else rows.sort((a, b) => (b.net_profit_c || 0) - (a.net_profit_c || 0));
+
+  document.getElementById("craftsBody").innerHTML = rows.map(c => {
+    const spd = Number(c.sold_per_day || 0);
+    const sr = Number(c.sale_rate || 0);
+    return `
+    <tr class="click-row" onclick="openItem(${c.item_id || 0})">
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          ${c.icon_url ? `<img class="res-icon" src="${c.icon_url}"/>` : ""}
+          <div><b>${c.name}</b><div style="font-size:0.74rem;color:var(--muted)">Skill ${c.skill} • ${c.category || ""}</div></div>
+        </div>
+      </td>
+      <td style="color:var(--muted)">${c.profession}</td>
+      <td class="num">${fmtGold(c.craft_cost_c)}</td>
+      <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
+      <td class="num" style="font-weight:800;color:${c.net_profit_c>=0?'var(--up)':'var(--down)'}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
+      <td class="num">${c.roi_pct}%</td>
+      <td class="num" style="font-weight:700;color:${spd>=1?'var(--up)':(spd>0?'inherit':'var(--muted)')}">${spd>0?spd.toFixed(1):'0.0'}</td>
+      <td class="num" style="color:${sr>=0.25?'var(--up)':'var(--muted)'}">${sr>0?(sr*100).toFixed(1)+'%':'--'}</td>
+      <td class="num"><span class="${pillClass(c.status)}">${c.status}</span></td>
+    </tr>`;
+  }).join("");
+}
+
+function openItem(id) {
+  if (!id) return;
+  currentItemId = id;
+  showView("terminal");
+  loadTicker();
+}
+
+function showView(v) {
+  const isT = v === "terminal";
+  document.getElementById("viewTerminal").classList.toggle("hidden", !isT);
+  document.getElementById("viewCrafts").classList.toggle("hidden", isT);
+  document.getElementById("tabTerminal").classList.toggle("active", isT);
+  document.getElementById("tabCrafts").classList.toggle("active", !isT);
+  if (!isT) loadCrafts();
+}
+
+document.getElementById("tabTerminal").addEventListener("click", () => showView("terminal"));
+document.getElementById("tabCrafts").addEventListener("click", () => showView("crafts"));
+document.getElementById("craftFilter").addEventListener("input", renderCraftsTable);
+
+// Search (click or press Enter / Arrow keys)
+let timer, searchResults = [], searchIdx = -1;
+const searchEl = document.getElementById("search");
+const resEl = document.getElementById("results");
+
+function renderSearchList() {
+  resEl.innerHTML = searchResults.map((i, idx) => `
+    <div class="res-item ${idx === searchIdx ? "kb-active" : ""}" data-id="${i.item_id}">
+      <div class="res-left">
+        ${i.icon_url ? `<img class="res-icon" src="${i.icon_url}"/>` : ""}
+        <span>${i.name}</span>
+      </div>
+      <span style="color:var(--accent);font-weight:700">${fmtGold(i.p5_copper)}</span>
+    </div>`).join("");
+  resEl.style.display = searchResults.length ? "block" : "none";
+}
+
+async function fetchSearch(q) {
+  const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&house_id=${currentHouseId}`);
+  searchResults = await r.json();
+  searchIdx = searchResults.length ? 0 : -1;
+  renderSearchList();
+  return searchResults;
+}
+
+function selectSearchItem(id) {
+  if (!id) return;
+  clearTimeout(timer);
+  searchEl.value = "";
+  searchResults = [];
+  searchIdx = -1;
+  resEl.style.display = "none";
+  openItem(id);
+}
+
+searchEl.addEventListener("input", () => {
+  clearTimeout(timer);
+  const q = searchEl.value.trim();
+  if (q.length < 2) { searchResults = []; searchIdx = -1; resEl.style.display = "none"; return; }
+  timer = setTimeout(() => fetchSearch(q), 140);
+});
+
+searchEl.addEventListener("keydown", async (e) => {
+  if (e.key === "ArrowDown" && searchResults.length) {
+    e.preventDefault();
+    searchIdx = (searchIdx + 1) % searchResults.length;
+    renderSearchList();
+  } else if (e.key === "ArrowUp" && searchResults.length) {
+    e.preventDefault();
+    searchIdx = (searchIdx - 1 + searchResults.length) % searchResults.length;
+    renderSearchList();
+  } else if (e.key === "Escape") {
+    resEl.style.display = "none";
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    clearTimeout(timer);
+    const q = searchEl.value.trim();
+    if (q.length < 2) return;
+    if (!searchResults.length) await fetchSearch(q);
+    const pick = searchResults[Math.max(0, searchIdx)];
+    if (pick) selectSearchItem(parseInt(pick.item_id));
+  }
+});
+
+resEl.addEventListener("click", (e) => {
+  const row = e.target.closest(".res-item");
+  if (!row) return;
+  selectSearchItem(parseInt(row.dataset.id));
+});
+document.addEventListener("click", (e) => { if (!e.target.closest(".controls")) resEl.style.display = "none"; });
+
+document.getElementById("house").addEventListener("change", (e) => {
+  currentHouseId = parseInt(e.target.value);
+  
+loadTicker();
+  if (!document.getElementById("viewCrafts").classList.contains("hidden")) loadCrafts();
+});
+document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
+  b.classList.add("active"); currentMode = b.dataset.mode; 
+loadTicker();
+}));
+document.getElementById("btnMA").addEventListener("click", () => {
+  showMA = !showMA; btnMA.classList.toggle("ma-active", showMA); renderChart();
+});
+document.getElementById("btnUSAvg").addEventListener("click", () => {
+  showUSAvg = !showUSAvg; btnUSAvg.classList.toggle("us-active", showUSAvg); renderChart();
+});
+document.getElementById("btnP5").addEventListener("click", () => {
+  useP5 = true; btnP5.classList.add("active"); btnRaw.classList.remove("active"); 
+loadTicker();
+});
+document.getElementById("btnRaw").addEventListener("click", () => {
+  useP5 = false; btnRaw.classList.add("active"); btnP5.classList.remove("active"); 
+loadTicker();
+});
+document.getElementById("btnFmt").addEventListener("click", () => {
+  useDecimal = !useDecimal;
+  document.getElementById("btnFmt").textContent = useDecimal ? "10.21g" : "10g 21s";
+  
+loadTicker();
+  if (!document.getElementById("viewCrafts").classList.contains("hidden")) renderCraftsTable();
+});
+document.getElementById("btnTheme").addEventListener("click", () => {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  html.setAttribute("data-theme", next);
+  document.getElementById("btnTheme").textContent = next === "dark" ? "☀ Light" : "☾ Dark";
+  buildChart(); renderChart();
+});
+
+new ResizeObserver(() => chart && chart.applyOptions({ width: chartEl.clientWidth })).observe(chartEl);
+
+const iconWrapEl = document.getElementById("iconWrap");
+const tooltipEl = document.getElementById("itemTooltip");
+function showTooltip(e) {
+  if (!lastData) return;
+  const d = lastData, t = d.tsm || {};
+  const sub = [d.quality, d.item_class, d.subclass].filter(Boolean).join(" • ");
+  tooltipEl.innerHTML = `
+    <div class="tt-head"><span class="tt-title">${d.name}</span><span class="tt-id">#${d.item_id}</span></div>
+    <div class="tt-type">${sub || "WoW: Forever Item"}</div>
+    <div class="tt-row"><span>Live AH (${d.house_name})</span><b>${fmtGold(d.latest.p5_copper)}</b></div>
+    <div class="tt-row"><span>Available on AH</span><b>${d.latest.total_qty.toLocaleString()}</b></div>
+    <div class="tt-row"><span>Avg Server Price (7D)</span><b style="color:#facc15">${fmtGold(d.avg_7d_copper)}</b></div>
+    <div class="tt-row"><span>US Realm Avg (All Realms)</span><b style="color:#c084fc">${t.avg_sale_price ? fmtGold(t.avg_sale_price) : "--"}</b></div>
+    <div class="tt-row"><span>US Demand (TSM)</span><b>${t.sold_per_day ? Number(t.sold_per_day).toFixed(1)+'/day ('+(t.sale_rate*100).toFixed(0)+'%)' : "--"}</b></div>`;
+  tooltipEl.style.display = "block";
+  tooltipEl.style.left = Math.min(window.innerWidth - 310, Math.max(12, e.clientX + 14)) + "px";
+  tooltipEl.style.top = Math.min(window.innerHeight - 230, Math.max(12, e.clientY + 14)) + "px";
+}
+iconWrapEl.addEventListener("mouseenter", showTooltip);
+iconWrapEl.addEventListener("mousemove", showTooltip);
+iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "none"; });
+
+loadTicker();
+</script>
+</body>
+</html>

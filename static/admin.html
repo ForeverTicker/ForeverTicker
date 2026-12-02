@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverTicker — Admin Telemetry</title>
+<style>
+  :root {
+    --bg: #0b1220; --surface: #111a2e; --surface2: #16213a; --border: #23314f;
+    --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --up: #10b981; --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+  .wrap { max-width: 1220px; margin: 0 auto; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .title { font-size: 1.35rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+  .badge { font-size: 0.7rem; padding: 3px 8px; border-radius: 999px; background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid var(--accent); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  select, input, button {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 11px; font-size: 0.84rem;
+  }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover { border-color: var(--accent); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .kpi-lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+  .kpi-val { font-size: 1.7rem; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .kpi-sub { font-size: 0.75rem; color: var(--up); margin-top: 4px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 0.98rem; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th { text-align: left; color: var(--muted); font-size: 0.7rem; text-transform: uppercase; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  td { padding: 8px 6px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  .num { text-align: right; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
+  .bars { display: flex; align-items: flex-end; gap: 6px; height: 110px; padding-top: 10px; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 24px; }
+  .bar { width: 100%; background: linear-gradient(180deg, #38bdf8, #0284c7); border-radius: 4px 4px 0 0; min-height: 4px; }
+  .bar-lbl { font-size: 0.65rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="title">ForeverTicker Admin <span class="badge">PRIVATE TELEMETRY</span></div>
+    <div class="controls">
+      <select id="days">
+        <option value="1">Last 24 Hours</option>
+        <option value="7" selected>Last 7 Days</option>
+        <option value="30">Last 30 Days</option>
+      </select>
+      <input id="excludeIp" type="text" placeholder="Exclude IP (e.g. your home IP)" style="width:210px" />
+      <button onclick="loadStats()">Refresh</button>
+      <button onclick="location.href='/'">← Back to Site</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-lbl">Unique Visitors (IPs)</div><div class="kpi-val" id="kUniq">--</div><div class="kpi-sub" id="kUniq24">-- in last 24h</div></div>
+    <div class="kpi"><div class="kpi-lbl">Total Requests</div><div class="kpi-val" id="kHits">--</div><div class="kpi-sub" id="kHits24">-- in last 24h</div></div>
+    <div class="kpi"><div class="kpi-lbl">Sessions (30m Window)</div><div class="kpi-val" id="kSess">--</div><div class="kpi-sub" id="kAvgReq">-- req / session</div></div>
+    <div class="kpi"><div class="kpi-lbl">Top Region / Country</div><div class="kpi-val" id="kTopGeo" style="font-size:1.25rem">--</div><div class="kpi-sub" id="kTopGeoSub">--</div></div>
+  </div>
+
+  <div class="card">
+    <h3><span>Daily Traffic Volume</span><span style="font-size:0.75rem;color:var(--muted)" id="chartRange"></span></h3>
+    <div class="bars" id="dailyBars"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3><span>Visitor Geolocation</span></h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Location</th><th class="num">Unique IPs</th><th class="num">Hits</th></tr></thead>
+          <tbody id="geoBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3><span>Most Looked-Up Items</span></h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Item</th><th class="num">Unique Users</th><th class="num">Views</th></tr></thead>
+          <tbody id="itemsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span>Unique Visitors & Frequency</span><span style="font-size:0.74rem;color:var(--muted)">Click an IP to exclude it</span></h3>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>IP Address</th>
+            <th>Location / ISP</th>
+            <th class="num">Visits (Hits)</th>
+            <th class="num">Active Days</th>
+            <th>First Seen</th>
+            <th>Last Seen</th>
+            <th>Client</th>
+          </tr>
+        </thead>
+        <tbody id="visBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><span>Live Recent Activity Stream (Last 40 Requests)</span></h3>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Time</th><th>IP</th><th>Location</th><th>Endpoint</th><th>House / Item</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const token = new URLSearchParams(location.search).get("token") || "";
+
+function fmtTime(ts) {
+  return ts ? new Date(ts * 1000).toLocaleString() : "--";
+}
+
+function shortUA(ua) {
+  if (!ua) return "--";
+  if (ua.includes("iPhone") || ua.includes("Android")) return "Mobile";
+  if (ua.includes("Edg/")) return "Edge";
+  if (ua.includes("Chrome/")) return "Chrome";
+  if (ua.includes("Firefox/")) return "Firefox";
+  if (ua.includes("Safari/")) return "Safari";
+  return ua.slice(0, 28);
+}
+
+function setExclude(ip) {
+  document.getElementById("excludeIp").value = ip;
+  loadStats();
+}
+
+async function loadStats() {
+  const days = document.getElementById("days").value;
+  const ex = document.getElementById("excludeIp").value.trim();
+  const r = await fetch(`/api/admin/stats?days=${days}&exclude_ip=${encodeURIComponent(ex)}&token=${encodeURIComponent(token)}`);
+  if (!r.ok) {
+    document.body.innerHTML = "<h2 style='color:#f43f5e;padding:40px'>403 Forbidden — Missing or invalid ?token= parameter.</h2>";
+    return;
+  }
+  const d = await r.json();
+
+  document.getElementById("kUniq").textContent = d.unique_ips.toLocaleString();
+  document.getElementById("kUniq24").textContent = `${d.unique_24h.toLocaleString()} unique in last 24h`;
+  document.getElementById("kHits").textContent = d.total_hits.toLocaleString();
+  document.getElementById("kHits24").textContent = `${d.hits_24h.toLocaleString()} hits in last 24h`;
+  document.getElementById("kSess").textContent = d.sessions.toLocaleString();
+  document.getElementById("kAvgReq").textContent = `${d.sessions ? (d.total_hits / d.sessions).toFixed(1) : 0} req / session`;
+
+  if (d.geo_breakdown.length) {
+    const top = d.geo_breakdown[0];
+    document.getElementById("kTopGeo").textContent = `${top.city !== "Unknown" ? top.city + ", " : ""}${top.country}`;
+    document.getElementById("kTopGeoSub").textContent = `${top.unique_ips} unique IPs • ${top.hits} hits`;
+  } else {
+    document.getElementById("kTopGeo").textContent = "No data yet";
+    document.getElementById("kTopGeoSub").textContent = "--";
+  }
+
+  // Daily bar chart
+  const maxHits = Math.max(1, ...d.daily_series.map(x => x.hits));
+  document.getElementById("dailyBars").innerHTML = d.daily_series.map(x => {
+    const pct = Math.max(6, Math.round((x.hits / maxHits) * 85));
+    return `<div class="bar-col" title="${x.day}: ${x.hits} hits, ${x.unique_ips} IPs">
+      <div class="bar" style="height:${pct}px"></div>
+      <div class="bar-lbl">${x.day.slice(5)}</div>
+    </div>`;
+  }).join("");
+
+  document.getElementById("geoBody").innerHTML = d.geo_breakdown.map(g => `
+    <tr>
+      <td><b>${g.city !== "Unknown" ? g.city + ", " : ""}${g.region ? g.region + ", " : ""}${g.country}</b></td>
+      <td class="num">${g.unique_ips}</td>
+      <td class="num">${g.hits.toLocaleString()}</td>
+    </tr>`).join("") || "<tr><td colspan='3' style='color:var(--muted)'>No visits logged yet</td></tr>";
+
+  document.getElementById("itemsBody").innerHTML = d.top_items.map(i => `
+    <tr>
+      <td><b>${i.name}</b> <span style="color:var(--muted)">#${i.item_id}</span></td>
+      <td class="num">${i.unique_ips}</td>
+      <td class="num">${i.views.toLocaleString()}</td>
+    </tr>`).join("") || "<tr><td colspan='3' style='color:var(--muted)'>No item lookups logged yet</td></tr>";
+
+  document.getElementById("visBody").innerHTML = d.visitors.map(v => `
+    <tr>
+      <td class="mono"><a href="#" style="color:var(--accent);text-decoration:none" onclick="setExclude('${v.ip}');return false">${v.ip}</a></td>
+      <td>${[v.city, v.region, v.country].filter(Boolean).join(", ") || "Local"} <div style="font-size:0.72rem;color:var(--muted)">${v.isp || ""}</div></td>
+      <td class="num"><b>${v.hits.toLocaleString()}</b></td>
+      <td class="num">${v.active_days}d</td>
+      <td>${fmtTime(v.first_seen)}</td>
+      <td>${fmtTime(v.last_seen)}</td>
+      <td>${shortUA(v.user_agent)}</td>
+    </tr>`).join("");
+
+  document.getElementById("logBody").innerHTML = d.recent_logs.map(l => `
+    <tr>
+      <td>${fmtTime(l.ts)}</td>
+      <td class="mono">${l.ip}</td>
+      <td>${[l.city, l.country].filter(Boolean).join(", ") || "Local"}</td>
+      <td class="mono">${l.path}${l.query_str ? "?" + l.query_str : ""}</td>
+      <td>${l.house_id ? "House " + l.house_id : ""} ${l.item_id ? "• #" + l.item_id : ""}</td>
+    </tr>`).join("");
+}
+
+document.getElementById("days").addEventListener("change", loadStats);
+loadStats();
+</script>
+</body>
+</html>
