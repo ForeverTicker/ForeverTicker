@@ -1085,13 +1085,17 @@ document.getElementById("house").addEventListener("change", (e) => {
   currentHouseId = parseInt(e.target.value);
   syncUrlParams();
   
-loadTicker();
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  loadTicker();
   if (!document.getElementById("viewCrafts").classList.contains("hidden")) loadCrafts();
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); currentMode = b.dataset.mode; 
-loadTicker();
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  loadTicker();
 }));
 document.getElementById("btnMA").addEventListener("click", () => {
   showMA = !showMA; btnMA.classList.toggle("ma-active", showMA); renderChart();
@@ -1105,17 +1109,23 @@ document.getElementById("btnCraft")?.addEventListener("click", () => {
 });
 document.getElementById("btnP5").addEventListener("click", () => {
   useP5 = true; btnP5.classList.add("active"); btnRaw.classList.remove("active"); 
-loadTicker();
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  loadTicker();
 });
 document.getElementById("btnRaw").addEventListener("click", () => {
   useP5 = false; btnRaw.classList.add("active"); btnP5.classList.remove("active"); 
-loadTicker();
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  loadTicker();
 });
 document.getElementById("btnFmt").addEventListener("click", () => {
   useDecimal = !useDecimal;
   document.getElementById("btnFmt").textContent = useDecimal ? "10.21g" : "10g 21s";
   
-loadTicker();
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  loadTicker();
   if (!document.getElementById("viewCrafts").classList.contains("hidden")) renderCraftsTable();
 });
 document.getElementById("btnTheme").addEventListener("click", () => {
@@ -1150,7 +1160,9 @@ iconWrapEl.addEventListener("mouseenter", showTooltip);
 iconWrapEl.addEventListener("mousemove", showTooltip);
 iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "none"; });
 
-loadTicker();
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  loadTicker();
 </script>
 </body>
 </html>
