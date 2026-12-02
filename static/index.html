@@ -179,6 +179,8 @@
   .axis-pill.srv .dot  { background: #facc15; }
   .axis-pill.us   { border-color: rgba(192, 132, 252, 0.60); color: #c084fc; }
   .axis-pill.us .dot   { background: #c084fc; }
+  .axis-pill.craft { border-color: rgba(251, 146, 60, 0.60); color: #fb923c; }
+  .axis-pill.craft .dot { background: #fb923c; }
 
   /* Mobile Responsive Overrides (<= 768px — Desktop untouched) */
   @media (max-width: 768px) {
@@ -293,7 +295,7 @@
       </div>
 
       <div class="ohlc-bar" id="ohlcBar">Hover chart to inspect Live AH, Supply &amp; Averages</div>
-      <div class="chart-wrap"><div id="chart"></div><div id="supplyHoverTip" style="display:none;position:fixed;pointer-events:none;z-index:9999;padding:5px 9px;border-radius:6px;font-size:12px;font-weight:700;background:rgba(15,23,42,0.95);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);box-shadow:0 6px 18px rgba(0,0,0,0.45);white-space:nowrap;"></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div></div>
+      <div class="chart-wrap"><div id="chart"></div><div id="supplyHoverTip" style="display:none;position:fixed;pointer-events:none;z-index:9999;padding:5px 9px;border-radius:6px;font-size:12px;font-weight:700;background:rgba(15,23,42,0.95);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);box-shadow:0 6px 18px rgba(0,0,0,0.45);white-space:nowrap;"></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div><div class="axis-pill craft" id="craftAxisPill"></div></div>
     </div>
 
     <div class="stats-grid">
@@ -658,11 +660,11 @@ function renderChart() {
   }
   chart.timeScale().fitContent();
 
-  const [livePill, avgPill, usPill] = ["liveAxisPill", "avgAxisPill", "usAxisPill"].map(id => document.getElementById(id));
+  const [livePill, avgPill, usPill, craftPill] = ["liveAxisPill", "avgAxisPill", "usAxisPill", "craftAxisPill"].map(id => document.getElementById(id));
   const updateLivePill = () => {
     const hChart = document.getElementById("chart").clientHeight;
     if (!mainSeries || !lastData || !points.length) {
-      [livePill, avgPill, usPill].forEach(p => { p.style.display = "none"; });
+      [livePill, avgPill, usPill, craftPill].forEach(p => { p.style.display = "none"; });
       return;
     }
     const items = [];
@@ -685,6 +687,11 @@ function renderChart() {
     const yUs = (showUSAvg && usAvgSeries && usVal > 0) ? usAvgSeries.priceToCoordinate(usVal) : null;
     if (yUs != null) items.push({ el: usPill, y: yUs, html: `<span class="dot"></span><span class="lbl">US Avg</span><span class="val">${fmtGoldAxis(usVal)}</span>` });
     else usPill.style.display = "none";
+
+    const craftVal = (lastData.this_recipe && lastData.this_recipe.craft_cost_c > 0) ? (lastData.this_recipe.craft_cost_c / 10000) : 0;
+    const yCraft = (showCraft && craftCostSeries && craftVal > 0) ? craftCostSeries.priceToCoordinate(craftVal) : null;
+    if (yCraft != null && craftPill) items.push({ el: craftPill, y: yCraft, html: `<span class="dot"></span><span class="lbl">Craft Cost</span><span class="val">${fmtGoldAxis(craftVal)}</span>` });
+    else if (craftPill) craftPill.style.display = "none";
 
     items.sort((a, b) => a.y - b.y);
     const gap = 28, minY = 14, maxY = Math.max(minY, hChart - 32);
