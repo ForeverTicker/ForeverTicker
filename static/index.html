@@ -104,12 +104,11 @@
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
   .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
   .btn-group { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
-  .ohlc-bar {
-    font-size: 0.78rem; color: var(--muted); background: var(--surface2); border: 1px solid var(--border);
-    border-radius: 8px; padding: 6px 10px; margin-bottom: 10px; display: inline-flex; flex-wrap: wrap; gap: 10px;
-    font-variant-numeric: tabular-nums;
-  }
-  .ohlc-bar b { color: var(--text); }
+  .ohlc-bar { font-size: 0.78rem; color: var(--muted); background: rgba(15,23,42,0.72); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-variant-numeric: tabular-nums; line-height: 1.35; }
+  .ohlc-bar .ohlc-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .ohlc-bar .ohlc-sep { width: 1px; height: 13px; background: rgba(148,163,184,0.22); flex-shrink: 0; }
+  .ohlc-bar .ohlc-meta { font-size: 0.72rem; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .ohlc-bar b { font-weight: 800; color: var(--text); }
   #chart { width: 100%; height: 400px; }
 
   /* 4 Stat Cards */
@@ -613,12 +612,11 @@ function renderChart() {
   const bar = document.getElementById("ohlcBar");
   const lastP = points[points.length - 1];
   const defaultBar = () => {
-    bar.innerHTML =
-      `<span>Live AH: <b style="color:#38bdf8">${fmtGold(lastP.value*10000)}</b> <small style="color:var(--muted);font-weight:600">(${fmtAsOf(lastData.latest.ts)} • hourly pull)</small></span>` +
-      `<span>Range: <b style="color:#fb7185">${fmtGold(points[loIdx].value*10000)}</b> – <b style="color:#34d399">${fmtGold(points[hiIdx].value*10000)}</b></span>` +
-      `<span>▌ Supply: <b>${Math.round(lastP.vol).toLocaleString()}</b></span>` +
-      (usC > 0 ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(usC)}</b></span>` : "") +
-      (craftC > 0 ? `<span>Server Craft Cost: <b style="color:#fb923c">${fmtGold(craftC)}</b></span>` : "");
+  const defaultBar = () => {
+    const p = [`<span class="ohlc-item">Live AH <b style="color:#38bdf8">${fmtGold(lastP.value*10000)}</b><span class="ohlc-meta">(${fmtAsOf(lastData.latest.ts)} • hourly)</span></span>`, `<span class="ohlc-item">Range <b style="color:#fb7185">${fmtGold(points[loIdx].value*10000)}</b><span class="ohlc-meta">–</span><b style="color:#34d399">${fmtGold(points[hiIdx].value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${Math.round(lastP.vol).toLocaleString()}</b></span>`];
+    if (usC > 0) p.push(`<span class="ohlc-item">US Realm Avg <b style="color:#c084fc">${fmtGold(usC)}</b></span>`);
+    if (craftC > 0) p.push(`<span class="ohlc-item">Server Craft Cost <b style="color:#fb923c">${fmtGold(craftC)}</b></span>`);
+    bar.innerHTML = p.join(`<span class="ohlc-sep"></span>`);
   };
   defaultBar();
 
@@ -651,12 +649,12 @@ function renderChart() {
         }
       }
       bar.innerHTML =
-        `<span>Live AH: <b style="color:#38bdf8">${fmtGold(d.value*10000)}</b> <small style="color:var(--muted);font-weight:600">(${typeof param.time === "number" ? "as of " + new Date(param.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "daily avg " + param.time})</small></span>` +
-        `<span>▌ Supply: <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>` +
-        (m ? `<span>Server Avg: <b style="color:#facc15">${fmtGold(m.value*10000)}</b></span>` : "") +
-        (u ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(u.value*10000)}</b></span>` : "") +
-        (cc ? `<span>Server Craft Cost: <b style="color:#fb923c">${fmtGold(cc.value*10000)}</b></span>` : "");
-    });
+      const tl = (typeof param.time === "number") ? new Date(param.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ("daily avg " + param.time);
+      const hp = [`<span class="ohlc-item">Live AH <b style="color:#38bdf8">${fmtGold(d.value*10000)}</b><span class="ohlc-meta">(${tl})</span></span>`, `<span class="ohlc-item">Supply <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>`];
+      if (m) hp.push(`<span class="ohlc-item">Server Avg <b style="color:#facc15">${fmtGold(m.value*10000)}</b></span>`);
+      if (u) hp.push(`<span class="ohlc-item">US Realm Avg <b style="color:#c084fc">${fmtGold(u.value*10000)}</b></span>`);
+      if (cc) hp.push(`<span class="ohlc-item">Server Craft Cost <b style="color:#fb923c">${fmtGold(cc.value*10000)}</b></span>`);
+      bar.innerHTML = hp.join(`<span class="ohlc-sep"></span>`);
   }
   chart.timeScale().fitContent();
 
