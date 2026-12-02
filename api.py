@@ -103,7 +103,7 @@ def resolve_geo_async(ip: str):
 async def analytics_middleware(request: Request, call_next):
     path = request.url.path
     response = await call_next(request)
-        return response
+    return response
     try:
         ip = extract_client_ip(request)
         q_str = str(request.url.query or "")
@@ -641,7 +641,6 @@ def list_enchants(house_id: int, raw: bool = False):
 
 
 
-):
     conn = get_db()
     now = int(time.time())
     since = now - (max(1, min(days, 90)) * 86400)
