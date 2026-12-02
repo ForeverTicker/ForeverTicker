@@ -722,7 +722,7 @@ def list_enchants(house_id: int, raw: bool = False):
                COUNT(DISTINCT v.ip) AS unique_ips
         FROM visit_logs v
         LEFT JOIN items i ON v.item_id = i.item_id
-        {where} AND v.item_id IS NOT NULL
+        {where} AND v.item_id IS NOT NULL AND v.item_id > 0
         GROUP BY v.item_id
         ORDER BY views DESC
         LIMIT 15
@@ -769,4 +769,39 @@ def list_enchants(house_id: int, raw: bool = False):
         "top_items": [dict(r) for r in top_items],
         "top_paths": [dict(r) for r in top_paths],
         "recent_logs": [dict(r) for r in recent_logs],
+    }
+
+
+@app.get("/api/trending")
+def trending_items(hours: int = Query(default=24, ge=1, le=168), limit: int = Query(default=15, ge=1, le=25)):
+    import time
+    cutoff = int(time.time()) - (hours * 3600)
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT v.item_id,
+               COALESCE(i.name, 'Item #' || v.item_id) AS name,
+               COUNT(*) AS views,
+               COUNT(DISTINCT v.ip) AS unique_ips
+        FROM visit_logs v
+        LEFT JOIN items i ON v.item_id = i.item_id
+        WHERE v.ts >= ? AND v.item_id IS NOT NULL AND v.item_id > 0
+        GROUP BY v.item_id
+        ORDER BY unique_ips DESC, views DESC
+        LIMIT ?
+        """,
+        (cutoff, limit),
+    ).fetchall()
+    conn.close()
+    return {
+        "window_hours": hours,
+        "items": [
+            {
+                "item_id": r["item_id"],
+                "name": r["name"],
+                "views": r["views"],
+                "unique_ips": r["unique_ips"],
+            }
+            for r in rows
+        ],
     }

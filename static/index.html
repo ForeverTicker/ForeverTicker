@@ -228,6 +228,47 @@
     #viewCrafts select { width: 100% !important; font-size: 16px; min-height: 40px; }
     .item-tooltip { left: 10px !important; right: 10px !important; width: auto; max-width: calc(100vw - 20px); }
   }
+
+  .trending-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .trending-label {
+    flex: 0 0 auto;
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: #38bdf8;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    margin-right: 4px;
+    white-space: nowrap;
+  }
+  .trending-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .trending-chip:hover { border-color: #38bdf8; color: #e0f2fe; }
+  .trending-rank { color: #f59e0b; font-size: 0.68rem; font-weight: 800; }
 </style>
 </head>
 <body>
@@ -1201,5 +1242,50 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
   window._ftRenderWatchlist(currentItemId, "", false);
   if (currentItemId > 0) { loadTicker(); } else { document.getElementById("itemName").textContent = "Search an item to begin"; document.getElementById("itemIdTag").textContent = "Ready"; document.getElementById("itemMeta").textContent = "Use the search bar above or pin items to your watchlist"; document.getElementById("priceBig").textContent = "--"; document.getElementById("priceChg").textContent = "--"; }
 </script>
+
+<script>
+(function() {
+  async function loadTrending() {
+    try {
+      const res = await fetch("/api/trending?hours=24&limit=15");
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = (data && data.items) || [];
+      if (!items.length) return;
+
+      let bar = document.getElementById("ftTrendingBar");
+      if (!bar) {
+        const pinBtn = document.getElementById("wlPinBtn");
+        const anchor = (pinBtn && pinBtn.parentElement) || document.querySelector(".watchlist-bar");
+        if (!anchor || !anchor.parentElement) return;
+        bar = document.createElement("div");
+        bar.id = "ftTrendingBar";
+        bar.className = "trending-bar";
+        anchor.parentElement.insertBefore(bar, anchor.nextSibling);
+      }
+
+      const chips = items.map((it, idx) =>
+        `<button type="button" class="trending-chip" data-trend-id="${it.item_id}" title="${it.unique_ips} players • ${it.views} views (24h)"><span class="trending-rank">#${idx + 1}</span>${it.name}</button>`
+      ).join("");
+
+      bar.innerHTML = `<span class="trending-label">🔥 Trending (24h)</span>${chips}`;
+      bar.querySelectorAll("[data-trend-id]").forEach(btn => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.trendId);
+          if (typeof openItem === "function") openItem(id);
+        };
+      });
+    } catch (e) {
+      console.warn("Trending load failed:", e);
+    }
+  }
+
+  window.addEventListener("load", () => {
+    setTimeout(loadTrending, 350);
+    setInterval(loadTrending, 300000);
+  });
+})();
+</script>
+
 </body>
 </html>
