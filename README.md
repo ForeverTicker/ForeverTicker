@@ -19,7 +19,7 @@ It is currently in **Public Beta**—hourly price history builds automatically o
   * Instant switching between **US PvP** and **US PvE** (Horde & Alliance) auction houses (`110`, `111`, `113`, `114`).
   * Fast autocomplete search across **6,200+ items** with live prices shown right in the search dropdown.
 * **Stock-Style Market Terminal & Price Charting**
-  * **Timeframes & Moving Average:** Toggle between `1D`, `7D`, `14D`, and `30D` views on a clean interactive price chart, with an optional **7-Day Moving Average** (`7D MA`) overlay to spot true market trends.
+  * **Timeframes & Moving Average:** Toggle between `1D`, `7D`, `14D`, and `30D` views on a clean interactive price chart alongside a live **7-Day Average** benchmark.
   * **5th-Percentile Clean Pricing:** Filters out the cheapest 5% of listed units by default so 1-copper bait listings and misclicks don't skew the real market price—with a one-click toggle to view **Raw Min Buyout** when sniping.
   * **Market Depth & Buy/Sell Signals:** Tracks active AH supply, 24-hour and 14-day price ranges, supply tightening/building deltas, and automated market signals (**Breakout / Peak**, **Fair Value**, or **Dip / Buy Zone** vs. the 7-day average).
   * **Flexible Display:** Switch between classic WoW currency (`15g 64s`) and decimal gold (`15.64g`), plus Dark and Light themes.
@@ -47,6 +47,7 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 
 * **Historical Depth:** Multi-day views (`7D / 14D / 30D`) and the 7-day moving average become richer as consecutive days of hourly snapshots accumulate.
 * **Planned Additions:**
+  * Optional 7-Day Moving Average (`7D MA`) line overlay directly on the price chart
   * Shareable URL query parameters (`?house=` and `?item=`) for direct linking
   * Watchlist / favorite items saved locally in browser storage
   * Realm price comparison view (Horde vs. Alliance cross-check)
