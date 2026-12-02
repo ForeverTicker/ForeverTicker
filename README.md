@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/logo.png" alt="ForeverTicker Logo" width="160" height="160" style="border-radius: 50%;" />
+  <img src="docs/screenshots/banner.png" alt="ForeverTicker Market Terminal" width="100%" />
 </p>
 
 # ForeverTicker
