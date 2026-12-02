@@ -285,7 +285,7 @@
           <span style="font-size:0.70rem;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-right:4px">OVERLAYS (CLICK)</span>
           <button id="btnMA" class="overlay-toggle ma-active" title="Click to toggle rolling average of this server's AH prices">● Avg Server Price</button>
           <button id="btnUSAvg" class="overlay-toggle us-active" title="Click to toggle avg sale price across all US realms &amp; factions">┄ US Realm Avg</button>
-          <button id="btnCraft" class="overlay-toggle" style="display:none;border-color:rgba(251,146,60,0.45);color:#fb923c" title="Click to toggle live reagent craft cost">┄ Craft Cost</button>
+          <button id="btnCraft" class="overlay-toggle" style="display:none;border-color:rgba(251,146,60,0.45);color:#fb923c" title="Click to toggle live server reagent craft cost">┄ Server Craft Cost</button>
         </div>
         <div class="btn-group">
           <span style="font-size:0.72rem;color:var(--muted);font-weight:700;margin-right:4px">PRICE FILTER</span>
@@ -618,7 +618,7 @@ function renderChart() {
       `<span>Range: <b style="color:#fb7185">${fmtGold(points[loIdx].value*10000)}</b> – <b style="color:#34d399">${fmtGold(points[hiIdx].value*10000)}</b></span>` +
       `<span>▌ Supply: <b>${Math.round(lastP.vol).toLocaleString()}</b></span>` +
       (usC > 0 ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(usC)}</b></span>` : "") +
-      (craftC > 0 ? `<span>Craft Cost: <b style="color:#fb923c">${fmtGold(craftC)}</b></span>` : "");
+      (craftC > 0 ? `<span>Server Craft Cost: <b style="color:#fb923c">${fmtGold(craftC)}</b></span>` : "");
   };
   defaultBar();
 
@@ -655,7 +655,7 @@ function renderChart() {
         `<span>▌ Supply: <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>` +
         (m ? `<span>Server Avg: <b style="color:#facc15">${fmtGold(m.value*10000)}</b></span>` : "") +
         (u ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(u.value*10000)}</b></span>` : "") +
-        (cc ? `<span>Craft Cost: <b style="color:#fb923c">${fmtGold(cc.value*10000)}</b></span>` : "");
+        (cc ? `<span>Server Craft Cost: <b style="color:#fb923c">${fmtGold(cc.value*10000)}</b></span>` : "");
     });
   }
   chart.timeScale().fitContent();
@@ -690,7 +690,7 @@ function renderChart() {
 
     const craftVal = (lastData.this_recipe && lastData.this_recipe.craft_cost_c > 0) ? (lastData.this_recipe.craft_cost_c / 10000) : 0;
     const yCraft = (showCraft && craftCostSeries && craftVal > 0) ? craftCostSeries.priceToCoordinate(craftVal) : null;
-    if (yCraft != null && craftPill) items.push({ el: craftPill, y: yCraft, html: `<span class="dot"></span><span class="lbl">Craft Cost</span><span class="val">${fmtGoldAxis(craftVal)}</span>` });
+    if (yCraft != null && craftPill) items.push({ el: craftPill, y: yCraft, html: `<span class="dot"></span><span class="lbl">Server Craft Cost</span><span class="val">${fmtGoldAxis(craftVal)}</span>` });
     else if (craftPill) craftPill.style.display = "none";
 
     items.sort((a, b) => a.y - b.y);
