@@ -58,7 +58,7 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 
 * **Backend:** Python 3.12 + **FastAPI** & **Uvicorn**
 * **Database:** **SQLite** storing hourly price ticks, cached Blizzard item metadata/icons, vendor prices, and synced recipes
-* **Data Pipeline:** Automated `systemd` hourly collector pulling official Blizzard `dynamic-forever-us` auction snapshots (`:05` past every hour)
+* **Data Pipeline:** Automated `systemd` hourly collector pulling official Blizzard `dynamic-forever-us` auction snapshots (`:05` past every hour), paired with TradeSkillMaster (TSM) regional pricing and sale-rate data
 * **Frontend:** Vanilla HTML/CSS/JS with **TradingView Lightweight Charts**
 
 ---
