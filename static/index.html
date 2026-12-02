@@ -771,6 +771,7 @@ async function loadTicker() {
     : `<span style="font-size:24px;color:var(--accent)">✦</span>`;
 
   document.getElementById("itemName").textContent = d.name;
+  window._ftRenderWatchlist?.(d.item_id || currentItemId, d.name, true);
   document.getElementById("itemIdTag").textContent = `#${d.item_id}`;
   document.getElementById("itemMeta").textContent = `${d.house_name} • ${d.hourly.length} hourly ticks • ${d.daily.length} daily averages`;
 
@@ -864,14 +865,18 @@ function openItem(id) {
   const WL_KEY = "ft_watchlist_v1";
   const getWL = () => { try { return JSON.parse(localStorage.getItem(WL_KEY) || "[]"); } catch { return []; } };
   const setWL = (arr) => { try { localStorage.setItem(WL_KEY, JSON.stringify(arr)); } catch {} };
-  const renderWL = (curId, curName) => {
+  window._ftRenderWatchlist = (curId, curName, syncSavedName = false) => {
     const barEl = document.getElementById("watchlistBar"); if (!barEl) return;
-    const wl = getWL(); const pinned = wl.some(x => String(x.id) === String(curId));
-    const chips = wl.map(x => `<button class="watchlist-chip" onclick="openItem(${x.id})">${x.name || ("#" + x.id)}</button>`).join("");
-    barEl.innerHTML = `<button class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`} `;
-    document.getElementById("wlPinBtn")?.addEventListener("click", () => { const cur = getWL(); const nextList = pinned ? cur.filter(x => String(x.id) !== String(curId)) : [...cur.filter(x => String(x.id) !== String(curId)), { id: curId, name: curName || ("#" + curId) }]; setWL(nextList); renderWL(curId, curName); });
+    let wl = getWL();
+    if (syncSavedName && curName) { wl = wl.map(x => String(x.id) === String(curId) ? { id: x.id, name: curName } : x); setWL(wl); }
+    const pinned = wl.some(x => String(x.id) === String(curId));
+    const labelFor = (x) => (String(x.id) === String(curId) && curName) ? curName : (x.name || ("#" + x.id));
+    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${x.id}">${labelFor(x)}</button>`).join("");
+    barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
+    barEl.querySelectorAll("[data-wl-id]").forEach(btn => btn.addEventListener("click", () => openItem(Number(btn.dataset.wlId))));
+    document.getElementById("wlPinBtn")?.addEventListener("click", () => { const cur = getWL(); const nextList = pinned ? cur.filter(x => String(x.id) !== String(curId)) : [...cur.filter(x => String(x.id) !== String(curId)), { id: curId, name: curName || ("#" + curId) }]; setWL(nextList); window._ftRenderWatchlist(curId, curName, false); });
   };
-  renderWL(id, window._ftItemsById?.[id]?.name || ("#" + id));
+  window._ftRenderWatchlist(id, window._ftItemsById?.[id]?.name || "", false);
   if (!id) return;
   currentItemId = id;
   syncUrlParams();
