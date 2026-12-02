@@ -32,6 +32,9 @@ It is currently in **Public Beta**—hourly price history builds automatically o
 
 ### Key Features
 
+* **Mobile & On-the-Go Access (No Login Required)**
+  - Responsive layout tuned for both desktop and mobile browsers so you can check Auction House prices, craft margins, and watchlists from your phone between runs or away from your PC.
+  - Near-real-time **hourly AH snapshots** keep market data fresh without needing an account, login, or addon sync.
 * **Multi-Realm & Faction Support**
   * Instant switching between **US PvP** and **US PvE** (Horde & Alliance) auction houses (`110`, `111`, `113`, `114`).
   * Fast autocomplete search across **6,200+ items** with live prices shown right in the search dropdown.
