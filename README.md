@@ -86,3 +86,13 @@ ForeverTicker started as a personal spreadsheet about a week ago and grew into a
 ### Found a Bug or Have an Idea?
 
 Testers are welcome to submit bug reports, missing recipes, or feature suggestions anytime on the **[GitHub Issues](https://github.com/ForeverTicker/ForeverTicker/issues/new/choose)** page—just include the **Realm/Faction** and **Item Name** if you're reporting a price or icon issue.
+
+
+---
+
+### Legal & Attribution
+
+* **Blizzard Entertainment:** World of Warcraft, Warcraft, and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries. ForeverTicker is an unofficial fan-made project and is not affiliated with, endorsed, or sponsored by Blizzard Entertainment.
+* **TradeSkillMaster (TSM):** ForeverTicker is not affiliated with or endorsed by TradeSkillMaster (TSM). Regional pricing estimates incorporate public data from TradeSkillMaster (TSM).
+* **Charting:** Powered by TradingView Lightweight Charts (Apache License 2.0).
+* **Privacy & Terms:** See [Legal, Privacy & Terms](https://foreverticker.com/static/legal.html).
