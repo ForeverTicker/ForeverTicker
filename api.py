@@ -16,6 +16,18 @@ HOUSES = {
     110: "US PvP • Alliance",
     114: "US PvE • Horde",
     111: "US PvE • Alliance",
+    10113: "EU PvP • Horde",
+    10110: "EU PvP • Alliance",
+    10114: "EU PvE • Horde",
+    10111: "EU PvE • Alliance",
+    20113: "KR PvP • Horde",
+    20110: "KR PvP • Alliance",
+    20114: "KR PvE • Horde",
+    20111: "KR PvE • Alliance",
+    30113: "TW PvP • Horde",
+    30110: "TW PvP • Alliance",
+    30114: "TW PvE • Horde",
+    30111: "TW PvE • Alliance",
 }
 
 app = FastAPI(title="ForeverTicker API")

@@ -109,7 +109,11 @@ def discover_houses(region: str, token: str):
         print(f"{hid:>8} | {name:28} | {reg_cnt:>8,} | {com_cnt:>11,}")
 
 
+REGION_OFFSETS = {"us": 0, "eu": 10000, "kr": 20000, "tw": 30000}
+
+
 def collect_house(conn: sqlite3.Connection, region: str, token: str, house_id: int):
+    db_house_id = REGION_OFFSETS.get(region, 0) + house_id
     headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "gzip"}
     ns = f"dynamic-forever-{region}"
     by_item: dict[int, list[tuple[int, int]]] = defaultdict(list)
@@ -139,7 +143,7 @@ def collect_house(conn: sqlite3.Connection, region: str, token: str, house_id: i
     tick_rows = []
     for item_id, pairs in by_item.items():
         p5, mn, total_qty = compute_p5_price(pairs)
-        tick_rows.append((house_id, item_id, ts, p5, mn, total_qty))
+        tick_rows.append((db_house_id, item_id, ts, p5, mn, total_qty))
 
     conn.executemany(
         "INSERT OR REPLACE INTO hourly_ticks VALUES (?, ?, ?, ?, ?, ?)",
@@ -174,10 +178,10 @@ def collect_house(conn: sqlite3.Connection, region: str, token: str, house_id: i
             close_c = excluded.close_c,
             avg_qty = excluded.avg_qty,
             ticks   = excluded.ticks;
-    """, (day_str, day_str, day_str, house_id, day_str))
+    """, (day_str, day_str, day_str, db_house_id, day_str))
 
     conn.commit()
-    print(f"[{now.isoformat()}] House {house_id}: saved {len(tick_rows):,} items to {DB_PATH}")
+    print(f"[{now.isoformat()}] {region.upper()} House {house_id} (db={db_house_id}): saved {len(tick_rows):,} items to {DB_PATH}")
 
 
 def main():
@@ -205,8 +209,14 @@ def main():
     house_ids = [int(x.strip()) for x in raw_ids.split(",") if x.strip()]
     conn = sqlite3.connect(DB_PATH)
     init_db(conn)
-    for hid in house_ids:
-        collect_house(conn, region, token, hid)
+    raw_regions = os.environ.get("BNET_REGIONS", "us,eu,kr,tw").strip()
+    regions = [r.strip().lower() for r in raw_regions.split(",") if r.strip()]
+    for reg in regions:
+        for hid in house_ids:
+            try:
+                collect_house(conn, reg, token, hid)
+            except Exception as e:
+                print(f"[ERROR] {reg.upper()} House {hid} failed: {e}")
     conn.close()
 
 

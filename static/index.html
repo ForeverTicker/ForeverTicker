@@ -298,10 +298,30 @@
       <input id="search" type="text" placeholder="Search any item (e.g. Black Lotus)..." autocomplete="off" />
       <div id="results"></div>
       <select id="house">
-        <option value="113">US PvP • Horde</option>
-        <option value="110">US PvP • Alliance</option>
-        <option value="114">US PvE • Horde</option>
-        <option value="111">US PvE • Alliance</option>
+        <optgroup label="Americas (US)">
+          <option value="113">US PvP • Horde</option>
+          <option value="110">US PvP • Alliance</option>
+          <option value="114">US PvE • Horde</option>
+          <option value="111">US PvE • Alliance</option>
+        </optgroup>
+        <optgroup label="Europe (EU)">
+          <option value="10113">EU PvP • Horde</option>
+          <option value="10110">EU PvP • Alliance</option>
+          <option value="10114">EU PvE • Horde</option>
+          <option value="10111">EU PvE • Alliance</option>
+        </optgroup>
+        <optgroup label="Korea (KR)">
+          <option value="20113">KR PvP • Horde</option>
+          <option value="20110">KR PvP • Alliance</option>
+          <option value="20114">KR PvE • Horde</option>
+          <option value="20111">KR PvE • Alliance</option>
+        </optgroup>
+        <optgroup label="Taiwan (TW)">
+          <option value="30113">TW PvP • Horde</option>
+          <option value="30110">TW PvP • Alliance</option>
+          <option value="30114">TW PvE • Horde</option>
+          <option value="30111">TW PvE • Alliance</option>
+        </optgroup>
       </select>
       <button id="btnFmt" title="Toggle Gold/Silver vs Decimal">10g 21s</button>
       <button id="btnTheme" title="Toggle Dark/Light">☀ Light</button>
@@ -487,7 +507,7 @@ let currentHouseId = 113;
 
 // Read ?house= and ?item= query parameters on load
 const _urlParams = new URLSearchParams(window.location.search);
-const _validHouses = [110, 111, 113, 114];
+const _validHouses = [110, 111, 113, 114, 10110, 10111, 10113, 10114, 20110, 20111, 20113, 20114, 30110, 30111, 30113, 30114];
 const _qHouse = parseInt(_urlParams.get("house"), 10);
 const _qItem = parseInt(_urlParams.get("item"), 10);
 if (_validHouses.includes(_qHouse)) currentHouseId = _qHouse;
