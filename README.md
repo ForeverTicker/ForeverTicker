@@ -69,6 +69,9 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 * **Mobile Polish & On-the-Go Navigation:** Tighten mobile layouts, touch targets, and quick-switching controls while keeping charts, filters, and search results uncluttered so checking prices, watchlists, and craft margins on a phone works smoothly between runs or away from your PC—with no login required.
 * **Cross-Faction Chart Overlay & "Shuffle" Flip Finder:** Add cross-faction price data as an optional chart overlay and factor in neutral Auction House cuts (15% neutral AH fee vs. 5% faction AH fee) on cross-faction quick flips, flagging opportunities as a **Shuffle** whenever net profit stays positive after fees.
 * **TradeSkillMaster (TSM) Import & Price String Helpers:** Export watchlists or profitable craft/shuffle item lists as ready-to-paste TSM group import strings (`i:itemID`) and provide optional TSM custom price string templates aligned with clean pricing, craft margins, and AH cut logic.
+* **Market-Driven Cheapest-to-300 Leveling Guide:** Compute the lowest-cost profession leveling path to 300 using actual AH prices and recipe/mat math instead of static guides—starting on the web and potentially surfacing in an addon later.
+* **Discord Companion Bot (Theoretical Idea):** Explore a lightweight query bot backed by the backend API for quick Discord lookups (`/price`, `/craft`, `/enchant`) with links back to the web terminal.
+* **In-Game Addon Support (Stretch Goal):** Exploratory idea to surface broken-down market data, craft/enchant margins, leveling steps, and potentially a clean UI with chart-style visuals in-game—noting this is a stretch goal since I have not built a WoW addon before and in-game UI capabilities differ from web charting.
 ---
 
 ### Found a Bug or Have an Idea?
