@@ -66,12 +66,9 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 ### Beta Roadmap & Known Notes
 
 * **Historical Depth:** Multi-day views (`7D / 14D / 30D`) and the 7-day moving average become richer as consecutive days of hourly snapshots accumulate.
-* **Planned Additions:**
-  * Optional 7-Day Moving Average (`7D MA`) line overlay directly on the price chart
-  * Shareable URL query parameters (`?house=` and `?item=`) for direct linking
-  * Watchlist / favorite items saved locally in browser storage
-  * Realm price comparison view (Horde vs. Alliance cross-check)
-
+* **Mobile Polish & On-the-Go Navigation:** Tighten mobile layouts, touch targets, and quick-switching controls while keeping charts, filters, and search results uncluttered so checking prices, watchlists, and craft margins on a phone works smoothly between runs or away from your PC—with no login required.
+* **Cross-Faction Chart Overlay & "Shuffle" Flip Finder:** Add cross-faction price data as an optional chart overlay and factor in neutral Auction House cuts (15% neutral AH fee vs. 5% faction AH fee) on cross-faction quick flips, flagging opportunities as a **Shuffle** whenever net profit stays positive after fees.
+* **TradeSkillMaster (TSM) Import & Price String Helpers:** Export watchlists or profitable craft/shuffle item lists as ready-to-paste TSM group import strings (`i:itemID`) and provide optional TSM custom price string templates aligned with clean pricing, craft margins, and AH cut logic.
 ---
 
 ### Found a Bug or Have an Idea?
