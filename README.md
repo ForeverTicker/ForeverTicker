@@ -22,7 +22,7 @@ It is currently in **Public Beta**—hourly price history builds automatically o
 
 | Crafting Profit Engine | Additional View |
 | :---: | :---: |
-| <img src="docs/screenshots/Pic2.png?v=2" alt="Crafting Profit Engine" width="100%" /> | <img src="docs/screenshots/pic3.png?v=2" alt="ForeverTicker View" width="100%" /> |
+| <img src="docs/screenshots/crafting-profits.png" alt="Crafting Profit Engine" width="100%" /> | <img src="docs/screenshots/enchant-costs.png" alt="ForeverTicker View" width="100%" /> |
 
 ---
 
