@@ -65,6 +65,7 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 
 ### Beta Roadmap & Known Notes
 
+* **Twink BiS Cost Builder (19 / 29 / 39 / 49 — Front & Center):** Know the approximate gold cost of a twink **before you even start leveling**. Reference known BiS gear for each bracket (AH BoEs, crafted pieces, and full enchant mat costs) using live realm/faction market data—and **compare classes side-by-side in the same bracket** to see if the current market sways your pick.
 * **Historical Depth:** Multi-day views (`7D / 14D / 30D`) and the 7-day moving average become richer as consecutive days of hourly snapshots accumulate.
 * **Mobile Polish & On-the-Go Navigation:** Tighten mobile layouts, touch targets, and quick-switching controls while keeping charts, filters, and search results uncluttered so checking prices, watchlists, and craft margins on a phone works smoothly between runs or away from your PC—with no login required.
 * **Cross-Faction Chart Overlay & "Shuffle" Flip Finder:** Add cross-faction price data as an optional chart overlay and factor in neutral Auction House cuts (15% neutral AH fee vs. 5% faction AH fee) on cross-faction quick flips, flagging opportunities as a **Shuffle** whenever net profit stays positive after fees.
@@ -72,6 +73,14 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 * **Market-Driven Profession Leveling Calculator (Any Start → Target Range):** Pick any current and target skill level (e.g., `1 → 300`, `1 → 225`, or `240 → 300`) and automatically calculate the cheapest step-by-step path using live AH data—factoring in **recipe/pattern and trainer costs**, expected skill-up probabilities, reagent costs, and optional resale recovery so you know the exact upfront gold cost before committing or dropping a maxed profession.
 * **Discord Companion Bot (Theoretical Idea):** Explore a lightweight query bot backed by the backend API where commands like `/price runecloth` return full market metrics right inside a self-contained Discord card—with an optional **Full Market View** link to `foreverticker.com` rather than forcing players to leave Discord.
 * **In-Game Addon Support (Stretch Goal):** Exploratory idea to surface broken-down market data, craft/enchant margins, leveling steps, and potentially a clean UI with chart-style visuals in-game—noting this is a stretch goal since I have not built a WoW addon before and in-game UI capabilities differ from web charting.
+---
+
+### Why I Built ForeverTicker
+
+I'm a father of two (soon to be three!) who loves the WoW Classic experience. I fell out of love with retail after Battle for Azeroth, never liked private servers, and wished Classic would come back. When it did, I raided at a high level with some great people—I was just broke along the way.
+
+ForeverTicker started as a personal spreadsheet about a week ago and grew into a project with one simple goal: giving the WoW: Forever community a fast, genuinely useful market tool without ads, tracking, forced logins, or credit card info being sent to who knows where. I'm not trying to quit my day job—I just love this game and want to build something that makes life easier for players.
+
 ---
 
 ### Found a Bug or Have an Idea?
