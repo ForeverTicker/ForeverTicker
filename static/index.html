@@ -283,6 +283,7 @@
           <span style="font-size:0.70rem;color:var(--muted);font-weight:700;letter-spacing:0.04em;margin-right:4px">OVERLAYS (CLICK)</span>
           <button id="btnMA" class="overlay-toggle ma-active" title="Click to toggle rolling average of this server's AH prices">● Avg Server Price</button>
           <button id="btnUSAvg" class="overlay-toggle us-active" title="Click to toggle avg sale price across all US realms &amp; factions">┄ US Realm Avg</button>
+          <button id="btnCraft" class="overlay-toggle" style="display:none;border-color:rgba(251,146,60,0.45);color:#fb923c" title="Click to toggle live reagent craft cost">┄ Craft Cost</button>
         </div>
         <div class="btn-group">
           <span style="font-size:0.72rem;color:var(--muted);font-weight:700;margin-right:4px">PRICE FILTER</span>
@@ -436,6 +437,8 @@ let currentMode = "7D";
 let showMA = true;
 let showUSAvg = true;
 let usAvgSeries = null;
+let showCraft = true;
+let craftCostSeries = null;
 let useP5 = true;
 let useDecimal = false;
 let lastData = null;
@@ -506,6 +509,7 @@ function renderChart() {
   if (mainSeries) { chart.removeSeries(mainSeries); mainSeries = null; }
   if (maSeries) { chart.removeSeries(maSeries); maSeries = null; }
   if (usAvgSeries) { chart.removeSeries(usAvgSeries); usAvgSeries = null; }
+  if (craftCostSeries) { chart.removeSeries(craftCostSeries); craftCostSeries = null; }
 
   const curved = (window.LightweightCharts && LightweightCharts.LineType && LightweightCharts.LineType.Curved != null)
     ? LightweightCharts.LineType.Curved : 0;
@@ -589,6 +593,21 @@ function renderChart() {
     usAvgSeries.setData(points.map(p => ({ time: p.time, value: usC / 10000 })));
   }
 
+  const craftC = (lastData.this_recipe && lastData.this_recipe.craft_cost_c > 0) ? lastData.this_recipe.craft_cost_c : 0;
+  const btnCraft = document.getElementById("btnCraft");
+  if (btnCraft) {
+    btnCraft.style.display = craftC > 0 ? "" : "none";
+    btnCraft.classList.toggle("active", craftC > 0 && showCraft);
+  }
+  if (showCraft && craftC > 0) {
+    craftCostSeries = chart.addLineSeries({
+      color: "#fb923c", lineWidth: 2, lineStyle: 2,
+      priceLineVisible: true, lastValueVisible: false, title: "",
+      crosshairMarkerVisible: false, priceFormat: pf,
+    });
+    craftCostSeries.setData(points.map(p => ({ time: p.time, value: craftC / 10000 })));
+  }
+
   const bar = document.getElementById("ohlcBar");
   const lastP = points[points.length - 1];
   const defaultBar = () => {
@@ -596,7 +615,8 @@ function renderChart() {
       `<span>Live AH: <b style="color:#38bdf8">${fmtGold(lastP.value*10000)}</b> <small style="color:var(--muted);font-weight:600">(${fmtAsOf(lastData.latest.ts)} • hourly pull)</small></span>` +
       `<span>Range: <b style="color:#fb7185">${fmtGold(points[loIdx].value*10000)}</b> – <b style="color:#34d399">${fmtGold(points[hiIdx].value*10000)}</b></span>` +
       `<span>▌ Supply: <b>${Math.round(lastP.vol).toLocaleString()}</b></span>` +
-      (usC > 0 ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(usC)}</b></span>` : "");
+      (usC > 0 ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(usC)}</b></span>` : "") +
+      (craftC > 0 ? `<span>Craft Cost: <b style="color:#fb923c">${fmtGold(craftC)}</b></span>` : "");
   };
   defaultBar();
 
@@ -608,6 +628,7 @@ function renderChart() {
       const v = param.seriesData.get(volSeries);
       const m = maSeries ? param.seriesData.get(maSeries) : null;
       const u = usAvgSeries ? param.seriesData.get(usAvgSeries) : null;
+      const cc = craftCostSeries ? param.seriesData.get(craftCostSeries) : null;
       const tip = document.getElementById("supplyHoverTip");
       if (!d || d.value == null) {
         if (tip) tip.style.display = "none";
@@ -631,7 +652,8 @@ function renderChart() {
         `<span>Live AH: <b style="color:#38bdf8">${fmtGold(d.value*10000)}</b> <small style="color:var(--muted);font-weight:600">(${typeof param.time === "number" ? "as of " + new Date(param.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "daily avg " + param.time})</small></span>` +
         `<span>▌ Supply: <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>` +
         (m ? `<span>Server Avg: <b style="color:#facc15">${fmtGold(m.value*10000)}</b></span>` : "") +
-        (u ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(u.value*10000)}</b></span>` : "");
+        (u ? `<span>US Realm Avg: <b style="color:#c084fc">${fmtGold(u.value*10000)}</b></span>` : "") +
+        (cc ? `<span>Craft Cost: <b style="color:#fb923c">${fmtGold(cc.value*10000)}</b></span>` : "");
     });
   }
   chart.timeScale().fitContent();
@@ -1043,6 +1065,10 @@ document.getElementById("btnMA").addEventListener("click", () => {
 });
 document.getElementById("btnUSAvg").addEventListener("click", () => {
   showUSAvg = !showUSAvg; btnUSAvg.classList.toggle("us-active", showUSAvg); renderChart();
+});
+document.getElementById("btnCraft")?.addEventListener("click", () => {
+  showCraft = !showCraft;
+  renderChart();
 });
 document.getElementById("btnP5").addEventListener("click", () => {
   useP5 = true; btnP5.classList.add("active"); btnRaw.classList.remove("active"); 
