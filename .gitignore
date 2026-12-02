@@ -1,0 +1,12 @@
+.env
+*.db
+*.db-*
+*.bak
+*.bak_*
+backups/
+patch_*.py
+fix_*.py
+venv/
+__pycache__/
+*.pyc
+.DS_Store
