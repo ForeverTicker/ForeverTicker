@@ -422,7 +422,7 @@
 </div>
 
 <script data-cfasync="false">
-let currentItemId = 13468; // Black Lotus
+let currentItemId = 12360; // Default landing item (Arcanite Bar)
 let currentHouseId = 113;
 
 // Read ?house= and ?item= query parameters on load
@@ -1086,7 +1086,7 @@ document.getElementById("house").addEventListener("change", (e) => {
   syncUrlParams();
   
   window._ftRenderWatchlist?.(currentItemId, "", false);
-  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); const nonLotus = wl0.find(x => x && x.id && Number(x.id) !== 13468); if (nonLotus) { currentItemId = Number(nonLotus.id); } }
   loadTicker();
   if (!document.getElementById("viewCrafts").classList.contains("hidden")) loadCrafts();
 });
@@ -1094,7 +1094,7 @@ document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => 
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
   b.classList.add("active"); currentMode = b.dataset.mode; 
   window._ftRenderWatchlist?.(currentItemId, "", false);
-  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); const nonLotus = wl0.find(x => x && x.id && Number(x.id) !== 13468); if (nonLotus) { currentItemId = Number(nonLotus.id); } }
   loadTicker();
 }));
 document.getElementById("btnMA").addEventListener("click", () => {
@@ -1110,13 +1110,13 @@ document.getElementById("btnCraft")?.addEventListener("click", () => {
 document.getElementById("btnP5").addEventListener("click", () => {
   useP5 = true; btnP5.classList.add("active"); btnRaw.classList.remove("active"); 
   window._ftRenderWatchlist?.(currentItemId, "", false);
-  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); const nonLotus = wl0.find(x => x && x.id && Number(x.id) !== 13468); if (nonLotus) { currentItemId = Number(nonLotus.id); } }
   loadTicker();
 });
 document.getElementById("btnRaw").addEventListener("click", () => {
   useP5 = false; btnRaw.classList.add("active"); btnP5.classList.remove("active"); 
   window._ftRenderWatchlist?.(currentItemId, "", false);
-  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); const nonLotus = wl0.find(x => x && x.id && Number(x.id) !== 13468); if (nonLotus) { currentItemId = Number(nonLotus.id); } }
   loadTicker();
 });
 document.getElementById("btnFmt").addEventListener("click", () => {
@@ -1124,7 +1124,7 @@ document.getElementById("btnFmt").addEventListener("click", () => {
   document.getElementById("btnFmt").textContent = useDecimal ? "10.21g" : "10g 21s";
   
   window._ftRenderWatchlist?.(currentItemId, "", false);
-  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); const nonLotus = wl0.find(x => x && x.id && Number(x.id) !== 13468); if (nonLotus) { currentItemId = Number(nonLotus.id); } }
   loadTicker();
   if (!document.getElementById("viewCrafts").classList.contains("hidden")) renderCraftsTable();
 });
@@ -1182,7 +1182,7 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
     if (pinBtn) { pinBtn.onclick = () => { const cur = getWL(); const already = cur.some(x => String(x.id) === String(activeId)); const nextList = already ? cur.filter(x => String(x.id) !== String(activeId)) : [...cur.filter(x => String(x.id) !== String(activeId)), { id: activeId, name: activeName }]; setWL(nextList); window._ftRenderWatchlist(activeId, activeName, false); }; }
   };
   window._ftRenderWatchlist(currentItemId, "", false);
-  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
+  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); const nonLotus = wl0.find(x => x && x.id && Number(x.id) !== 13468); if (nonLotus) { currentItemId = Number(nonLotus.id); } }
   loadTicker();
 </script>
 </body>
