@@ -1160,7 +1160,28 @@ iconWrapEl.addEventListener("mouseenter", showTooltip);
 iconWrapEl.addEventListener("mousemove", showTooltip);
 iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "none"; });
 
-  window._ftRenderWatchlist?.(currentItemId, "", false);
+  const WL_KEY = "ft_watchlist_v1";
+  window._ftItemNames = window._ftItemNames || {};
+  const getWL = () => { try { const raw = JSON.parse(localStorage.getItem(WL_KEY) || "[]"); return Array.isArray(raw) ? raw.filter(x => x && x.id) : []; } catch { return []; } };
+  const setWL = (arr) => { try { localStorage.setItem(WL_KEY, JSON.stringify(arr)); } catch {} };
+  const resolveName = (itemId, explicitName) => { const domName = (document.getElementById("itemName")?.textContent || "").trim(); const goodDom = domName && domName !== "Loading..." && domName !== "No data on this house yet" ? domName : ""; return explicitName || window._ftItemNames[itemId] || goodDom || ("#" + itemId); };
+  window._ftRenderWatchlist = (curId, curName = "", syncSavedName = false) => {
+    const barEl = document.getElementById("watchlistBar"); if (!barEl) return;
+    const activeId = curId || currentItemId;
+    const activeName = resolveName(activeId, curName);
+    let wl = getWL();
+    if (syncSavedName && activeName && !activeName.startsWith("#")) { wl = wl.map(x => String(x.id) === String(activeId) ? { id: x.id, name: activeName } : x); setWL(wl); }
+    const pinned = wl.some(x => String(x.id) === String(activeId));
+    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${x.id}">${x.name || window._ftItemNames[x.id] || ("#" + x.id)}</button>`).join("");
+    const quickNav = !_qItem ? `<span class="ohlc-meta" style="margin-left:auto;display:inline-flex;gap:8px;align-items:center"><button type="button" class="watchlist-chip" id="homeJumpCrafts">Crafting Profits</button><button type="button" class="watchlist-chip" id="homeJumpEnchants">Enchant Costs</button></span>` : "";
+    barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}${quickNav}`;
+    barEl.querySelectorAll("[data-wl-id]").forEach(btn => { btn.onclick = () => openItem(Number(btn.dataset.wlId)); });
+    document.getElementById("homeJumpCrafts")?.addEventListener("click", () => showView("crafts"));
+    document.getElementById("homeJumpEnchants")?.addEventListener("click", () => showView("enchants"));
+    const pinBtn = document.getElementById("wlPinBtn");
+    if (pinBtn) { pinBtn.onclick = () => { const cur = getWL(); const already = cur.some(x => String(x.id) === String(activeId)); const nextList = already ? cur.filter(x => String(x.id) !== String(activeId)) : [...cur.filter(x => String(x.id) !== String(activeId)), { id: activeId, name: activeName }]; setWL(nextList); window._ftRenderWatchlist(activeId, activeName, false); }; }
+  };
+  window._ftRenderWatchlist(currentItemId, "", false);
   if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); if (wl0.length && wl0[0].id) { currentItemId = Number(wl0[0].id); } }
   loadTicker();
 </script>
