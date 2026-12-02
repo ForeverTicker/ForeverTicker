@@ -20,7 +20,7 @@ It is currently in **Public Beta**—hourly price history builds automatically o
   <br><em>Live AH Market Terminal with 5th-percentile clean pricing, overlays, and supply signals</em>
 </p>
 
-| Crafting Profit Engine | Additional View |
+| Crafting Profit Engine | Enchanting Mat Cost |
 | :---: | :---: |
 | <img src="docs/screenshots/crafting-profits.png" alt="Crafting Profit Engine" width="100%" /> | <img src="docs/screenshots/enchant-costs.png" alt="ForeverTicker View" width="100%" /> |
 
