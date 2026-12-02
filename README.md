@@ -65,14 +65,14 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 
 ### Beta Roadmap & Known Notes
 
-* **Twink BiS Cost Builder (19 / 29 / 39 / 49 — Front & Center):** Know the approximate gold cost of a twink **before you even start leveling**. Reference known BiS gear for each bracket (AH BoEs, crafted pieces, and full enchant mat costs) using live realm/faction market data—and **compare classes side-by-side in the same bracket** to see if the current market sways your pick.
+* **Twink BiS Cost Builder (19 / 29 / 39 / 49):** Know the approximate gold cost of a twink **before you even start leveling**. Reference known BiS gear for each bracket (AH BoEs, crafted pieces, and full enchant mat costs) using live realm/faction market data—and **compare classes side-by-side in the same bracket** to see if the current market sways your pick.
 * **Historical Depth:** Multi-day views (`7D / 14D / 30D`) and the 7-day moving average become richer as consecutive days of hourly snapshots accumulate.
 * **Mobile Polish & On-the-Go Navigation:** Tighten mobile layouts, touch targets, and quick-switching controls while keeping charts, filters, and search results uncluttered so checking prices, watchlists, and craft margins on a phone works smoothly between runs or away from your PC—with no login required.
 * **Cross-Faction Chart Overlay & "Shuffle" Flip Finder:** Add cross-faction price data as an optional chart overlay and factor in neutral Auction House cuts (15% neutral AH fee vs. 5% faction AH fee) on cross-faction quick flips, flagging opportunities as a **Shuffle** whenever net profit stays positive after fees.
 * **TradeSkillMaster (TSM) Import & Price String Helpers:** Export watchlists or profitable craft/shuffle item lists as ready-to-paste TSM group import strings (`i:itemID`) and provide optional TSM custom price string templates aligned with clean pricing, craft margins, and AH cut logic.
 * **Market-Driven Profession Leveling Calculator (Any Start → Target Range):** Pick any current and target skill level (e.g., `1 → 300`, `1 → 225`, or `240 → 300`) and automatically calculate the cheapest step-by-step path using live AH data—factoring in **recipe/pattern and trainer costs**, expected skill-up probabilities, reagent costs, and optional resale recovery so you know the exact upfront gold cost before committing or dropping a maxed profession.
 * **Discord Companion Bot (Theoretical Idea):** Explore a lightweight query bot backed by the backend API where commands like `/price runecloth` return full market metrics right inside a self-contained Discord card—with an optional **Full Market View** link to `foreverticker.com` rather than forcing players to leave Discord.
-* **In-Game Addon Support (Stretch Goal):** Exploratory idea to surface broken-down market data, craft/enchant margins, leveling steps, and potentially a clean UI with chart-style visuals in-game—noting this is a stretch goal since I have not built a WoW addon before and in-game UI capabilities differ from web charting.
+* **In-Game Addon Support (Stretch Goal):** Bring market pricing, craft/enchant margins, and profession leveling steps directly into the game with a clean UI (and possibly lightweight price charts)—still a long-term goal since this would be my first WoW addon.
 ---
 
 ### Why I Built ForeverTicker
