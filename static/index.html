@@ -149,13 +149,6 @@
   .overlay-toggle.us-active { background: rgba(192,132,252,0.16) !important; border-color: rgba(192,132,252,0.55) !important; color: #e9d5ff !important; }
   .res-item.kb-active { background: rgba(56,189,248,0.16) !important; }
   .chart-wrap { position: relative; }
-  .supply-badge {
-    position: absolute; left: 10px; bottom: 28px; z-index: 5; pointer-events: none;
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;
-    color: #7dd3fc; background: rgba(15,23,42,0.78); border: 1px solid rgba(56,189,248,0.28);
-  }
-  .supply-badge i { display: inline-block; width: 8px; height: 10px; border-radius: 2px; background: rgba(56,189,248,0.55); }
   .axis-pill {
     position: absolute; right: 78px; z-index: 6; pointer-events: none;
     transform: translateY(-50%); display: none; align-items: center; gap: 7px;
@@ -219,8 +212,6 @@
     .axis-pill { right: 58px; padding: 3px 7px; font-size: 0.7rem; gap: 5px; }
     .axis-pill .val { font-size: 0.72rem; }
     .axis-pill .at-tag { display: none; }
-    .supply-badge { font-size: 0.66rem; bottom: 24px; left: 6px; }
-
     .stats-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
     .stat-card { padding: 10px; }
     .stat-main { font-size: 1.05rem; }
@@ -301,7 +292,7 @@
       </div>
 
       <div class="ohlc-bar" id="ohlcBar">Hover chart to inspect Live AH, Supply &amp; Averages</div>
-      <div class="chart-wrap"><div id="chart"></div><div id="supplyHoverTip" style="display:none;position:fixed;pointer-events:none;z-index:9999;padding:5px 9px;border-radius:6px;font-size:12px;font-weight:700;background:rgba(15,23,42,0.95);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);box-shadow:0 6px 18px rgba(0,0,0,0.45);white-space:nowrap;"></div><div class="supply-badge"><i></i><span>Supply (AH qty)</span></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div></div>
+      <div class="chart-wrap"><div id="chart"></div><div id="supplyHoverTip" style="display:none;position:fixed;pointer-events:none;z-index:9999;padding:5px 9px;border-radius:6px;font-size:12px;font-weight:700;background:rgba(15,23,42,0.95);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);box-shadow:0 6px 18px rgba(0,0,0,0.45);white-space:nowrap;"></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div></div>
     </div>
 
     <div class="stats-grid">
