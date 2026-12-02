@@ -235,7 +235,10 @@
   <div class="topbar">
     <div class="brand-row">
       <video autoplay loop muted playsinline poster="/static/assets/logo.png" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid rgba(0,229,255,0.35);box-shadow:0 0 8px rgba(0,229,255,0.25);"><source src="/static/assets/logo.mp4" type="video/mp4"></video>
-      <a href="/" class="brand" style="text-decoration:none;cursor:pointer;" title="Return to ForeverTicker home" onclick="if(!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();const u=new URL(window.location.href);u.pathname="/";u.searchParams.delete("item");window.history.replaceState({},"",u.toString());document.querySelector(".nav-tab[data-tab=terminal]")?.click();}">ForeverTicker</a>
+      <div style="display:flex;flex-direction:column;gap:2px;">
+        <a href="/" class="brand" style="text-decoration:none;cursor:pointer;" title="Return to ForeverTicker home" onclick="if(!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();const u=new URL(window.location.href);u.pathname="/";u.searchParams.delete("item");window.history.replaceState({},"",u.toString());document.querySelector(".nav-tab[data-tab=terminal]")?.click();}">ForeverTicker</a>
+        <span style="font-size:0.68rem;color:var(--muted);letter-spacing:0.01em;line-height:1.1;">100% Free &bull; Zero Ads &bull; No Login &mdash; <em style="color:#38bdf8;font-style:italic;">Forever.</em></span>
+      </div>
       <span class="live-pill">Build • Development Build (Beta)</span>
       <div class="nav-tabs">
         <button class="nav-tab active" id="tabTerminal">Market Terminal</button>
@@ -417,7 +420,7 @@
   </div>
 
   <div class="footer">
-    <span>ForeverTicker • Bare-Metal Blizzard API + Master Sheet Engine</span>
+    <span>ForeverTicker &bull; 100% Free, Zero Ads, No Login &mdash; Forever &bull; Blizzard API + TSM Data</span>
     <span>Charts powered by TradingView Lightweight Charts (Apache 2.0)</span>
   </div>
 </div>
