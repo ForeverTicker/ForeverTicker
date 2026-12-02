@@ -1,7 +1,7 @@
 # ForeverTicker
 
 **Live Auction House Market Terminal & Crafting Profit Engine for World of Warcraft: Forever**  
-🌐 **Live App:** [foreverticker.com](https://foreverticker.com) • 🐛 **Feedback & Bug Reports:** [Open an Issue](https://github.com/dannysbriggs-cmd/ForeverTicker/issues/new/choose)
+🌐 **Live App:** [foreverticker.com](https://foreverticker.com) • 🐛 **Feedback & Bug Reports:** [Open an Issue](https://github.com/ForeverTicker/ForeverTicker/issues/new/choose)
 
 ---
 
@@ -69,4 +69,4 @@ ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloa
 
 ### Found a Bug or Have an Idea?
 
-Testers are welcome to submit bug reports, missing recipes, or feature suggestions anytime on the **[GitHub Issues](https://github.com/dannysbriggs-cmd/ForeverTicker/issues/new/choose)** page—just include the **Realm/Faction** and **Item Name** if you're reporting a price or icon issue.
+Testers are welcome to submit bug reports, missing recipes, or feature suggestions anytime on the **[GitHub Issues](https://github.com/ForeverTicker/ForeverTicker/issues/new/choose)** page—just include the **Realm/Faction** and **Item Name** if you're reporting a price or icon issue.
