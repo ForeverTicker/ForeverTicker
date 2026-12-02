@@ -301,7 +301,7 @@
       </div>
 
       <div class="ohlc-bar" id="ohlcBar">Hover chart to inspect Live AH, Supply &amp; Averages</div>
-      <div class="chart-wrap"><div id="chart"></div><div class="supply-badge"><i></i><span>Supply (AH qty)</span></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div></div>
+      <div class="chart-wrap"><div id="chart"></div><div id="supplyHoverTip" style="display:none;position:fixed;pointer-events:none;z-index:9999;padding:5px 9px;border-radius:6px;font-size:12px;font-weight:700;background:rgba(15,23,42,0.95);color:#e2e8f0;border:1px solid rgba(56,189,248,0.45);box-shadow:0 6px 18px rgba(0,0,0,0.45);white-space:nowrap;"></div><div class="supply-badge"><i></i><span>Supply (AH qty)</span></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div></div>
     </div>
 
     <div class="stats-grid">
@@ -617,7 +617,25 @@ function renderChart() {
       const v = param.seriesData.get(volSeries);
       const m = maSeries ? param.seriesData.get(maSeries) : null;
       const u = usAvgSeries ? param.seriesData.get(usAvgSeries) : null;
-      if (!d || d.value == null) return;
+      const tip = document.getElementById("supplyHoverTip");
+      if (!d || d.value == null) {
+        if (tip) tip.style.display = "none";
+        return;
+      }
+      if (tip) {
+        const supQty = (v && v.value != null) ? Math.round(v.value).toLocaleString() : "0";
+        const px = param.point && typeof param.point.x === "number" ? param.point.x : null;
+        const py = param.point && typeof param.point.y === "number" ? param.point.y : null;
+        const rect = document.getElementById("chart").getBoundingClientRect();
+        if (px != null && py != null && px >= 0 && py >= 0 && px <= rect.width && py <= rect.height) {
+          tip.innerHTML = `Supply: <span style="color:#38bdf8">${supQty}</span> listed`;
+          tip.style.left = `${Math.min(window.innerWidth - 150, rect.left + px + 14)}px`;
+          tip.style.top = `${Math.max(8, rect.top + py - 28)}px`;
+          tip.style.display = "block";
+        } else {
+          tip.style.display = "none";
+        }
+      }
       bar.innerHTML =
         `<span>Live AH: <b style="color:#38bdf8">${fmtGold(d.value*10000)}</b> <small style="color:var(--muted);font-weight:600">(${typeof param.time === "number" ? "as of " + new Date(param.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "daily avg " + param.time})</small></span>` +
         `<span>▌ Supply: <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>` +
