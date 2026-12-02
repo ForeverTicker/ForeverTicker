@@ -1,0 +1,58 @@
+# ForeverTicker
+
+**Live Auction House Market Terminal & Crafting Profit Engine for World of Warcraft: Forever**  
+🌐 **Live App:** [foreverticker.com](https://foreverticker.com) • 🐛 **Feedback & Bug Reports:** [Open an Issue](https://github.com/dannysbriggs-cmd/ForeverTicker/issues/new/choose)
+
+---
+
+### What Is ForeverTicker?
+
+ForeverTicker brings a clean, stock-terminal workflow to the **World of Warcraft: Forever** Auction House. Instead of guessing whether a stack of herbs is overpriced or manually calculating reagent costs in a spreadsheet before crafting, ForeverTicker tracks hourly auction snapshots across US realms and pairs live market depth with a curated 288-recipe crafting profit engine.
+
+It is currently in **Public Beta**—hourly price history builds automatically over time as the collector banks new snapshots.
+
+---
+
+### Key Features
+
+* **Multi-Realm & Faction Support**
+  * Instant switching between **US PvP** and **US PvE** (Horde & Alliance) auction houses (`110`, `111`, `113`, `114`).
+  * Fast autocomplete search across **6,200+ items** with live prices shown right in the search dropdown.
+* **Stock-Style Market Terminal & Price Charting**
+  * **Timeframes & Moving Average:** Toggle between `1D`, `7D`, `14D`, and `30D` views on a clean interactive price chart, with an optional **7-Day Moving Average** (`7D MA`) overlay to spot true market trends.
+  * **5th-Percentile Clean Pricing:** Filters out the cheapest 5% of listed units by default so 1-copper bait listings and misclicks don't skew the real market price—with a one-click toggle to view **Raw Min Buyout** when sniping.
+  * **Market Depth & Buy/Sell Signals:** Tracks active AH supply, 24-hour and 14-day price ranges, supply tightening/building deltas, and automated market signals (**Breakout / Peak**, **Fair Value**, or **Dip / Buy Zone** vs. the 7-day average).
+  * **Flexible Display:** Switch between classic WoW currency (`15g 64s`) and decimal gold (`15.64g`), plus Dark and Light themes.
+  * **Item Hover Tooltips:** Hovering over any item icon displays official Blizzard item metadata (quality, class/subclass), clean vs. raw prices, active supply, 7D average, and Master Sheet recipe usage.
+* **Live Crafting Profit Engine & Enchant Costs**
+  * **288 Curated Recipes (Skill 125–300):** Covers all 8 professions (*Alchemy, Tailoring, Leatherworking, Blacksmithing, Engineering, Enchanting, Cooking,* and *First Aid*) synced from the Master Sheet, with fixed NPC vendor prices factored in automatically.
+  * **True Net Margins:** Every craft calculation automatically deducts the **5% Auction House cut** and flags items as **PROFIT** (`+1g` or more), **TIGHT** (`< +1g`), or **LOSS**.
+  * **Dynamic Reagent & Recipe Drill-Down:** Viewing a raw material shows every profitable craft that uses it; viewing a crafted item breaks down its exact reagent shopping list (AH vs. Vendor).
+  * **Dedicated Enchant Costs Tab:** Quick lookup for live enchanting material costs across realms.
+
+---
+
+### Under the Hood
+
+ForeverTicker is self-hosted bare-metal on Ubuntu using a lightweight, zero-bloat stack:
+
+* **Backend:** Python 3.12 + **FastAPI** & **Uvicorn**
+* **Database:** **SQLite** storing hourly price ticks, cached Blizzard item metadata/icons, vendor prices, and synced recipes
+* **Data Pipeline:** Automated `systemd` hourly collector pulling official Blizzard `dynamic-forever-us` auction snapshots (`:05` past every hour)
+* **Frontend:** Vanilla HTML/CSS/JS with **TradingView Lightweight Charts**
+
+---
+
+### Beta Roadmap & Known Notes
+
+* **Historical Depth:** Multi-day views (`7D / 14D / 30D`) and the 7-day moving average become richer as consecutive days of hourly snapshots accumulate.
+* **Planned Additions:**
+  * Shareable URL query parameters (`?house=` and `?item=`) for direct linking
+  * Watchlist / favorite items saved locally in browser storage
+  * Realm price comparison view (Horde vs. Alliance cross-check)
+
+---
+
+### Found a Bug or Have an Idea?
+
+Testers are welcome to submit bug reports, missing recipes, or feature suggestions anytime on the **[GitHub Issues](https://github.com/dannysbriggs-cmd/ForeverTicker/issues/new/choose)** page—just include the **Realm/Faction** and **Item Name** if you're reporting a price or icon issue.
