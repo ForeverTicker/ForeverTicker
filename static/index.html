@@ -771,6 +771,7 @@ async function loadTicker() {
     : `<span style="font-size:24px;color:var(--accent)">✦</span>`;
 
   document.getElementById("itemName").textContent = d.name;
+  window._ftItemNames = window._ftItemNames || {}; if (d.name) { window._ftItemNames[d.item_id || currentItemId] = d.name; } window._ftRenderWatchlist?.(d.item_id || currentItemId, d.name || "", true);
   window._ftRenderWatchlist?.(d.item_id || currentItemId, d.name, true);
   document.getElementById("itemIdTag").textContent = `#${d.item_id}`;
   document.getElementById("itemMeta").textContent = `${d.house_name} • ${d.hourly.length} hourly ticks • ${d.daily.length} daily averages`;
@@ -861,17 +862,25 @@ function renderCraftsTable() {
   }).join("");
 }
 
-function openItem(id) {
   const WL_KEY = "ft_watchlist_v1";
-  const getWL = () => { try { return JSON.parse(localStorage.getItem(WL_KEY) || "[]"); } catch { return []; } };
+  window._ftItemNames = window._ftItemNames || {};
+  const getWL = () => { try { const raw = JSON.parse(localStorage.getItem(WL_KEY) || "[]"); return Array.isArray(raw) ? raw.filter(x => x && x.id) : []; } catch { return []; } };
   const setWL = (arr) => { try { localStorage.setItem(WL_KEY, JSON.stringify(arr)); } catch {} };
-  window._ftRenderWatchlist = (curId, curName, syncSavedName = false) => {
+  const resolveName = (itemId, explicitName) => { const domName = (document.getElementById("itemName")?.textContent || "").trim(); const goodDom = domName && domName !== "Loading..." && domName !== "No data on this house yet" ? domName : ""; return explicitName || window._ftItemNames[itemId] || goodDom || ("#" + itemId); };
+  window._ftRenderWatchlist = (curId, curName = "", syncSavedName = false) => {
     const barEl = document.getElementById("watchlistBar"); if (!barEl) return;
+    const activeId = curId || currentItemId;
+    const activeName = resolveName(activeId, curName);
     let wl = getWL();
-    if (syncSavedName && curName) { wl = wl.map(x => String(x.id) === String(curId) ? { id: x.id, name: curName } : x); setWL(wl); }
-    const pinned = wl.some(x => String(x.id) === String(curId));
-    const labelFor = (x) => (String(x.id) === String(curId) && curName) ? curName : (x.name || ("#" + x.id));
-    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${x.id}">${labelFor(x)}</button>`).join("");
+    if (syncSavedName && activeName && !activeName.startsWith("#")) { wl = wl.map(x => String(x.id) === String(activeId) ? { id: x.id, name: activeName } : x); setWL(wl); }
+    const pinned = wl.some(x => String(x.id) === String(activeId));
+    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${x.id}">${x.name || window._ftItemNames[x.id] || ("#" + x.id)}</button>`).join("");
+    barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
+    barEl.querySelectorAll("[data-wl-id]").forEach(btn => { btn.onclick = () => openItem(Number(btn.dataset.wlId)); });
+    const pinBtn = document.getElementById("wlPinBtn");
+    if (pinBtn) { pinBtn.onclick = () => { const cur = getWL(); const already = cur.some(x => String(x.id) === String(activeId)); const nextList = already ? cur.filter(x => String(x.id) !== String(activeId)) : [...cur.filter(x => String(x.id) !== String(activeId)), { id: activeId, name: activeName }]; setWL(nextList); window._ftRenderWatchlist(activeId, activeName, false); }; }
+  };
+  window._ftRenderWatchlist(id, "", false);
     barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
     barEl.querySelectorAll("[data-wl-id]").forEach(btn => btn.addEventListener("click", () => openItem(Number(btn.dataset.wlId))));
     document.getElementById("wlPinBtn")?.addEventListener("click", () => { const cur = getWL(); const nextList = pinned ? cur.filter(x => String(x.id) !== String(curId)) : [...cur.filter(x => String(x.id) !== String(curId)), { id: curId, name: curName || ("#" + curId) }]; setWL(nextList); window._ftRenderWatchlist(curId, curName, false); });
