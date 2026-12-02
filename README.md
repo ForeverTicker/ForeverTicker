@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/screenshots/logo.png" alt="ForeverTicker Logo" width="160" height="160" style="border-radius: 50%;" />
+</p>
+
 # ForeverTicker
 
 **Live Auction House Market Terminal & Crafting Profit Engine for World of Warcraft: Forever**  
