@@ -771,6 +771,7 @@ async function loadTicker() {
     : `<span style="font-size:24px;color:var(--accent)">✦</span>`;
 
   document.getElementById("itemName").textContent = d.name;
+  try { localStorage.setItem("ft_last_item_v1", String(d.item_id || currentItemId)); } catch {}
   window._ftRenderWatchlist?.(d.item_id || currentItemId, d.name, true);
   document.getElementById("itemIdTag").textContent = `#${d.item_id}`;
   document.getElementById("itemMeta").textContent = `${d.house_name} • ${d.hourly.length} hourly ticks • ${d.daily.length} daily averages`;
@@ -1173,17 +1174,20 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
     if (syncSavedName && activeName && !activeName.startsWith("#")) { wl = wl.map(x => String(x.id) === String(activeId) ? { id: x.id, name: activeName } : x); setWL(wl); }
     const pinned = wl.some(x => String(x.id) === String(activeId));
     const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${x.id}">${x.name || window._ftItemNames[x.id] || ("#" + x.id)}</button>`).join("");
-    const quickNav = !_qItem ? `<span class="ohlc-meta" style="margin-left:auto;display:inline-flex;gap:8px;align-items:center"><button type="button" class="watchlist-chip" id="homeJumpCrafts">Crafting Profits</button><button type="button" class="watchlist-chip" id="homeJumpEnchants">Enchant Costs</button></span>` : "";
-    barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}${quickNav}`;
+    barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
     barEl.querySelectorAll("[data-wl-id]").forEach(btn => { btn.onclick = () => openItem(Number(btn.dataset.wlId)); });
-    document.getElementById("homeJumpCrafts")?.addEventListener("click", () => showView("crafts"));
-    document.getElementById("homeJumpEnchants")?.addEventListener("click", () => showView("enchants"));
     const pinBtn = document.getElementById("wlPinBtn");
     if (pinBtn) { pinBtn.onclick = () => { const cur = getWL(); const already = cur.some(x => String(x.id) === String(activeId)); const nextList = already ? cur.filter(x => String(x.id) !== String(activeId)) : [...cur.filter(x => String(x.id) !== String(activeId)), { id: activeId, name: activeName }]; setWL(nextList); window._ftRenderWatchlist(activeId, activeName, false); }; }
   };
+  const lastSavedItem = (() => { try { return parseInt(localStorage.getItem("ft_last_item_v1") || "0", 10); } catch { return 0; } })();
+  const wlBoot = getWL();
+  if (!_qItem) {
+    if (lastSavedItem > 0) { currentItemId = lastSavedItem; }
+    else if (wlBoot.length && wlBoot[0].id) { currentItemId = Number(wlBoot[0].id); }
+    else { currentItemId = 0; }
+  }
   window._ftRenderWatchlist(currentItemId, "", false);
-  if (!_qItem) { const wl0 = (() => { try { return JSON.parse(localStorage.getItem("ft_watchlist_v1") || "[]"); } catch { return []; } })(); const nonLotus = wl0.find(x => x && x.id && Number(x.id) !== 13468); if (nonLotus) { currentItemId = Number(nonLotus.id); } }
-  loadTicker();
+  if (currentItemId > 0) { loadTicker(); } else { document.getElementById("itemName").textContent = "Search an item to begin"; document.getElementById("itemIdTag").textContent = "Ready"; document.getElementById("itemMeta").textContent = "Use the search bar above or pin items to your watchlist"; document.getElementById("priceBig").textContent = "--"; document.getElementById("priceChg").textContent = "--"; }
 </script>
 </body>
 </html>
