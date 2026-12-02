@@ -35,7 +35,8 @@
   .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
   .brand-row { display: flex; align-items: center; gap: 10px; }
   .logo-box { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, #2dd4bf, #0ea5e9); display: grid; place-items: center; font-weight: 900; color: #0b1220; font-size: 16px; }
-  .brand { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
+  .brand, a.brand, a.brand:link, a.brand:visited { color: #ffffff; text-decoration: none; font-family: "Space Grotesk", "Inter", system-ui, -apple-system, sans-serif; font-size: 1.32rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; text-shadow: 0 0 18px rgba(56, 189, 248, 0.18); transition: color .18s ease, text-shadow .18s ease; }
+  a.brand:hover { color: #f8fafc; text-shadow: 0 0 22px rgba(56, 189, 248, 0.35); }
   .live-pill { font-size: 0.68rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--up-bg); color: var(--up); border: 1px solid var(--up); letter-spacing: 0.05em; }
 
   .nav-tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); padding: 3px; border-radius: 10px; }
