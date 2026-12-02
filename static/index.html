@@ -144,7 +144,13 @@
   .hidden { display: none !important; }
 
   .overlay-toggle { transition: all 0.15s ease; cursor: pointer; }
-  .overlay-toggle:not(.ma-active):not(.us-active) { opacity: 0.48; text-decoration: line-through; }
+  .overlay-toggle.overlay-off { opacity: 0.48; text-decoration: line-through; }
+  .overlay-toggle.craft-active { background: rgba(251,146,60,0.16) !important; border-color: rgba(251,146,60,0.60) !important; color: #fed7aa !important; }
+  .watchlist-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .watchlist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; background: var(--surface2); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
+  .watchlist-chip:hover { border-color: #38bdf8; }
+  .watchlist-pin { padding: 4px 9px; border-radius: 8px; font-size: 0.76rem; font-weight: 700; background: var(--surface2); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
+  .watchlist-pin.pinned { background: rgba(250,204,21,0.16); border-color: rgba(250,204,21,0.55); color: #fde047; }
   .overlay-toggle.us-active { background: rgba(192,132,252,0.16) !important; border-color: rgba(192,132,252,0.55) !important; color: #e9d5ff !important; }
   .res-item.kb-active { background: rgba(56,189,248,0.16) !important; }
   .chart-wrap { position: relative; }
@@ -273,6 +279,7 @@
       </div>
     </div>
 
+    <div class="watchlist-bar" id="watchlistBar"></div>
     <div class="card">
       <div class="toolbar">
         <div class="btn-group">
@@ -598,7 +605,10 @@ function renderChart() {
   const btnCraft = document.getElementById("btnCraft");
   if (btnCraft) {
     btnCraft.style.display = craftC > 0 ? "" : "none";
-    btnCraft.classList.toggle("active", craftC > 0 && showCraft);
+    btnCraft.classList.toggle("craft-active", craftC > 0 && showCraft);
+    btnCraft.classList.toggle("overlay-off", craftC > 0 && !showCraft);
+    document.getElementById("btnMA")?.classList.toggle("overlay-off", !showMA);
+    document.getElementById("btnUSAvg")?.classList.toggle("overlay-off", !showUSAvg);
   }
   if (showCraft && craftC > 0) {
     craftCostSeries = chart.addLineSeries({
@@ -614,7 +624,7 @@ function renderChart() {
   const defaultBar = () => {
     const p = [`<span class="ohlc-item">Live AH <b style="color:#38bdf8">${fmtGold(lastP.value*10000)}</b></span>`, `<span class="ohlc-item">Range <b style="color:#fb7185">${fmtGold(points[loIdx].value*10000)}</b><span class="ohlc-meta">–</span><b style="color:#34d399">${fmtGold(points[hiIdx].value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${Math.round(lastP.vol).toLocaleString()}</b></span>`];
     if (usC > 0) p.push(`<span class="ohlc-item">US Realm Avg <b style="color:#c084fc">${fmtGold(usC)}</b></span>`);
-    if (craftC > 0) p.push(`<span class="ohlc-item">Server Craft Cost <b style="color:#fb923c">${fmtGold(craftC)}</b></span>`);
+    if (craftC > 0) { const netC = (lastP.value*10000*0.95) - craftC; const mCol = netC >= 0 ? "#34d399" : "#fb7185"; const mSign = netC >= 0 ? "+" : "-"; p.push(`<span class="ohlc-item">Server Craft Cost <b style="color:#fb923c">${fmtGold(craftC)}</b><span class="ohlc-meta" style="color:${mCol}">(${mSign}${fmtGold(Math.abs(netC))} net)</span></span>`); }
     bar.innerHTML = p.join(`<span class="ohlc-sep"></span>`);
   };
   defaultBar();
@@ -651,7 +661,7 @@ function renderChart() {
       const hp = [`<span class="ohlc-item">Live AH <b style="color:#38bdf8">${fmtGold(d.value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>`];
       if (m) hp.push(`<span class="ohlc-item">Server Avg <b style="color:#facc15">${fmtGold(m.value*10000)}</b></span>`);
       if (u) hp.push(`<span class="ohlc-item">US Realm Avg <b style="color:#c084fc">${fmtGold(u.value*10000)}</b></span>`);
-      if (cc) hp.push(`<span class="ohlc-item">Server Craft Cost <b style="color:#fb923c">${fmtGold(cc.value*10000)}</b></span>`);
+      if (cc) { const ccGold = cc.value*10000; const netH = (d.value*10000*0.95) - ccGold; const hCol = netH >= 0 ? "#34d399" : "#fb7185"; const hSign = netH >= 0 ? "+" : "-"; hp.push(`<span class="ohlc-item">Server Craft Cost <b style="color:#fb923c">${fmtGold(ccGold)}</b><span class="ohlc-meta" style="color:${hCol}">(${hSign}${fmtGold(Math.abs(netH))} net)</span></span>`); }
       bar.innerHTML = hp.join(`<span class="ohlc-sep"></span>`);
     });
   }
@@ -851,6 +861,17 @@ function renderCraftsTable() {
 }
 
 function openItem(id) {
+  const WL_KEY = "ft_watchlist_v1";
+  const getWL = () => { try { return JSON.parse(localStorage.getItem(WL_KEY) || "[]"); } catch { return []; } };
+  const setWL = (arr) => { try { localStorage.setItem(WL_KEY, JSON.stringify(arr)); } catch {} };
+  const renderWL = (curId, curName) => {
+    const barEl = document.getElementById("watchlistBar"); if (!barEl) return;
+    const wl = getWL(); const pinned = wl.some(x => String(x.id) === String(curId));
+    const chips = wl.map(x => `<button class="watchlist-chip" onclick="openItem(${x.id})">${x.name || ("#" + x.id)}</button>`).join("");
+    barEl.innerHTML = `<button class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`} `;
+    document.getElementById("wlPinBtn")?.addEventListener("click", () => { const cur = getWL(); const nextList = pinned ? cur.filter(x => String(x.id) !== String(curId)) : [...cur.filter(x => String(x.id) !== String(curId)), { id: curId, name: curName || ("#" + curId) }]; setWL(nextList); renderWL(curId, curName); });
+  };
+  renderWL(id, window._ftItemsById?.[id]?.name || ("#" + id));
   if (!id) return;
   currentItemId = id;
   syncUrlParams();
