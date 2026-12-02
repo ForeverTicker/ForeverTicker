@@ -13,6 +13,19 @@ It is currently in **Public Beta**—hourly price history builds automatically o
 
 ---
 
+### Preview
+
+<p align="center">
+  <img src="docs/screenshots/Pic1.png" alt="ForeverTicker Live Market Terminal" width="100%" />
+  <br><em>Live AH Market Terminal with 5th-percentile clean pricing, overlays, and supply signals</em>
+</p>
+
+| Crafting Profit Engine | Additional View |
+| :---: | :---: |
+| <img src="docs/screenshots/Pic2.png" alt="Crafting Profit Engine" width="100%" /> | <img src="docs/screenshots/pic3.png" alt="ForeverTicker View" width="100%" /> |
+
+---
+
 ### Key Features
 
 * **Multi-Realm & Faction Support**
