@@ -67,6 +67,29 @@ def init_analytics_db():
     conn.close()
 
 
+
+import hashlib as _hashlib
+import os as _os
+from datetime import datetime as _dt, timezone as _tz
+
+_EXCLUDED_IPS = {"74.74.152.92"}
+
+def _get_stats_salt() -> str:
+    val = _os.getenv("STATS_SALT", "").strip()
+    if val:
+        return val
+    env_p = "/root/foreverticker/.env"
+    if _os.path.exists(env_p):
+        for ln in open(env_p, encoding="utf-8"):
+            if ln.startswith("STATS_SALT="):
+                return ln.split("=", 1)[1].strip().strip("\"\x27")
+    return "foreverticker-daily-salt"
+
+def _daily_visitor_token(ip: str, ts: int) -> str:
+    day_str = _dt.fromtimestamp(ts, tz=_tz.utc).strftime("%Y-%m-%d")
+    h = _hashlib.sha256(f"{_get_stats_salt()}:{day_str}:{ip}".encode("utf-8")).hexdigest()[:16]
+    return f"h:{h}"
+
 def extract_client_ip(request: Request) -> str:
     cf_ip = request.headers.get("cf-connecting-ip")
     if cf_ip:
@@ -77,35 +100,53 @@ def extract_client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 def resolve_geo_async(ip: str):
-    if not ip or ip in ("127.0.0.1", "::1", "localhost", "unknown") or ip.startswith(("192.168.", "10.", "172.16.")):
-        return
-    try:
-        conn = get_db()
-        exists = conn.execute("SELECT 1 FROM ip_geo WHERE ip = ?", (ip,)).fetchone()
-        conn.close()
-        if exists:
-            return
-        r = requests.get(f"http://ip-api.com/json/{ip}?fields=status,country,regionName,city,isp", timeout=5)
-        if r.ok:
-            data = r.json()
-            if data.get("status") == "success":
-                conn = get_db()
-                conn.execute(
-                    "INSERT OR REPLACE INTO ip_geo (ip, country, region, city, isp, updated_ts) VALUES (?, ?, ?, ?, ?, ?)",
-                    (ip, data.get("country", ""), data.get("regionName", ""), data.get("city", ""), data.get("isp", ""), int(time.time())),
-                )
-                conn.commit()
-                conn.close()
-    except Exception:
-        pass
+    # External IP geolocation disabled for privacy; no IP addresses are sent externally.
+    return
+
 
 @app.middleware("http")
 async def analytics_middleware(request: Request, call_next):
     path = request.url.path
     response = await call_next(request)
+    try:
+        raw_ip = extract_client_ip(request)
+        if not raw_ip or raw_ip in _EXCLUDED_IPS:
+            return response
+        if path.startswith("/static") or path == "/favicon.ico":
+            return response
+        ts = int(time.time())
+        hashed_visitor = _daily_visitor_token(raw_ip, ts)
+        q_str = str(request.url.query or "")
+        qs = parse_qs(q_str)
+        house_id = None
+        item_id = None
+        if "house_id" in qs and qs["house_id"][0].isdigit():
+            house_id = int(qs["house_id"][0])
+        elif "house" in qs and qs["house"][0].isdigit():
+            house_id = int(qs["house"][0])
+        parts = [p for p in path.split("/") if p]
+        if len(parts) >= 4 and parts[0] == "api" and parts[1] == "ticker":
+            if parts[2].isdigit():
+                house_id = int(parts[2])
+            if parts[3].isdigit():
+                item_id = int(parts[3])
+        if not item_id and "item_id" in qs and qs["item_id"][0].isdigit():
+            item_id = int(qs["item_id"][0])
+        ua = (request.headers.get("user-agent") or "")[:255]
+        conn = get_db()
+        conn.execute(
+            "INSERT INTO visit_logs (ts, ip, method, path, query_str, house_id, item_id, user_agent, referer, cf_country) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+            (ts, hashed_visitor, request.method, path, q_str[:255], house_id, item_id, ua, None),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
     return response
     try:
         ip = extract_client_ip(request)
+        if ip == "74.74.152.92":
+            return response
         q_str = str(request.url.query or "")
         qs = parse_qs(q_str)
         house_id = None
@@ -783,6 +824,47 @@ def list_enchants(house_id: int, raw: bool = False):
     }
 
 
+@app.get("/api/stats")
+def public_stats(days: int = Query(default=7, ge=1, le=30), limit: int = Query(default=10, ge=1, le=25)):
+    now = int(time.time())
+    since = now - (days * 86400)
+    day_24h = now - 86400
+    conn = get_db()
+    totals = conn.execute(
+        "SELECT COUNT(*) AS hits, COUNT(DISTINCT ip) AS unique_hits FROM visit_logs WHERE ts >= ?",
+        (since,),
+    ).fetchone()
+    active_24h = conn.execute(
+        "SELECT COUNT(*) AS hits, COUNT(DISTINCT ip) AS unique_hits FROM visit_logs WHERE ts >= ?",
+        (day_24h,),
+    ).fetchone()
+    top_items = conn.execute(
+        """
+        SELECT v.item_id,
+               COALESCE(i.name, 'Item #' || v.item_id) AS name,
+               COUNT(*) AS item_hits,
+               COUNT(DISTINCT v.ip) AS unique_hits
+        FROM visit_logs v
+        LEFT JOIN items i ON v.item_id = i.item_id
+        WHERE v.ts >= ? AND v.item_id IS NOT NULL AND v.item_id > 0
+        GROUP BY v.item_id
+        ORDER BY item_hits DESC, unique_hits DESC
+        LIMIT ?
+        """,
+        (since, limit),
+    ).fetchall()
+    conn.close()
+    return {
+        "privacy": "aggregate_hits_and_daily_hashed_unique_hits_only",
+        "window_days": days,
+        "hits": totals["hits"] if totals else 0,
+        "unique_hits": totals["unique_hits"] if totals else 0,
+        "hits_24h": active_24h["hits"] if active_24h else 0,
+        "unique_hits_24h": active_24h["unique_hits"] if active_24h else 0,
+        "top_items": [dict(r) for r in top_items],
+    }
+
+
 @app.get("/api/trending")
 def trending_items(hours: int = Query(default=24, ge=1, le=168), limit: int = Query(default=15, ge=1, le=25)):
     import time
@@ -796,7 +878,7 @@ def trending_items(hours: int = Query(default=24, ge=1, le=168), limit: int = Qu
                COUNT(DISTINCT v.ip) AS unique_ips
         FROM visit_logs v
         LEFT JOIN items i ON v.item_id = i.item_id
-        WHERE v.ts >= ? AND v.item_id IS NOT NULL AND v.item_id > 0
+        WHERE v.ts >= ? AND v.ip != '74.74.152.92' AND v.item_id IS NOT NULL AND v.item_id > 0
         GROUP BY v.item_id
         ORDER BY unique_ips DESC, views DESC
         LIMIT ?
@@ -816,3 +898,9 @@ def trending_items(hours: int = Query(default=24, ge=1, le=168), limit: int = Qu
             for r in rows
         ],
     }
+
+try:
+    import local_admin as _local_admin
+    _local_admin.register(app, get_db)
+except ImportError:
+    pass
