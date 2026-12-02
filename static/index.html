@@ -424,6 +424,23 @@
 <script data-cfasync="false">
 let currentItemId = 13468; // Black Lotus
 let currentHouseId = 113;
+
+// Read ?house= and ?item= query parameters on load
+const _urlParams = new URLSearchParams(window.location.search);
+const _validHouses = [110, 111, 113, 114];
+const _qHouse = parseInt(_urlParams.get("house"), 10);
+const _qItem = parseInt(_urlParams.get("item"), 10);
+if (_validHouses.includes(_qHouse)) currentHouseId = _qHouse;
+if (_qItem > 0) currentItemId = _qItem;
+const _houseSel = document.querySelector("option[value=\"110\"]")?.parentElement;
+if (_houseSel) _houseSel.value = String(currentHouseId);
+
+function syncUrlParams() {
+  const url = new URL(window.location);
+  url.searchParams.set("house", currentHouseId);
+  url.searchParams.set("item", currentItemId);
+  window.history.replaceState({}, "", url);
+}
 let currentMode = "7D";
 let showMA = true;
 let showUSAvg = true;
@@ -801,6 +818,7 @@ function renderCraftsTable() {
 function openItem(id) {
   if (!id) return;
   currentItemId = id;
+  syncUrlParams();
   showView("terminal");
   loadTicker();
 }
@@ -1001,6 +1019,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".controls")) 
 
 document.getElementById("house").addEventListener("change", (e) => {
   currentHouseId = parseInt(e.target.value);
+  syncUrlParams();
   
 loadTicker();
   if (!document.getElementById("viewCrafts").classList.contains("hidden")) loadCrafts();
