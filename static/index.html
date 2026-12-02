@@ -355,8 +355,8 @@
     <div class="card">
       <div class="toolbar">
         <div class="btn-group">
-          <button class="tf" data-mode="1D">1D</button>
-          <button class="tf active" data-mode="7D">7D</button>
+          <button class="tf active" data-mode="1D">1D</button>
+          <button class="tf" data-mode="7D">7D</button>
           <button class="tf" data-mode="14D">14D</button>
           <button class="tf" data-mode="30D">30D</button>
           <span style="width:8px"></span>
@@ -521,7 +521,7 @@ function syncUrlParams() {
   url.searchParams.set("item", currentItemId);
   window.history.replaceState({}, "", url);
 }
-let currentMode = "7D";
+let currentMode = "1D";
 let showMA = true;
 let showUSAvg = true;
 let usAvgSeries = null;
