@@ -93,6 +93,6 @@ Testers are welcome to submit bug reports, missing recipes, or feature suggestio
 ### Legal & Attribution
 
 * **Blizzard Entertainment:** World of Warcraft, Warcraft, and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries. ForeverTicker is an unofficial fan-made project and is not affiliated with, endorsed, or sponsored by Blizzard Entertainment.
-* **TradeSkillMaster (TSM):** ForeverTicker is not affiliated with or endorsed by TradeSkillMaster (TSM). Regional pricing estimates incorporate public data from TradeSkillMaster (TSM).
+* **TradeSkillMaster (TSM):** ForeverTicker is not affiliated with or endorsed by TradeSkillMaster (TSM). Live auction house data is sourced from the Blizzard Battle.net API, and regional pricing estimates incorporate public data from TradeSkillMaster (TSM).
 * **Charting:** Powered by TradingView Lightweight Charts (Apache License 2.0).
 * **Privacy & Terms:** See [Legal, Privacy & Terms](https://foreverticker.com/static/legal.html).
