@@ -236,12 +236,19 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
     margin-top: 8px;
     padding: 8px 12px;
     border-radius: 10px;
     background: var(--surface);
     border: 1px solid var(--border);
   }
+
+  .trending-bar::-webkit-scrollbar { height: 5px; }
+  .trending-bar::-webkit-scrollbar-track { background: transparent; }
+  .trending-bar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+  .trending-bar::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.65); }
+
   .trending-label {
     flex: 0 0 auto;
     font-size: 0.74rem;
@@ -1262,6 +1269,7 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
         bar.id = "ftTrendingBar";
         bar.className = "trending-bar";
         anchor.parentElement.insertBefore(bar, anchor.nextSibling);
+        bar.addEventListener("wheel", (e) => { if (e.deltaY !== 0) { e.preventDefault(); bar.scrollLeft += e.deltaY; } }, { passive: false });
       }
 
       const chips = items.map((it, idx) =>
