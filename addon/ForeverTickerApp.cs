@@ -68,8 +68,8 @@ namespace ForeverTickerSync {
         }
 
         private static void EnsureSafeAddonFile(string filePath) {
-            string full = Path.GetFullPath(filePath).Replace('/', '\');
-            if (full.IndexOf("\Interface\AddOns\ForeverTicker\", StringComparison.OrdinalIgnoreCase) < 0)
+            string full = Path.GetFullPath(filePath).Replace('/', '\\');
+            if (full.IndexOf("\\Interface\\AddOns\\ForeverTicker\\", StringComparison.OrdinalIgnoreCase) < 0)
                 throw new InvalidOperationException("Blocked write outside AddOn folder: " + full);
         }
 
