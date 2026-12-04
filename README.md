@@ -2,15 +2,15 @@
 
 **A quantitative market terminal and real-time crafting engine for World of Warcraft.**
 
-Most Auction House websites and addons stop at the surface: they show you a snapshot of current buyouts, maybe a rolling average, and leave you to open a calculator or spreadsheet to figure out what is actually profitable. 
+Most Auction House websites and addons stop at the surface: they show you a snapshot of current buyouts, maybe a rolling average, and leave you to open a calculator or spreadsheet to figure out what is actually profitable.
 
-**ForeverTicker was inspired by modern stock market terminals.** Instead of dumping raw listing tables on you, our backend crunches the numbers across every profession, vendor, and market tier so you get actionable net-profit math in-game and on the web—instantly, with zero ads, zero tracking, and zero paywalls.
+**ForeverTicker was inspired by modern stock market terminals.** Instead of dumping raw listing tables on you, our backend crunches the numbers across every profession, vendor, and market tier so you get actionable net-profit math in-game and on the web—instantly, with zero ads, zero tracking, zero registration, and 100% free.
 
 ---
 
 ### Why ForeverTicker Exists
 
-Every version of World of Warcraft has suffered from the same economy problem: players have access to listing prices, but almost no access to **real market intelligence**. 
+Every version of World of Warcraft has suffered from the same economy problem: players have access to listing prices, but almost no access to **real market intelligence**.
 
 If you want to know whether crafting a raid consumable, smelting a bar, or flipping a reagent actually makes gold, you normally have to manually account for:
 - Multi-yield recipes and proc averages
@@ -23,25 +23,34 @@ ForeverTicker does all of that math automatically on the backend and delivers it
 
 ---
 
+### Data Sources & The Vision for a Live Market Feed
+
+Transparency includes being upfront about where our numbers come from today—and where we are taking them:
+
+- **Current Baseline (Blizzard API & TSM Data):** Right now, ForeverTicker populates server economy baselines using scheduled data pulls from the **Blizzard Auction House API** and **TradeSkillMaster (TSM)** price feeds. Because those external feeds only publish snapshots at fixed intervals, there is always a natural delay between dumps—especially during fast-moving raid nights or reset windows.
+- **The End Goal (Opt-In Crowdsourced Live Data):** When enough players opt in to sharing anonymized Auction House scan and buy/sold trade data through the addon and companion app, ForeverTicker can bridge the gap between official API dumps and deliver a much closer-to-live market feed—still completely free, ad-free, tracker-free, and with no account registration required.
+
+---
+
 ### The Architecture: Three Components, One Ecosystem
 
 1. **The Market Terminal ([foreverticker.com](https://foreverticker.com))**
-   A fast, dark-mode financial terminal for Azeroth. Look up real-time price history, market depth, crafting margins, and arbitrage opportunities without account walls, banner ads, or tracking scripts.
+   A fast, dark-mode financial terminal for Azeroth. Look up price history, market depth, crafting margins, and arbitrage opportunities without account walls, banner ads, or tracking scripts.
 2. **The Standalone WoW AddOn (`ForeverTicker`)**
-   Injects clean, readable market data directly into your item tooltips—displaying live market values, exact batch-yield craft costs, `Shift`-key reagent breakdowns, and an Auction House listing loss-guard so you never accidentally post below vendor or material cost. **Works 100% standalone** using your own local AH scans even if you never install the companion app.
+   Injects clean, readable market data directly into your item tooltips—displaying market values, exact batch-yield craft costs, `Shift`-key reagent breakdowns, and an Auction House listing loss-guard so you never accidentally post below vendor or material cost. **Works 100% standalone** using your own local AH scans even if you never install the companion app.
 3. **The Optional Windows Companion (`ForeverTicker.exe`)**
-   A lightweight system-tray utility that automatically syncs fresh `Data.lua` market snapshots into your `Interface\AddOns\ForeverTicker` folder. If—and only if—you explicitly opt in via `/ft`, it also contributes anonymized AH scan prices back to the community data pool.
+   A lightweight system-tray utility that automatically syncs fresh `Data.lua` market snapshots into your `Interface\AddOns\ForeverTicker` folder. If—and only if—you explicitly opt in via `/ft`, it also contributes anonymized AH scan and trade prices back to the community data pool.
 
 ---
 
 ### Radical Transparency: How & Why This Was Built
 
-I am building ForeverTicker as an independent hobby project with a long-term goal: to give everyday players and raiders a genuinely free, ad-free, all-in-one economy tool that rivals paid or ad-heavy platforms.
+I am building ForeverTicker as an independent hobby project with a single goal: to give everyday players and raiders a genuinely free, ad-free, all-in-one economy tool that rivals paid or ad-heavy platforms.
 
 Because trust is earned—especially when asking players to run a Windows companion executable—here is the unfiltered truth about how this project is made:
 
 #### 1. Full Disclosure on AI Usage
-I use AI coding tools extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app. 
+I use AI coding tools extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app.
 
 There is a lot of understandable skepticism toward AI-assisted projects in the gaming community—nobody wants buggy, unmaintained "vibe-coded" abandonware or black-box executables. Here is where ForeverTicker draws the line:
 - **Human Architecture & Ownership:** I design the economic models, data pipelines, and features, test every single build on my own characters in-game, maintain the server infrastructure myself, and take 100% personal responsibility for every bug and update.
@@ -50,7 +59,7 @@ There is a lot of understandable skepticism toward AI-assisted projects in the g
 
 #### 2. Strict Blizzard UI Add-On Policy Compliance
 ForeverTicker is engineered to be 100% compliant with Blizzard's UI Add-On Development Policy:
-- **Forever Free:** No paid tiers, no locked "pro" features, no ads, and zero in-game donation or Patreon prompts.
+- **Forever Free:** No paid tiers, no locked "pro" features, no ads, no registration walls, and zero in-game donation or Patreon prompts.
 - **Unobfuscated Code:** Clean, human-readable Lua source.
 - **Zero Memory or Input Touching:** `ForeverTicker.exe` **never** reads WoW process memory, injects DLLs, hooks DirectX/graphics, or automates in-game actions. It strictly reads `SavedVariables\ForeverTicker.lua` and writes plain `.lua` data files inside `Interface\AddOns\ForeverTicker`.
 
@@ -77,7 +86,7 @@ gh attestation verify .\ForeverTicker.exe -R ForeverTicker/ForeverTicker
 
 ### Licensing & Project Governance
 
-ForeverTicker is governed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**. 
+ForeverTicker is governed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**.
 - **For Players:** Free to download, inspect, and use for personal gameplay forever.
 - **For Commercial Entities:** You may not repackage, host, sell, or monetize ForeverTicker (including ad-supported clones or paid bundles). All core development and economic modeling are maintained in-house to keep the platform fast, cohesive, and free from commercial bloat.
 

@@ -1358,6 +1358,11 @@ async def transparency_page():
   <h1>ForeverTicker — Transparency, Privacy &amp; Verification</h1>
   <p>ForeverTicker is a free, ad-free, tracker-free hobby project built to give everyday World of Warcraft players and raiders fast access to real market and crafting data without paywalls or bloat.</p>
   <div class="card">
+    <h2>Data Sources &amp; Live Market Vision</h2>
+    <p><strong>Current Baseline (Blizzard API &amp; TSM):</strong> Server economy stats are currently populated at intervals using official <strong>Blizzard Auction House API</strong> snapshots and <strong>TradeSkillMaster (TSM)</strong> price feeds. Because external feeds only update on fixed intervals, there is always a natural lag between data dumps.</p>
+    <p><strong>The End Goal (Opt-In Crowdsourced Live Feed):</strong> As more players opt in to sharing anonymized AH scan and buy/sold trade data, ForeverTicker bridges the gap between periodic dumps to deliver a near-live market tool—completely free, with zero tracking, zero ads, and no account registration.</p>
+  </div>
+  <div class="card">
     <h2>How It Was Built</h2>
     <p>AI coding tools are used extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app. Every feature is designed, tested in-game, and maintained in-house by the project owner.</p>
     <p>All client-side source code (<code>addon/Core.lua</code> and <code>addon/ForeverTickerApp.cs</code>) is public on <a href="https://github.com/ForeverTicker/ForeverTicker">GitHub</a>, and official Windows releases are compiled directly on GitHub's public runners with SHA-256 checksums and cryptographic build provenance attestations.</p>
