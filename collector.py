@@ -13,6 +13,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "foreverticker.db")
 ENV_PATH = os.path.join(BASE_DIR, ".env")
 LOCK_PATH = "/tmp/foreverticker-collector.lock"
+# Raw hourly ticks older than this are deleted once a day; daily_ohlc keeps the long history.
+TICK_RETENTION_DAYS = int(os.environ.get("TICK_RETENTION_DAYS", "30"))
 
 REGION_OFFSETS = {"us": 0, "eu": 10000, "kr": 20000, "tw": 30000}
 
@@ -61,8 +63,18 @@ def init_db(conn: sqlite3.Connection):
             total_qty   INTEGER NOT NULL,
             PRIMARY KEY (house_id, item_id, ts)
         );
-        CREATE INDEX IF NOT EXISTS idx_ticks_lookup
-            ON hourly_ticks (house_id, item_id, ts);
+        -- idx_ticks_lookup duplicated the primary key and doubled index size
+        DROP INDEX IF EXISTS idx_ticks_lookup;
+        -- Newest tick per item, so the API never scans the full history
+        CREATE TABLE IF NOT EXISTS latest_ticks (
+            house_id    INTEGER NOT NULL,
+            item_id     INTEGER NOT NULL,
+            ts          INTEGER NOT NULL,
+            p5_copper   INTEGER NOT NULL,
+            min_copper  INTEGER NOT NULL,
+            total_qty   INTEGER NOT NULL,
+            PRIMARY KEY (house_id, item_id)
+        );
         CREATE TABLE IF NOT EXISTS daily_ohlc (
             house_id    INTEGER NOT NULL,
             item_id     INTEGER NOT NULL,
@@ -83,7 +95,31 @@ def init_db(conn: sqlite3.Connection):
             last_update_ts INTEGER DEFAULT 0
         );
     """)
+    if conn.execute("SELECT 1 FROM latest_ticks LIMIT 1").fetchone() is None:
+        # One-time backfill from existing history
+        conn.execute("""
+            INSERT OR REPLACE INTO latest_ticks (house_id, item_id, ts, p5_copper, min_copper, total_qty)
+            SELECT t.house_id, t.item_id, t.ts, t.p5_copper, t.min_copper, t.total_qty
+            FROM hourly_ticks t
+            JOIN (SELECT house_id, item_id, MAX(ts) AS max_ts FROM hourly_ticks GROUP BY house_id, item_id) m
+              ON t.house_id = m.house_id AND t.item_id = m.item_id AND t.ts = m.max_ts
+        """)
     conn.commit()
+
+
+def prune_old_ticks(conn: sqlite3.Connection, now_ts: int) -> int:
+    """Delete raw ticks past the retention window, at most once per day."""
+    row = conn.execute("SELECT last_update_ts FROM http_sync_state WHERE feed_key = 'prune:hourly_ticks'").fetchone()
+    if row and row[0] and now_ts - int(row[0]) < 86400:
+        return 0
+    cur = conn.execute("DELETE FROM hourly_ticks WHERE ts < ?", (now_ts - TICK_RETENTION_DAYS * 86400,))
+    conn.execute("""
+        INSERT INTO http_sync_state (feed_key, last_check_ts, last_update_ts) VALUES ('prune:hourly_ticks', ?, ?)
+        ON CONFLICT(feed_key) DO UPDATE SET last_check_ts = excluded.last_check_ts, last_update_ts = excluded.last_update_ts
+    """, (now_ts, now_ts))
+    conn.commit()
+    conn.execute("PRAGMA optimize")
+    return cur.rowcount
 
 
 def compute_p5_price(price_qty_pairs: list[tuple[int, int]]) -> tuple[int, int, int]:
@@ -201,6 +237,10 @@ def collect_house(
         tick_rows.append((db_house_id, item_id, ts, p5, mn, total_qty))
 
     conn.executemany("INSERT OR REPLACE INTO hourly_ticks VALUES (?, ?, ?, ?, ?, ?)", tick_rows)
+    conn.executemany(
+        "INSERT OR REPLACE INTO latest_ticks (house_id, item_id, ts, p5_copper, min_copper, total_qty) VALUES (?, ?, ?, ?, ?, ?)",
+        tick_rows,
+    )
     conn.execute("""
         INSERT INTO daily_ohlc (house_id, item_id, day, open_c, high_c, low_c, close_c, avg_qty, ticks)
         SELECT
@@ -276,6 +316,12 @@ def main():
                 print(f"[ERROR] {reg.upper()} House {hid}: {e}")
             time.sleep(0.15)
 
+    try:
+        pruned = prune_old_ticks(conn, int(time.time()))
+        if pruned:
+            print(f"Pruned {pruned:,} hourly ticks older than {TICK_RETENTION_DAYS} days")
+    except Exception as e:
+        print(f"[ERROR] prune: {e}")
     conn.close()
     print(f"Collector summary: updated={updated}, unchanged_304={skipped}, errors={errors}")
 
