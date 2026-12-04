@@ -379,3 +379,66 @@ def test_lua_str_escapes_brackets_quotes_and_control_chars():
     assert api._finite_float(float("nan"), 0.0) == 0.0
     assert api._finite_float(float("inf"), 0.0) == 0.0
     assert api._finite_float(12.345, 0.0) == 12.345
+
+
+def test_tsm_region_stats_shares_cache_per_region_and_handles_case():
+    import sqlite3
+    import api
+
+    api._cache.clear()
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE tsm_region (region TEXT, item_id INT, name TEXT, avg_sale_price INT, sold_per_day REAL, sale_rate REAL, updated_at TEXT)"
+    )
+    conn.execute("INSERT INTO tsm_region VALUES ('us', 100, 'Copper Ore', 500, 12.5, 0.4, '2026-01-01')")
+    conn.execute("INSERT INTO tsm_region VALUES ('EU', 200, 'Tin Ore', 900, 8.0, 0.3, '2026-01-01')")
+
+    by_id_1, by_name_1 = api._tsm_region_stats(conn, 1)
+    by_id_2, _ = api._tsm_region_stats(conn, 2)
+    by_id_eu, _ = api._tsm_region_stats(conn, 10001)
+    conn.close()
+
+    assert by_id_1 is by_id_2
+    assert by_id_1[100]["avg_sale_price"] == 500
+    assert by_name_1["copper ore"]["sold_per_day"] == 12.5
+    assert 200 in by_id_eu and 100 not in by_id_eu
+
+
+def test_trending_items_orders_by_unique_ips_and_caches(tmp_path, monkeypatch):
+    import sqlite3
+    import time
+    import api
+
+    db = tmp_path / "trend.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE items (item_id INT PRIMARY KEY, name TEXT)")
+    conn.execute("CREATE TABLE visit_logs (ts INT, ip TEXT, item_id INT)")
+    now = int(time.time())
+    conn.executemany("INSERT INTO items VALUES (?, ?)", [(10, "Lotus"), (20, "Ore")])
+    conn.executemany(
+        "INSERT INTO visit_logs VALUES (?, ?, ?)",
+        [
+            (now, "1.1.1.1", 10),
+            (now, "1.1.1.1", 10),
+            (now, "1.1.1.1", 10),
+            (now, "2.2.2.2", 20),
+            (now, "3.3.3.3", 20),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setattr(api, "DB_PATH", str(db))
+    api._cache.clear()
+    first = api.trending_items(hours=24, limit=10)
+    assert [i["item_id"] for i in first["items"]] == [20, 10]
+    assert first["items"][0]["unique_ips"] == 2
+
+    # Second call in the same 60s bucket hits cache even if DB changes
+    conn = sqlite3.connect(db)
+    conn.execute("DELETE FROM visit_logs")
+    conn.commit()
+    conn.close()
+    second = api.trending_items(hours=24, limit=10)
+    assert second == first

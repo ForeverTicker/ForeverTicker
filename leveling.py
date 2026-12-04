@@ -118,23 +118,25 @@ def solve_leveling(
     sale_rate_map: dict[int, float] = {}
     sold_day_map: dict[int, float] = {}
     reg_cols = {r[1] for r in conn.execute("PRAGMA table_info(tsm_region)")}
-    sel_cols = ["item_id", "market_value", "historical"]
-    for c in ("avg_sale_price", "sold_per_day", "sale_rate"):
-        if c in reg_cols:
-            sel_cols.append(c)
-    for r in conn.execute(
-        f"SELECT {', '.join(sel_cols)} FROM tsm_region WHERE region = ?",
-        (region,),
-    ):
-        iid = int(r["item_id"])
-        mv = int(r["market_value"] or (r["avg_sale_price"] if "avg_sale_price" in reg_cols else 0) or r["historical"] or 0)
-        if mv > 0:
-            region_mv[iid] = mv
-        if "sale_rate" in reg_cols and r["sale_rate"]:
-            sr = float(r["sale_rate"])
-            sale_rate_map[iid] = max(0.0, min(1.0, sr / 100.0 if sr > 1.0 else sr))
-        if "sold_per_day" in reg_cols and r["sold_per_day"]:
-            sold_day_map[iid] = max(0.0, float(r["sold_per_day"]))
+    if reg_cols:
+        sel_cols = ["item_id", "market_value", "historical"]
+        for c in ("avg_sale_price", "sold_per_day", "sale_rate"):
+            if c in reg_cols:
+                sel_cols.append(c)
+        reg_low = (region or "us").strip().lower()
+        for r in conn.execute(
+            f"SELECT {', '.join(sel_cols)} FROM tsm_region WHERE region IN (?, ?)",
+            (reg_low, reg_low.upper()),
+        ):
+            iid = int(r["item_id"])
+            mv = int(r["market_value"] or (r["avg_sale_price"] if "avg_sale_price" in reg_cols else 0) or r["historical"] or 0)
+            if mv > 0:
+                region_mv[iid] = mv
+            if "sale_rate" in reg_cols and r["sale_rate"]:
+                sr = float(r["sale_rate"])
+                sale_rate_map[iid] = max(0.0, min(1.0, sr / 100.0 if sr > 1.0 else sr))
+            if "sold_per_day" in reg_cols and r["sold_per_day"]:
+                sold_day_map[iid] = max(0.0, float(r["sold_per_day"]))
 
     # Enchanting material prices for DE expected value (see disenchant.py for the odds source)
     disenchant.refresh_observations(conn)   # pick up newly logged Forever DE results (TTL-cached)

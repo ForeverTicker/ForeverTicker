@@ -346,23 +346,33 @@ def _icon_map(conn) -> dict[int, str | None]:
 
 def _tsm_region_stats(conn, house_id: int) -> tuple[dict, dict]:
     """item_id -> stats and lower(name) -> stats for this house's region."""
-    version = _house_version(conn, house_id)
+    if not table_exists(conn, "tsm_region"):
+        return {}, {}
+    reg = house_region(house_id)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(tsm_region)")}
+    where, args = ("WHERE region IN (?, ?)", (reg, reg.upper())) if "region" in cols else ("", ())
+    if "updated_at" in cols:
+        ver = conn.execute(f"SELECT MAX(updated_at) FROM tsm_region {where}", args).fetchone()[0] or ""
+    else:
+        ver = conn.execute(f"SELECT COUNT(*) FROM tsm_region {where}", args).fetchone()[0] or 0
 
     def build():
         by_id, by_name = {}, {}
-        if not table_exists(conn, "tsm_region"):
-            return by_id, by_name
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(tsm_region)")}
-        where, args = ("WHERE region = ?", (house_region(house_id),)) if "region" in cols else ("", ())
-        for tr in conn.execute(f"SELECT item_id, name, avg_sale_price, sold_per_day, sale_rate FROM tsm_region {where}", args):
-            d = {"avg_sale_price": tr["avg_sale_price"] or 0, "sold_per_day": tr["sold_per_day"] or 0.0, "sale_rate": tr["sale_rate"] or 0.0}
+        for tr in conn.execute(
+            f"SELECT item_id, name, avg_sale_price, sold_per_day, sale_rate FROM tsm_region {where}", args
+        ):
+            d = {
+                "avg_sale_price": tr["avg_sale_price"] or 0,
+                "sold_per_day": tr["sold_per_day"] or 0.0,
+                "sale_rate": tr["sale_rate"] or 0.0,
+            }
             if tr["item_id"]:
                 by_id[int(tr["item_id"])] = d
             if tr["name"]:
                 by_name[tr["name"].strip().lower()] = d
         return by_id, by_name
 
-    return _cached(("tsm_region", house_id), version, build)
+    return _cached(("tsm_region", reg), str(ver), build)
 
 
 # ---------------------------------------------------------------------------
@@ -834,33 +844,36 @@ def public_stats(days: int = Query(default=7, ge=1, le=30), limit: int = Query(d
 
 @app.get("/api/trending")
 def trending_items(hours: int = Query(default=24, ge=1, le=168), limit: int = Query(default=15, ge=1, le=25)):
-    cutoff = int(time.time()) - (hours * 3600)
-    conn = get_db()
-    try:
-        rows = conn.execute(
-            """
-            SELECT v.item_id,
-                   COALESCE(i.name, 'Item #' || v.item_id) AS name,
-                   COUNT(*) AS views,
-                   COUNT(DISTINCT v.ip) AS unique_ips
-            FROM visit_logs v
-            LEFT JOIN items i ON v.item_id = i.item_id
-            WHERE v.ts >= ? AND v.item_id IS NOT NULL AND v.item_id > 0
-            GROUP BY v.item_id
-            ORDER BY unique_ips DESC, views DESC
-            LIMIT ?
-            """,
-            (cutoff, limit),
-        ).fetchall()
-    finally:
-        conn.close()
-    return {
-        "window_hours": hours,
-        "items": [
-            {"item_id": r["item_id"], "name": r["name"], "views": r["views"], "unique_ips": r["unique_ips"]}
-            for r in rows
-        ],
-    }
+    def build():
+        cutoff = int(time.time()) - (hours * 3600)
+        conn = get_db()
+        try:
+            rows = conn.execute(
+                """
+                SELECT v.item_id,
+                       COALESCE(i.name, 'Item #' || v.item_id) AS name,
+                       COUNT(*) AS views,
+                       COUNT(DISTINCT v.ip) AS unique_ips
+                FROM visit_logs v
+                LEFT JOIN items i ON v.item_id = i.item_id
+                WHERE v.ts >= ? AND v.item_id IS NOT NULL AND v.item_id > 0
+                GROUP BY v.item_id
+                ORDER BY unique_ips DESC, views DESC
+                LIMIT ?
+                """,
+                (cutoff, limit),
+            ).fetchall()
+        finally:
+            conn.close()
+        return {
+            "window_hours": hours,
+            "items": [
+                {"item_id": r["item_id"], "name": r["name"], "views": r["views"], "unique_ips": r["unique_ips"]}
+                for r in rows
+            ],
+        }
+
+    return _cached(("trending", hours, limit), int(time.time()) // 60, build)
 
 
 try:
