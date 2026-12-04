@@ -232,8 +232,8 @@ def _record_visit(request: Request, path: str) -> None:
 
 CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
-    "style-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
     "img-src 'self' data: https:; "
     "connect-src 'self'; "
     "font-src 'self' data:; "
@@ -1368,11 +1368,7 @@ async def transparency_page():
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ForeverTicker — Transparency, Privacy &amp; Verification</title>
-  <style>
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1115;color:#e6e8ee;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.6}
-    h1,h2{color:#f5c451} a{color:#6cb6ff} code,pre{background:#181c24;padding:2px 6px;border-radius:4px;font-size:0.92em}
-    pre{padding:14px;overflow-x:auto;border:1px solid #282e3b} .card{background:#151922;border:1px solid #262c3a;border-radius:8px;padding:18px 22px;margin:18px 0}
-  </style>
+  <link rel="stylesheet" href="/static/transparency.css">
 </head>
 <body>
   <h1>ForeverTicker — Transparency, Privacy &amp; Verification</h1>
