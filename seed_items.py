@@ -22,7 +22,7 @@ def get_token(cid, csec):
     return r.json()["access_token"]
 
 def fetch_name(session, region, item_id):
-    for ns in (f"static-forever-{region}", f"static-classic1x-{region}", f"static-{region}"):
+    for ns in (f"static-forever-{region}",):  # WoW Forever only
         url = f"https://{region}.api.blizzard.com/data/wow/item/{item_id}?namespace={ns}&locale=en_US"
         for attempt in range(3):
             try:

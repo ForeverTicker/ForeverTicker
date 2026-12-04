@@ -5,6 +5,8 @@ import sqlite3
 import time
 from typing import Any
 
+import disenchant
+
 PATTERN_PREFIXES = {
     "Alchemy": "Recipe: ",
     "Blacksmithing": "Plans: ",
@@ -133,12 +135,8 @@ def solve_leveling(
         if "sold_per_day" in reg_cols and r["sold_per_day"]:
             sold_day_map[iid] = max(0.0, float(r["sold_per_day"]))
 
-    # Enchanting material prices for Classic/Forever DE expected value
-    de_mat_ids = [
-        10940, 11083, 11137, 11176, 16204,  # Dust: Strange, Soul, Vision, Dream, Illusion
-        10938, 10998, 11082, 11134, 11174, 16202,  # Essences: Lesser/Greater tiers
-        10978, 11084, 11138, 11177, 16203, 14344,  # Shards: Glimmering -> Brilliant
-    ]
+    # Enchanting material prices for DE expected value (see disenchant.py for the odds source)
+    de_mat_ids = disenchant.ALL_MAT_IDS
     de_prices: dict[int, int] = {}
     for mid in de_mat_ids:
         p_live = live_map.get(mid, {}).get("price", 0)
@@ -172,32 +170,42 @@ def solve_leveling(
             turn_weight = min(0.90, sr * 0.90)
             ah_recovery_c = int(ah_price * yld_qty * 0.95 * turn_weight)
 
-        # 2) Disenchant EV on crafted armor/weapons mapped by crafting skill tier (1-300)
+        # 2) Disenchant EV. Prefer real Blizzard iLvl/quality/class; fall back to name/category heuristics.
         de_recovery_c = 0
-        gear_kw = (
-            "armor", "weapon", "cloak", "cape", "shield", "bracer", "gloves", "gauntlet",
-            "boots", "belt", "chest", "vest", "tunic", "robe", "pants", "leggings",
-            "shoulders", "mantle", "helm", "hood", "headband", "mask", "turban",
-            "axe", "sword", "mace", "dagger", "staff", "wand", "hammer", "blade",
-        )
-        is_gear = any(k in cat for k in gear_kw) or any(k in rname for k in gear_kw)
-        item_qual = item_quality_map.get(out_id)
-        can_de = (item_qual is None and int(r_row['learn_skill'] or 1) >= 100) or (item_qual is not None and item_qual >= 2)
-        if is_gear and can_de and de_prices:
-            sk = int(r_row["learn_skill"] or 1)
-            if sk < 85:
-                dust_c, ess_c, shard_c = de_prices.get(10940, 0), de_prices.get(10938, 0), de_prices.get(10978, 0)
-            elif sk < 135:
-                dust_c, ess_c, shard_c = de_prices.get(11083, 0), de_prices.get(10998, 0), de_prices.get(11084, 0)
-            elif sk < 185:
-                dust_c, ess_c, shard_c = de_prices.get(11137, 0), de_prices.get(11082, 0), de_prices.get(11138, 0)
-            elif sk < 235:
-                dust_c, ess_c, shard_c = de_prices.get(11176, 0), de_prices.get(11134, 0), de_prices.get(11177, 0)
-            else:
-                dust_c, ess_c, shard_c = de_prices.get(16204, 0), de_prices.get(16202, 0), de_prices.get(14344, 0) or de_prices.get(16203, 0)
-            # Conservative uncommon DE EV (75% dust x1.5, 20% essence x1.2, 5% shard), after 5% AH cut
-            ev_green = (0.75 * 1.5 * dust_c) + (0.20 * 1.2 * ess_c) + (0.05 * shard_c)
-            de_recovery_c = int(ev_green * 0.95 * yld_qty)
+        bmeta = item_meta_map.get(out_id)
+        de_kind, ilvl = None, 0
+        if bmeta:
+            de_kind, _why = disenchant.classify(bmeta)
+            ilvl = int(bmeta.get("ilvl") or 0)
+        else:
+            gear_kw = (
+                "armor", "weapon", "cloak", "cape", "shield", "bracer", "gloves", "gauntlet",
+                "boots", "belt", "chest", "vest", "tunic", "robe", "pants", "leggings",
+                "shoulders", "mantle", "helm", "hood", "headband", "mask", "turban",
+                "axe", "sword", "mace", "dagger", "staff", "wand", "hammer", "blade",
+            )
+            # Categories whose outputs cannot be disenchanted even though their names look like gear
+            non_de_cat = ("weapon stones", "armor kits", "shirts", "bags", "quivers", "ammo pouches",
+                          "scopes", "enchanting rods", "ammunition", "parts", "consumable", "explosives",
+                          "fireworks", "reagents", "camping", "pets")
+            is_gear = (not any(k in cat for k in non_de_cat)) and (
+                any(k in cat for k in gear_kw) or any(k in rname for k in gear_kw))
+            item_qual = item_quality_map.get(out_id)
+            can_de = (item_qual is None and int(r_row["learn_skill"] or 1) >= 100) or (item_qual is not None and item_qual >= 2)
+            learn_sk = int(r_row["learn_skill"] or 0)
+            if is_gear and can_de and learn_sk > 1:  # learn_skill == 1 is a placeholder in master_recipes — no basis for an iLvl guess
+                ilvl = disenchant.approx_ilvl_from_skill(learn_sk)
+                weapon_cat = ("dagger", "fist weapon", "axe", "mace", "sword", "polearm", "ranged weapon", "thrown", "staves", "wand")
+                if item_qual is not None and item_qual >= 3:
+                    de_kind = "rare" if item_qual == 3 else "epic"
+                elif any(k in cat for k in weapon_cat):
+                    de_kind = "weapon"
+                else:
+                    de_kind = "armor"
+        band = disenchant.find_band(de_kind, ilvl) if de_kind else None
+        if band and de_prices:
+            ev_c, _sd = disenchant.expected_value(band[2], de_prices)
+            de_recovery_c = int(ev_c * yld_qty)
 
         best_rec, tag = 0, ""
         if de_recovery_c > best_rec:
@@ -217,6 +225,7 @@ def solve_leveling(
     qual_col = next((c for c in ("quality", "item_quality", "rarity") if c in item_cols), None)
     item_by_name: dict[str, tuple[int, str]] = {}
     item_quality_map: dict[int, int] = {}
+    item_meta_map: dict[int, dict] = {}   # authoritative Blizzard WoW Forever meta (src == "bnet_forever"): ilvl, class_id, quality_type
     has_meta = "meta_json" in item_cols
     extra = []
     if qual_col:
@@ -229,17 +238,21 @@ def solve_leveling(
         iid = int(r["item_id"])
         item_by_name[r["name"].lower()] = (iid, r["name"])
         qval = None
-        if qual_col and r[qual_col] is not None:
-            qval = r[qual_col]
-        elif has_meta and r["meta_json"]:
+        meta = None
+        if has_meta and r["meta_json"]:
             try:
                 meta = json.loads(r["meta_json"])
-                raw_q = meta.get("quality") or meta.get("quality_id") or meta.get("rarity")
-                if isinstance(raw_q, dict):
-                    raw_q = raw_q.get("type") or raw_q.get("name") or raw_q.get("id")
-                qval = raw_q
             except Exception:
-                pass
+                meta = None
+            if isinstance(meta, dict) and meta.get("src") == "bnet_forever":
+                item_meta_map[iid] = meta  # authoritative ilvl/class, independent of where quality comes from
+        if qual_col and r[qual_col] is not None:
+            qval = r[qual_col]
+        elif isinstance(meta, dict):
+            raw_q = meta.get("quality") or meta.get("quality_id") or meta.get("rarity")
+            if isinstance(raw_q, dict):
+                raw_q = raw_q.get("type") or raw_q.get("name") or raw_q.get("id")
+            qval = raw_q
         if isinstance(qval, str):
             qval = qual_name_map.get(qval.strip().upper(), qval)
         if qval is not None:
