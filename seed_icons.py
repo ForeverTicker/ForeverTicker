@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
+import os as _os_here
+_HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import json, os, sqlite3, time, requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-DB, ENV = "/root/foreverticker/foreverticker.db", "/root/foreverticker/.env"
+DB, ENV = os.path.join(_HERE, "foreverticker.db"), os.path.join(_HERE, ".env")
 for line in open(ENV):
     line = line.strip()
     if line and not line.startswith("#") and "=" in line:

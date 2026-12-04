@@ -1,0 +1,28 @@
+[Unit]
+Description=ForeverTicker web API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=foreverticker
+Group=foreverticker
+WorkingDirectory=/srv/foreverticker
+ExecStart=/srv/foreverticker/venv/bin/uvicorn api:app --host 127.0.0.1 --port 8484 --no-access-log --no-proxy-headers
+Restart=on-failure
+RestartSec=3
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/foreverticker
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

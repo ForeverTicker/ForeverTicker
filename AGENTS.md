@@ -2,45 +2,40 @@
 
 ## Overview
 ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitative market terminal, crafting/leveling solver, WoW Lua addon, and Windows system-tray companion for *World of Warcraft: Forever*.
-- **Host:** `dbhomeserver` (bare-metal Ubuntu 24.04 LTS, user `bhhurdler1`, project path `/root/foreverticker`, Python venv at `/root/foreverticker/venv`).
-- **Services:** `foreverticker-web.service` (`uvicorn api:app --host 0.0.0.0 --port 8484 --no-access-log`) behind `cloudflared-foreverticker.service`.
-- **Database:** `/root/foreverticker/foreverticker.db` (SQLite with WAL mode). Active populated data is on `house_id = 110` (`US PvP • Alliance`), not `113`.
+- **Hosting:** self-hosted Linux server; FastAPI app served by uvicorn on `127.0.0.1:8484` (`--no-proxy-headers`) behind a Cloudflare Tunnel, as `deploy/foreverticker-web.service`. See `docs/DEPLOY.md`. Host names, usernames and IPs belong in the private `.env`, never in this repo.
+- **Database:** `foreverticker.db` next to `api.py` (SQLite, WAL mode). Active populated data is on `house_id = 110` (`US PvP • Alliance`).
 
 ## Tech Stack & Key Files
-- **Backend / API / Solvers (Python):** `api.py`, `collector.py`, `addon_feed.py`, `crowd.py`, `leveling.py`, `disenchant.py` (plus data/recipe sync scripts).
+- **API:** `api.py` (routes, caching, analytics, addon feed), `pricing.py` (the ONE price lookup + recipe cost function used by the website and `Data.lua`), `crowd.py` (opt-in crowd uploads, median rollups, outlier clamp), `leveling.py` (leveling solver), `netutil.py` (client IP; trusts `cf-connecting-ip` only from loopback).
 - **Disenchanting:** `disenchant.py` is the single source of truth for DE tables + EV/batch-risk math, used by `/api/ticker` (`disenchant` block), `/api/disenchant/table`, `/api/disenchant/{house}/item/{id}`, `/api/disenchant/{house}/calc`, and Smart-mode recovery in `leveling.py`. The UI only renders server results.
-- **Frontend (HTML/CSS/JS):** `static/index.html` (Market Terminal, Crafting Profits, Enchant Costs, Leveling Guide, `/transparency`).
-- **WoW Addon (Lua):** `addon/Core.lua` (SavedVariables, tooltips, AH loss-prevention guard, Blizzard UI policy compliant—no memory reading or automation).
-- **Windows Companion (C# / .NET Framework 4.8):** `addon/ForeverTickerApp.cs`, built via GitHub Actions (`.github/workflows/release.yml`) with SLSA build provenance.
+- **Data jobs:** `collector.py` (Blizzard AH snapshots → `hourly_ticks`, `latest_ticks`, `daily_ohlc`; prunes raw ticks after `TICK_RETENTION_DAYS`), `sync_tsm_direct.py`, `sync_forever_recipes.py`, `backfill_item_meta.py`, `fetch_release.py` (mirrors the signed GitHub exe for old companions).
+- **Frontend:** `static/index.html` (Market Terminal, Crafting Profits, Enchant Costs, Leveling Guide, DE panels, `/transparency`). Escape every API string with `esc()` before writing it to `innerHTML`.
+- **WoW Addon (Lua):** `addon/Core.lua`. Blizzard UI policy compliant — no memory reading or automation.
+- **Windows Companion (C# / .NET Framework 4.8):** `addon/ForeverTickerApp.cs`. Built only by `.github/workflows/release.yml`; self-updates only from GitHub Releases after verifying the signed `SHA256SUMS.txt` (see `docs/RELEASING.md`).
 
-## Operational Rules & Gotchas
-1. Always compile-check Python changes with `/root/foreverticker/venv/bin/python -m py_compile <file>.py` before restarting `foreverticker-web.service`.
-2. Restart the live API after backend/UI edits using `systemctl restart foreverticker-web.service` (not `foreverticker.service`).
-3. Keep `addon/ForeverTickerApp.cs` helpers (`AllowedHosts`, `EnsureAllowedHttpsUrl`, `EnsureSafeAddonFile`) inside the enclosing companion class scope—not nested inside `LuaSavedVarsParser`—and escape C# strings/regexes carefully.
-4. Respect Blizzard UI Add-On Policy and keep licensing/privacy guarantees intact (zero PII, zero login, noncommercial backend protection).
-5. **Blizzard data must come from WoW Forever namespaces only** (`static-forever-us`, `dynamic-forever-us`). Do not fall back to `static-classic1x-*` (quality/class differ, e.g. Bronze Axe is Common in Classic, Uncommon in Forever) or `static-us` (retail squished iLvls). Trusted item meta has `meta_json.src == "bnet_forever"` (or `"forever_404"` = not in Forever); anything else is refetched.
+## Rules
+1. Run `python -m pytest -q tests` before pushing. CI runs it plus a companion compile check on every PR. Change code through pull requests, not direct pushes to `main`.
+2. Craft costs: change `pricing.py`, never re-implement cost math in a route or in the `Data.lua` builder. `Core.lua` reads keyed item rows (`row.p5`, `row.rm_mv`) and positional `crafts` / `crowd` rows; keep those layouts in sync.
+3. Never build or serve a locally compiled `ForeverTicker.exe`. Never fetch addon code from the data server.
+4. Keep `addon/ForeverTickerApp.cs` helpers (`AllowedHosts`, `EnsureAllowedHttpsUrl`, `EnsureSafeAddonFile`) inside `MainForm`, and `ReleaseVerifier` at namespace level.
+5. Respect Blizzard UI Add-On Policy and keep licensing/privacy guarantees intact (zero PII, zero login, noncommercial).
+6. **Blizzard data must come from WoW Forever namespaces only** (`static-forever-us`, `dynamic-forever-us`). Do not fall back to `static-classic1x-*` (quality/class differ, e.g. Bronze Axe is Common in Classic, Uncommon in Forever) or `static-us` (retail squished iLvls). Trusted item meta has `meta_json.src == "bnet_forever"` (or `"forever_404"` = not in Forever); anything else is refetched.
    - Icons must be `render.worldofwarcraft.com/forever-us/...`; `seed_icons.py` refetches anything else and `get_or_fetch_icon` treats non-Forever URLs as stale.
-   - Every recipe surface (Leveling Guide, `/api/crafts`, item-screen recipes, addon feed) filters with `forever_data.forever_recipe_filter`: hide a recipe if its output **or any reagent** is `forever_404`. Blizzard's Forever profession tree still contains a "SEASON OF DISCOVERY" tier; don't filter by category name, filter by item existence. Run `backfill_item_meta.py` after recipe syncs so new outputs/reagents get checked.
+   - Every recipe surface (Leveling Guide, `/api/crafts`, item-screen recipes, addon feed) filters with `forever_data.forever_recipe_filter` (in `api._recipes()` and `leveling.py`): hide a recipe if its output **or any reagent** is `forever_404`. Blizzard's Forever profession tree still contains a "SEASON OF DISCOVERY" tier; filter by item existence, not category name. Run `backfill_item_meta.py` after recipe syncs so new outputs/reagents get checked.
    - Companion crowd sharing only reads SavedVariables under a `_forever_` client folder (never `_classic_era_`/`_anniversary_`/`_classic_`).
-6. **DE odds = Classic prior blended with logged Forever results.** The Classic 1.12 tables (Warcraft Wiki) are a prior worth `PRIOR_STRENGTH = 100` virtual DEs per (kind, iLvl band). Opt-in addon results in `crowd_de_events` are mixed in as whole outcomes with weight N/(100+N); labels/warnings switch classic → blended → forever (≥80%) automatically. Max 200 events per contributor per band. Don't hand-edit odds for Forever: let data take over.
-   - **Pipeline:** `addon/Core.lua` (`shareDisenchants` opt-in, `installDisenchantLogger`: bag-target hook + `UNIT_SPELLCAST_SUCCEEDED` + loot window, enchanting mats only) → `crowdExport.disenchants` rows `{ts, srcItemId, mat, qty, ...}` → companion `LuaSavedVarsParser` (`DisenchantRow`, `last_de_ts` in config) → `POST /api/crowd/upload` `"disenchants"` → `crowd_de_events` → `disenchant.refresh_observations()` (10-min TTL).
+   - `sync_forever_catalog.py` (daily, `foreverticker-catalog.timer`) upserts items, recipes, vendor prices and enchant reagents from Blizzard in short transactions and aborts a phase on partial data.
+7. **DE odds = Classic prior blended with logged Forever results.** The Classic 1.12 tables (Warcraft Wiki) are a prior worth `PRIOR_STRENGTH = 100` virtual DEs per (kind, iLvl band). Opt-in addon results in `crowd_de_events` are mixed in as whole outcomes with weight N/(100+N); labels/warnings switch classic → blended → forever (≥80%) automatically. Max 200 events per contributor per band. Don't hand-edit odds for Forever: let data take over.
+   - **Pipeline:** `addon/Core.lua` (`shareDisenchants` opt-in, `installDisenchantLogger`: bag-target hook + `UNIT_SPELLCAST_SUCCEEDED` + loot window, enchanting mats only) → `crowdExport.disenchants` rows `{ts, srcItemId, mat, qty, ...}` → companion `LuaSavedVarsParser` (`DisenchantRow`, `last_de_ts` in config) → `POST /api/crowd/upload` `"disenchants"` (handled in `crowd.py`) → `crowd_de_events` → `disenchant.refresh_observations()` (10-min TTL).
    - `/api/disenchant/observed` shows how much data backs each band.
-7. **The live crowd upload handler is in `api.py`** (`api_crowd_upload`); `crowd.py`'s routes are not registered. Contributor hashes use a RAM-only daily salt (`_crowd_contrib_hash`), never raw/unsalted IPs.
-8. **`addon/Core.lua` is served live** via `/api/addon/file/Core.lua`. Companions re-download it only when `ForeverTicker.toc` changes, so bump `## Version` to ship. Syntax-check Lua before replacing it (no Lua on host: `pip install luaparser` in a scratch venv).
-9. **Companion builds locally with mono:** `mcs -target:winexe -r:System.Windows.Forms.dll -r:System.Drawing.dll -out:/tmp/x.exe addon/ForeverTickerApp.cs`.
-10. **Long-running DB writers must commit per row** (e.g. `backfill_item_meta.py`). Holding the SQLite write lock across many rows makes the live API wait out the 5s busy timeout. API cache writes go through `_cache_write()` (best-effort, never breaks a page).
-11. When stopping a background Python job, kill the python PID itself (check with `ps -o pid,args`); `pkill -f <pattern>` also matches the shell running the command.
+8. **Long-running DB writers must commit per row** (e.g. `backfill_item_meta.py`). Holding the SQLite write lock across many rows makes the live API wait out the busy timeout. API cache writes go through `_cache_write()` (best-effort, never breaks a page).
+9. When stopping a background Python job, kill the python PID itself (check with `ps -o pid,args`); `pkill -f <pattern>` also matches the shell running the command.
 
-## Current State & Open Tasks
-- Fixed `NameError` in `api.py` (`get_bnet_token()` and `Path` import in `_load_dotenv_if_present()`); `/api/ticker/110/9885?days=2` returns `HTTP 200` with live tick data.
-- **Done (2026-12-04):**
-  - `currentHouseId` defaults to `110`; empty-house items clear the price, margin and DE panels.
-  - Leveling Guide recipes, materials, AH/Vendor pattern badges and shopping-list rows open the item via `openItem(id)`; name fallback uses `/api/search` (exact match only, else pre-fills the search box).
-  - Disenchant: item-screen **Disenchant Value** card (buy vs craft basis, batch ≥10, expected net, safe profit = 10th-percentile batch at min(live, 7d avg), chance of profit, break-even / safe max buy) and the Leveling-page **DE Shuffle** calculator (default batch 25). Batch results are Monte Carlo simulated (fixed seed) because rare jackpot rolls (e.g. 0.5% Nexus Crystal) make averages misleading.
-  - Item meta backfilled from `static-forever-us` for all crafted outputs (`backfill_item_meta.py`, safe to re-run).
-  - Release `v0.1.0-alpha.59` (addon + companion): opt-in disenchant-result logging, server ingestion + blended odds, trade-upload fix. Companion exe deployed to `addon/ForeverTicker.exe` (sha256 `d2aaf287…`, matches GitHub release SHA256SUMS); previous exe kept at `backups/ForeverTicker.exe.pre-alpha.59`.
-  - Release `v0.1.0-alpha.60`: companion auto-detects and shares crowd data only from the `_forever_` client folder; icons, recipes and reagents filtered to Forever. Exe sha256 `65122ba5…` (matches release SHA256SUMS); previous exe at `backups/ForeverTicker.exe.pre-alpha.60`.
-- **Companion release procedure:** bump `CompanionVersion` in `ForeverTickerApp.cs` + `## Version` in `ForeverTicker.toc`, commit/push, push tag `vX.Y.Z-alpha.N` (CI `release.yml` builds ~1 min), download `ForeverTicker.exe` + `SHA256SUMS.txt` from the GitHub release, verify the checksum, back up and replace `addon/ForeverTicker.exe`. Companions self-update by SHA-256 against `/api/companion/version`.
-- **Pending:**
-  1. Forever DE odds will replace the Classic prior as results arrive. Arcane Salvager yields are not separated from normal DEs (no in-client signal identified yet).
-  2. ~30 `SEASON OF DISCOVERY`-tier recipes remain visible because Blizzard's Forever API says their output and reagents exist (e.g. Enchant Weapon - Dismantle); verify in game. Most `master_recipes.learn_skill` values are a placeholder `1`.
+10. **Shipping addon or companion changes:** push a `vX.Y.Z-alpha.N` tag; `release.yml` stamps the version into the `.toc` and `CompanionVersion`, builds, and signs. Companions pick up `Core.lua` from the signed release zip (not from the server), and the exe via the signed `SHA256SUMS.txt`. Then run `fetch_release.py` on the server for older companions. Syntax-check Lua before tagging (`pip install luaparser` in a scratch venv).
+11. **The live crowd upload handler is `crowd.py`** (`register_crowd_routes`). Contributor hashes use a RAM-only daily salt, never raw or unsalted IPs.
+
+## Open Tasks
+1. Set up the update-signing key (`docs/RELEASING.md`) and cut the first signed release; then run `fetch_release.py` on the server. (`v0.1.0-alpha.59`/`alpha.60` were released before signing existed; companions on them self-update from `/api/companion/version`.)
+2. Forever DE odds will replace the Classic prior as results arrive. Arcane Salvager yields are not separated from normal DEs (no in-client signal identified yet).
+3. ~30 `SEASON OF DISCOVERY`-tier recipes remain visible because Blizzard's Forever API says their output and reagents exist (e.g. Enchant Weapon - Dismantle); verify in game. Most `master_recipes.learn_skill` values are a placeholder `1`.
+4. Split `static/index.html` into `app.js` + `styles.css` so the CSP can drop `'unsafe-inline'`.
+5. `Data.lua` is still executable Lua served by foreverticker.com; consider signing it or moving the addon to a pure-data format.

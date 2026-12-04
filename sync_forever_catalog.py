@@ -15,7 +15,7 @@ Blizzard has no data for: recipe skill levels, which items a vendor actually sel
 a purchase_price), and disenchant odds. Those stay as maintained data (master_recipes skill columns,
 the vendor_prices name list, disenchant.py prior + crowd results). Vendor *prices* come from Blizzard.
 
-    /root/foreverticker/venv/bin/python sync_forever_catalog.py [--dry-run] [--skip-items] [--skip-recipes]
+    venv/bin/python sync_forever_catalog.py [--dry-run] [--skip-items] [--skip-recipes]
 """
 import json
 import os

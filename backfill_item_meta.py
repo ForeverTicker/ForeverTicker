@@ -3,7 +3,7 @@
 Targets every crafted output in master_recipes (Smart-mode DE recovery) and recipes (Crafting Profits)
 plus the enchanting materials; forever_404 outputs are hidden from all recipe pages (forever_data.py). Skips rows that already have Blizzard-sourced meta. Safe to re-run.
 
-    /root/foreverticker/venv/bin/python backfill_item_meta.py [--all]
+    venv/bin/python backfill_item_meta.py [--all]
 """
 import json
 import sys

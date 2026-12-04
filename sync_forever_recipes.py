@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import os as _os_here
+_HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import concurrent.futures
 import json
 import os
@@ -10,7 +12,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, "/root/foreverticker")
+sys.path.insert(0, _HERE)
 import api
 
 CRAFTING_PROFS = {
@@ -31,18 +33,8 @@ def load_blizz_creds():
     if cid and csec:
         return cid, csec
 
-    for candidate in Path("/root/foreverticker").glob("*"):
-        if candidate.is_file() and candidate.suffix in {"", ".env", ".py", ".json", ".ini", ".cfg", ".sh"}:
-            try:
-                txt = candidate.read_text(encoding="utf-8", errors="ignore")
-            except Exception:
-                continue
-            m_id = re.search(r'(?:BLIZZARD|BNET|CLIENT)[_A-Z]*ID["\'\s:=]+([a-f0-9]{32})', txt, re.I)
-            m_sec = re.search(r'(?:BLIZZARD|BNET|CLIENT)[_A-Z]*SECRET["\'\s:=]+([a-zA-Z0-9]{32})', txt, re.I)
-            if m_id and m_sec:
-                return m_id.group(1), m_sec.group(1)
-
-    raise RuntimeError("Could not find Blizzard client_id/client_secret in env or /root/foreverticker")
+    # api.py loads .env into the environment on import
+    raise RuntimeError("Set BNET_CLIENT_ID and BNET_CLIENT_SECRET in .env")
 
 
 def get_token(cid: str, csec: str) -> str:
@@ -65,7 +57,7 @@ def api_get(path: str, token: str, namespace: str = "static-forever-us"):
 
 
 def backup_db(conn: sqlite3.Connection) -> Path:
-    bdir = Path("/root/foreverticker/backups")
+    bdir = Path(os.path.join(_HERE, "backups"))
     bdir.mkdir(parents=True, exist_ok=True)
     db_path = conn.execute("PRAGMA database_list").fetchone()[2]
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")

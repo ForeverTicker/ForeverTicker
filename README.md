@@ -76,7 +76,7 @@ I am building ForeverTicker as an independent hobby project with a single goal: 
 Because trust is earned—especially when asking players to run a Windows companion executable—here is the unfiltered truth about how this project is made:
 
 #### 1. Full Disclosure on AI Usage (And Why I Used It)
-ForeverTicker spans **9,543 lines of active production code across 26 files and four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
+ForeverTicker spans **roughly 10,000 lines of production code across four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
 
 In real-world software engineering, a solo developer working an 8-hour day averages roughly 55–100 tested, production-ready lines of code per day once you factor in architecture, API research, debugging, and switching between four languages. Building a multi-stack platform of this size entirely by hand would take roughly **95 to 174 full 8-hour workdays (5 to 8 months of full-time coding)**—or well over a year working nights and weekends around a day job.
 
@@ -85,7 +85,7 @@ Using AI coding tools as an engineering co-pilot is what made it possible for on
 There is a lot of understandable skepticism toward AI-assisted projects in the gaming community—nobody wants buggy, unmaintained "vibe-coded" abandonware or black-box executables. Here is where ForeverTicker draws the line:
 - **Human Architecture & Ownership:** I design the economic models, data pipelines, and features, test every single build on my own characters in-game, maintain the server infrastructure myself, and take 100% personal responsibility for every bug and update.
 - **Inspectable Client Code:** Every line of code that runs on your computer (`addon/Core.lua` and `addon/ForeverTickerApp.cs`) is published openly in this repository.
-- **Zero-Trust Binary Builds:** `ForeverTicker.exe` is never compiled on my personal machine and uploaded manually. Every official release is built from scratch on GitHub's public `windows-latest` runners directly from this repository's source code, complete with SHA-256 checksums and cryptographic Sigstore build provenance attestations.
+- **Zero-Trust Binary Builds:** `ForeverTicker.exe` is never compiled on my personal machine or my server. Every official release is built from scratch on GitHub's public `windows-latest` runners directly from this repository's source code, complete with SHA-256 checksums, a signed checksum file, and cryptographic Sigstore build provenance attestations. The website's download button and the companion's self-updater both pull from GitHub Releases, and the updater refuses any file that isn't in the signed checksum list.
 
 #### 2. Strict Blizzard UI Add-On Policy Compliance
 ForeverTicker is engineered to be 100% compliant with Blizzard's UI Add-On Development Policy:
@@ -94,7 +94,7 @@ ForeverTicker is engineered to be 100% compliant with Blizzard's UI Add-On Devel
 - **Zero Memory or Input Touching:** `ForeverTicker.exe` **never** reads WoW process memory, injects DLLs, hooks DirectX/graphics, or automates in-game actions. It strictly reads `SavedVariables\ForeverTicker.lua` and writes plain `.lua` data files inside `Interface\AddOns\ForeverTicker`.
 
 #### 3. Zero Tracking & Opt-In Data Sharing
-- **No Analytics or Trackers:** No Google Analytics, no Meta pixels, no third-party ad networks.
+- **No Third-Party Analytics or Trackers:** No Google Analytics, no Meta pixels, no third-party ad networks. The server keeps its own request logs with salted, daily-rotating IP hashes for 30 days (see [PRIVACY.md](PRIVACY.md)).
 - **Off by Default:** Crowd scan sharing (`shareScans`) and trade sharing (`shareTrades`) are disabled by default. Nothing leaves your PC unless you deliberately turn it on.
 - **Zero Personal Data:** BattleTags, character names, account names, guild rosters, gold balances, and local Windows folder paths are never collected or transmitted.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Anonymous crowdsourced AH scan & trade ingestion + 24h/3d/7d/30d rollups."""
 import hashlib
+import json
 import secrets
 import sqlite3
 import statistics
@@ -11,6 +12,8 @@ from typing import Any
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
+from netutil import client_ip
+
 # Daily rotated salt kept strictly in RAM (zero IPs written to disk/DB)
 _SALT_DAY = int(time.time() // 86400)
 _SALT_BYTES = secrets.token_bytes(32)
@@ -19,6 +22,11 @@ _RATE_WINDOW: dict[str, list[float]] = defaultdict(list)
 MAX_UPLOADS_PER_HOUR = 12
 MAX_SCANS_PER_UPLOAD = 25000
 MAX_TRADES_PER_UPLOAD = 2000
+MAX_UNIT_COPPER = 50_000_000  # 5,000g per unit sanity ceiling
+MAX_DE_PER_UPLOAD = 1000
+
+# Set by api.py: called as ON_NEW_DISENCHANTS(conn, {src_item_id, ...}) after DE results are stored.
+ON_NEW_DISENCHANTS = None
 
 
 def _anon_contributor_hash(request: Request) -> str:
@@ -28,11 +36,7 @@ def _anon_contributor_hash(request: Request) -> str:
         _SALT_DAY = today
         _SALT_BYTES = secrets.token_bytes(32)
         _RATE_WINDOW.clear()
-    client = (
-        request.headers.get("cf-connecting-ip")
-        or request.headers.get("x-forwarded-for")
-        or (request.client.host if request.client else "local")
-    ).split(",")[0].strip()
+    client = client_ip(request)
     return hashlib.sha256(_SALT_BYTES + client.encode("utf-8")).hexdigest()[:16]
 
 
@@ -103,18 +107,54 @@ def init_crowd_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_crowd_stats_house
             ON crowd_item_stats(house_id, last_scan_ts DESC);
+
+        CREATE TABLE IF NOT EXISTS crowd_de_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            house_id INTEGER NOT NULL,
+            src_item_id INTEGER NOT NULL,
+            results TEXT NOT NULL,          -- JSON [[mat_item_id, qty], ...] (enchanting mats only)
+            cast_ts INTEGER NOT NULL,
+            received_at INTEGER NOT NULL,
+            contrib_hash TEXT NOT NULL,      -- salted, daily-rotating; never an IP
+            dedupe_key TEXT NOT NULL UNIQUE
+        );
+        CREATE INDEX IF NOT EXISTS idx_crowd_de_src ON crowd_de_events(src_item_id);
         """
     )
     conn.commit()
 
 
 class CrowdUploadPayload(BaseModel):
-    house_id: int = Field(..., ge=1, le=9999)
+    house_id: int = Field(..., ge=1, le=99999)
     scan_ts: int = Field(default=0, ge=0)
     # Compact rows: [item_id, min_c, p5_c, qty]
     scans: list[list[int]] = Field(default_factory=list)
     # Compact rows: [ts, event_type ("buy"|"sell"|"post"), item_id, qty, unit_c, gross_c, ah_cut_c, net_c]
     trades: list[list[Any]] = Field(default_factory=list)
+    # Compact rows: [cast_ts, src_item_id, mat1, qty1, (mat2, qty2, mat3, qty3)]
+    disenchants: list[list[Any]] = Field(default_factory=list)
+
+
+def _parse_de_row(row, now_ts: int):
+    """[cast_ts, src_item_id, mat1, qty1, ...] -> (ts, src, [(mat, qty)]) or None."""
+    import disenchant
+    if not isinstance(row, (list, tuple)) or len(row) < 4 or len(row) > 8 or len(row) % 2:
+        return None
+    try:
+        vals = [int(v) for v in row]
+    except (TypeError, ValueError):
+        return None
+    ts, src = vals[0], vals[1]
+    if src <= 0 or ts > now_ts + 300 or ts < now_ts - 30 * 86400:
+        return None
+    mats = set(disenchant.ALL_MAT_IDS)
+    pairs = []
+    for i in range(2, len(vals), 2):
+        mat, qty = vals[i], vals[i + 1]
+        if mat not in mats or not 1 <= qty <= 12:
+            return None  # anything but known enchanting mats means this wasn't a disenchant: drop it
+        pairs.append((mat, qty))
+    return ts, src, sorted(pairs)
 
 
 def recompute_crowd_rollups(
@@ -144,12 +184,21 @@ def recompute_crowd_rollups(
     if not target_ids:
         return 0
 
+    # Outlier anchor: the official Blizzard AH price when we have one (can't be
+    # poisoned by uploads), otherwise the crowd's own previous 7d median.
     existing_7d: dict[int, int] = {}
     for r in conn.execute(
         "SELECT item_id, avg_7d_c FROM crowd_item_stats WHERE house_id = ? AND avg_7d_c > 0",
         (house_id,),
     ):
         existing_7d[int(r[0])] = int(r[1])
+    try:
+        import pricing
+        for iid, (p5, mn, _qty, _ts) in pricing.latest_ticks(conn, house_id).items():
+            if iid in target_ids and (p5 or mn) > 0:
+                existing_7d[iid] = int(p5 or mn)
+    except Exception:
+        pass
 
     updated = 0
     for iid in target_ids:
@@ -266,6 +315,19 @@ def recompute_crowd_rollups(
     return updated
 
 
+def initial_rollup(get_db, houses) -> None:
+    """Build crowd_item_stats for scans uploaded before rollups were wired in."""
+    try:
+        conn = get_db()
+        try:
+            for hid in houses:
+                recompute_crowd_rollups(conn, hid, None)
+        finally:
+            conn.close()
+    except Exception as exc:
+        print(f"[crowd] initial rollup failed: {exc}")
+
+
 def register_crowd_routes(app, get_db, houses) -> None:
     conn = get_db()
     try:
@@ -275,10 +337,13 @@ def register_crowd_routes(app, get_db, houses) -> None:
 
     @app.post("/api/crowd/upload")
     def upload_crowd_data(payload: CrowdUploadPayload, request: Request):
+        if payload.house_id not in houses:
+            raise HTTPException(status_code=400, detail="Invalid or missing house_id")
         contrib_hash = _anon_contributor_hash(request)
         _check_rate_limit(contrib_hash)
 
-        if len(payload.scans) > MAX_SCANS_PER_UPLOAD or len(payload.trades) > MAX_TRADES_PER_UPLOAD:
+        if (len(payload.scans) > MAX_SCANS_PER_UPLOAD or len(payload.trades) > MAX_TRADES_PER_UPLOAD
+                or len(payload.disenchants) > MAX_DE_PER_UPLOAD):
             raise HTTPException(status_code=413, detail="Payload exceeds max items/trades per upload.")
 
         now = int(time.time())
@@ -288,7 +353,6 @@ def register_crowd_routes(app, get_db, houses) -> None:
 
         conn = get_db()
         try:
-            init_crowd_schema(conn)
             touched_items: set[int] = set()
             scans_saved = 0
             trades_saved = 0
@@ -298,7 +362,7 @@ def register_crowd_routes(app, get_db, houses) -> None:
                 if not isinstance(row, list) or len(row) < 4:
                     continue
                 iid, mn, p5, qty = int(row[0]), int(row[1]), int(row[2]), int(row[3])
-                if iid <= 0 or mn <= 0 or p5 <= 0 or qty <= 0 or mn > 500_000_000 or p5 > 500_000_000:
+                if iid <= 0 or mn <= 0 or p5 <= 0 or qty <= 0 or mn > MAX_UNIT_COPPER or p5 > MAX_UNIT_COPPER or mn > p5:
                     continue
                 scan_batch.append((payload.house_id, iid, mn, p5, min(qty, 100000), scan_ts, now, contrib_hash))
                 touched_items.add(iid)
@@ -321,17 +385,22 @@ def register_crowd_routes(app, get_db, houses) -> None:
             for trow in payload.trades:
                 if not isinstance(trow, list) or len(trow) < 8:
                     continue
-                tts = int(trow[0] or now)
-                etype = str(trow[1] or "").lower()
+                try:
+                    tts = int(trow[0] or now)
+                    etype = str(trow[1] or "").lower()
+                    iid = int(trow[2] or 0)
+                    qty = int(trow[3] or 0)
+                    unit_c = int(trow[4] or 0)
+                    gross_c = int(trow[5] or (unit_c * qty))
+                    ah_cut_c = int(trow[6] or 0)
+                    net_c = int(trow[7] or max(0, gross_c - ah_cut_c))
+                except (TypeError, ValueError):
+                    continue
                 if etype not in ("buy", "sell", "post"):
                     continue
-                iid = int(trow[2] or 0)
-                qty = int(trow[3] or 0)
-                unit_c = int(trow[4] or 0)
-                gross_c = int(trow[5] or (unit_c * qty))
-                ah_cut_c = int(trow[6] or 0)
-                net_c = int(trow[7] or max(0, gross_c - ah_cut_c))
-                if iid <= 0 or qty <= 0 or unit_c <= 0 or unit_c > 500_000_000:
+                if iid <= 0 or qty <= 0 or qty > 100000 or unit_c <= 0 or unit_c > MAX_UNIT_COPPER:
+                    continue
+                if gross_c < 0 or ah_cut_c < 0 or net_c < 0 or gross_c > unit_c * qty * 2:
                     continue
                 if tts > now + 300 or tts < now - 30 * 86400:
                     continue
@@ -350,14 +419,45 @@ def register_crowd_routes(app, get_db, houses) -> None:
                     trades_saved += 1
                     touched_items.add(iid)
 
+            des_saved = 0
+            new_src_ids: set[int] = set()
+            for drow in payload.disenchants:
+                parsed = _parse_de_row(drow, now)
+                if not parsed:
+                    continue
+                ts, src, pairs = parsed
+                results_json = json.dumps(pairs, separators=(",", ":"))
+                dkey = hashlib.sha256(f"{payload.house_id}:{ts}:{src}:{results_json}".encode("utf-8")).hexdigest()
+                cur = conn.execute(
+                    """
+                    INSERT OR IGNORE INTO crowd_de_events
+                        (house_id, src_item_id, results, cast_ts, received_at, contrib_hash, dedupe_key)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (payload.house_id, src, results_json, ts, now, contrib_hash, dkey),
+                )
+                if cur.rowcount > 0:
+                    des_saved += 1
+                    new_src_ids.add(src)
+
             conn.commit()
             rolled = recompute_crowd_rollups(conn, payload.house_id, touched_items) if touched_items else 0
+            if new_src_ids and ON_NEW_DISENCHANTS:
+                try:
+                    ON_NEW_DISENCHANTS(conn, new_src_ids)
+                except Exception as exc:
+                    print(f"[crowd] disenchant post-processing failed: {exc}")
             return {
                 "ok": True,
                 "house_id": payload.house_id,
                 "scans_accepted": scans_saved,
                 "trades_accepted": trades_saved,
+                "disenchants_accepted": des_saved,
                 "items_rolled_up": rolled,
+                # field names used by companions up to alpha.59
+                "scans_inserted": scans_saved,
+                "trades_inserted": trades_saved,
+                "disenchants_inserted": des_saved,
             }
         finally:
             conn.close()
@@ -367,7 +467,6 @@ def register_crowd_routes(app, get_db, houses) -> None:
         conn = get_db()
         try:
             conn.row_factory = sqlite3.Row
-            init_crowd_schema(conn)
             r = conn.execute(
                 "SELECT * FROM crowd_item_stats WHERE house_id = ? AND item_id = ?",
                 (house_id, item_id),
@@ -382,7 +481,6 @@ def register_crowd_routes(app, get_db, houses) -> None:
         conn = get_db()
         try:
             conn.row_factory = sqlite3.Row
-            init_crowd_schema(conn)
             hot = [
                 dict(r)
                 for r in conn.execute(
@@ -438,7 +536,6 @@ def register_crowd_routes(app, get_db, houses) -> None:
     def get_crowd_summary():
         conn = get_db()
         try:
-            init_crowd_schema(conn)
             now = int(time.time())
             t24 = now - 86400
             scans_24h = conn.execute("SELECT COUNT(*) FROM crowd_scans WHERE scanned_at >= ?", (t24,)).fetchone()[0]

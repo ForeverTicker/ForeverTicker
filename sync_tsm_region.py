@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import os as _os_here
+_HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import csv
 import io
 import os
@@ -6,8 +8,8 @@ import sqlite3
 import urllib.parse
 import requests
 
-DB_PATH = "/root/foreverticker/foreverticker.db"
-ENV_PATH = "/root/foreverticker/.env"
+DB_PATH = os.path.join(_HERE, "foreverticker.db")
+ENV_PATH = os.path.join(_HERE, ".env")
 DEFAULT_SHEET_ID = "1T55FcVg0vNNgVVzKPWw0hfmlV3heyacuFXjQZ_HNb_E"
 
 
