@@ -52,30 +52,6 @@ namespace ForeverTickerSync {
             return Regex.Replace(s, @"--[^\r\n]*", "", RegexOptions.Multiline);
         }
 
-        private static readonly string[] AllowedHosts = new string[] {
-            "foreverticker.com",
-            "www.foreverticker.com",
-            "github.com",
-            "objects.githubusercontent.com"
-        };
-
-        private static void EnsureAllowedHttpsUrl(string rawUrl) {
-            Uri uri = new Uri(rawUrl);
-            if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Blocked non-HTTPS URL: " + rawUrl);
-            foreach (string h in AllowedHosts) {
-                if (string.Equals(uri.Host, h, StringComparison.OrdinalIgnoreCase))
-                    return;
-            }
-            throw new InvalidOperationException("Blocked untrusted download host: " + uri.Host);
-        }
-
-        private static void EnsureSafeAddonFile(string filePath) {
-            string full = Path.GetFullPath(filePath).Replace('/', '\\');
-            if (full.IndexOf("\\Interface\\AddOns\\ForeverTicker\\", StringComparison.OrdinalIgnoreCase) < 0)
-                throw new InvalidOperationException("Blocked write outside AddOn folder: " + full);
-        }
-
         static string ExtractTableBlock(string src, string keyName) {
             var m = Regex.Match(src, @"\[\""" + Regex.Escape(keyName) + @"\""\]\s*=\s*\{");
             if (!m.Success) return null;
@@ -250,6 +226,30 @@ namespace ForeverTickerSync {
     }
 
     class MainForm : Form {
+private static readonly string[] AllowedHosts = new string[] {
+            "foreverticker.com",
+            "www.foreverticker.com",
+            "github.com",
+            "objects.githubusercontent.com"
+        };
+
+        private static void EnsureAllowedHttpsUrl(string rawUrl) {
+            Uri uri = new Uri(rawUrl);
+            if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Blocked non-HTTPS URL: " + rawUrl);
+            foreach (string h in AllowedHosts) {
+                if (string.Equals(uri.Host, h, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            throw new InvalidOperationException("Blocked untrusted download host: " + uri.Host);
+        }
+
+        private static void EnsureSafeAddonFile(string filePath) {
+            string full = Path.GetFullPath(filePath).Replace('/', '\\');
+            if (full.IndexOf("\\Interface\\AddOns\\ForeverTicker\\", StringComparison.OrdinalIgnoreCase) < 0)
+                throw new InvalidOperationException("Blocked write outside AddOn folder: " + full);
+        }
+
         public const string CompanionVersion = "0.1.0-alpha.26";
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
