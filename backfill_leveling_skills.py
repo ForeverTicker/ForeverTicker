@@ -5,6 +5,8 @@ _HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import sqlite3
 from pathlib import Path
 import api
+from forever_data import SOD_CATEGORY
+from sync_forever_catalog import rebuild_recipes_from_master
 
 def main():
     conn = api.get_db()
@@ -24,7 +26,18 @@ def main():
         skill_map.setdefault((r["n"], "enchanting"), int(r["skill"]))
 
     updated = 0
-    rows = conn.execute("SELECT recipe_id, name, profession FROM master_recipes").fetchall()
+    conn.execute(
+        """
+        UPDATE master_recipes
+        SET learn_skill = 1, yellow_skill = 1, green_skill = 1, gray_skill = 1
+        WHERE UPPER(COALESCE(category, '')) = ?
+        """,
+        (SOD_CATEGORY,),
+    )
+    rows = conn.execute(
+        "SELECT recipe_id, name, profession FROM master_recipes WHERE UPPER(COALESCE(category, '')) != ?",
+        (SOD_CATEGORY,),
+    ).fetchall()
     for r in rows:
         key = (r["name"].lower(), r["profession"].lower())
         learn = skill_map.get(key)
@@ -41,12 +54,9 @@ def main():
             """,
             (learn, yellow, green, gray, r["recipe_id"]),
         )
-        conn.execute(
-            "UPDATE recipes SET skill = ? WHERE lower(name) = ? AND lower(profession) = ?",
-            (learn, r["name"].lower(), r["profession"].lower()),
-        )
         updated += 1
 
+    rebuild_recipes_from_master(conn, commit=False)
     conn.commit()
     print(f"Backfilled skill brackets for {updated} recipes across master_recipes & recipes.")
     for r in conn.execute("""
