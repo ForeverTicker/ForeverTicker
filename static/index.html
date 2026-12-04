@@ -1880,7 +1880,7 @@ function renderDeResult(res, els) {
 
   els.body.innerHTML = (res.outcomes || []).map(o => `
     <tr class="click-row" onclick="openItem(${Number(o.item_id)})">
-      <td><span class="de-name">${o.name}</span></td>
+      <td><span class="de-name">${o.name}</span>${o.observed ? ` <span class="pill pill-none" title="Times this material was logged from Forever disenchants in this band">seen ${o.observed}×</span>` : ""}</td>
       <td class="num">${(o.prob * 100).toFixed(o.prob < 0.01 ? 1 : 0)}%</td>
       <td class="num">${o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`}</td>
       <td class="num">${o.live_c ? fmtGold(o.live_c) : '<span class="pill pill-none">No AH data</span>'}</td>
@@ -1891,9 +1891,11 @@ function renderDeResult(res, els) {
     </tr>`).join("");
 
   if (els.note) {
-    els.note.textContent = (res.missing_prices || []).length
-      ? `No AH data on this house for ${res.missing_prices.join(", ")} — valued at 0, so EV is understated.`
+    const srcPill = res.odds_source === "forever" ? "pill-profit" : res.odds_source === "blended" ? "pill-tight" : "pill-none";
+    const tail = (res.missing_prices || []).length
+      ? `No AH data on this house for ${res.missing_prices.join(", ")}, so it's valued at 0 and EV is understated.`
       : `Each of the ${n} items rolls independently; ranges come from simulating the batch, not just averaging. Click a material to open its chart.`;
+    els.note.innerHTML = `<span class="pill ${srcPill}">Odds</span> ${res.odds_label || ""}<br>${tail}`;
   }
 }
 

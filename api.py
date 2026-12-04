@@ -1027,8 +1027,8 @@ def item_disenchant_block(conn, house_id: int, item_id: int, details: dict, buy_
     kind, reason = _disenchant.classify(details)
     if not kind:
         return {"can_de": False, "reason": reason, "ilvl": details.get("ilvl") or None}
-    band = _disenchant.find_band(kind, int(details["ilvl"]))
-    prices = de_mat_prices(conn, house_id, [o[0] for o in band[2]])
+    _disenchant.refresh_observations(conn)
+    prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, int(details["ilvl"])))
     res = _disenchant.evaluate(kind, int(details["ilvl"]), prices, batch=batch, cost_per_item_c=buy_c)
     res["can_de"] = True
     res["cost_basis"] = "buy"
@@ -1065,7 +1065,8 @@ def get_disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Q
         raise HTTPException(status_code=400, detail=f"No DE table row for {kind} iLvl {ilvl}")
     conn = get_db()
     try:
-        prices = de_mat_prices(conn, house_id, [o[0] for o in band[2]])
+        _disenchant.refresh_observations(conn)
+        prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, ilvl))
     finally:
         conn.close()
     res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=cost_c)
@@ -1076,7 +1077,23 @@ def get_disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Q
 @app.get("/api/disenchant/table")
 def get_disenchant_table():
     """DE probability/quantity tables (provisional Classic 1.12 odds for Forever; shared with the leveling solver)."""
+    conn = get_db()
+    try:
+        _disenchant.refresh_observations(conn)
+    finally:
+        conn.close()
     return _disenchant.table_json()
+
+
+@app.get("/api/disenchant/observed")
+def get_disenchant_observed():
+    """Transparency: how many logged WoW Forever DE results back each band, and their blend weight."""
+    conn = get_db()
+    try:
+        _disenchant.refresh_observations(conn)
+    finally:
+        conn.close()
+    return _disenchant.observations_json()
 
 @app.get("/api/companion/version")
 def companion_version():
@@ -1089,7 +1106,16 @@ def companion_version():
     with open(exe_path, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
-    return {"version": "0.1.0-alpha.26", "sha256": h.hexdigest(), "size": st.st_size, "updated_at": int(st.st_mtime), "download_url": "/api/companion/exe"}
+    version = "unknown"
+    try:  # single source of truth: CompanionVersion in the companion source (same as /api/addon/info)
+        import re as _re
+        with open(os.path.join(BASE_DIR, "addon", "ForeverTickerApp.cs"), "r", encoding="utf-8", errors="replace") as f:
+            m = _re.search(r'CompanionVersion\s*=\s*"([^"]+)"', f.read())
+            if m:
+                version = m.group(1)
+    except OSError:
+        pass
+    return {"version": version, "sha256": h.hexdigest(), "size": st.st_size, "updated_at": int(st.st_mtime), "download_url": "/api/companion/exe"}
 
 @app.get("/api/companion/exe")
 def download_companion_exe():
@@ -1368,6 +1394,87 @@ def _check_crowd_rate_limit(client_ip: str, now_ts: int):
         raise HTTPException(status_code=429, detail="Crowd upload rate limit exceeded (max 10/hour)")
     _CROWD_RATE_BUCKETS[client_ip] = (cur_win, count + 1)
 
+_CROWD_MAX_DE_ROWS = 1000
+_DE_MAT_IDS = set(_disenchant.ALL_MAT_IDS)
+_CROWD_SALT = {"day": -1, "salt": b""}
+
+
+def _crowd_contrib_hash(client_ip: str, house_id: int, now_ts: int) -> str:
+    """Anonymous per-day contributor id. The salt is random, kept only in RAM and rotated daily, so the hash
+    can't be brute-forced back to an IP (an unsalted sha256 over the IPv4 space can)."""
+    import hashlib, secrets
+    day = now_ts // 86400
+    if _CROWD_SALT["day"] != day:
+        _CROWD_SALT["day"], _CROWD_SALT["salt"] = day, secrets.token_bytes(32)
+    return hashlib.sha256(_CROWD_SALT["salt"] + f"{client_ip}:{house_id}".encode("utf-8")).hexdigest()[:24]
+
+
+def _init_de_schema() -> None:
+    conn = get_db()
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS crowd_de_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                house_id INTEGER NOT NULL,
+                src_item_id INTEGER NOT NULL,
+                results TEXT NOT NULL,          -- JSON [[mat_item_id, qty], ...] (enchanting mats only)
+                cast_ts INTEGER NOT NULL,
+                received_at INTEGER NOT NULL,
+                contrib_hash TEXT NOT NULL,      -- salted, daily-rotating; never an IP
+                dedupe_key TEXT NOT NULL UNIQUE
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_crowd_de_src ON crowd_de_events(src_item_id)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_de_schema()
+
+
+def _parse_de_row(row, now_ts: int):
+    """[cast_ts, src_item_id, mat1, qty1, (mat2, qty2, mat3, qty3)] -> (ts, src, [(mat, qty)]) or None."""
+    if not isinstance(row, (list, tuple)) or len(row) < 4 or len(row) > 8 or len(row) % 2:
+        return None
+    try:
+        vals = [int(v) for v in row]
+    except (TypeError, ValueError):
+        return None
+    ts, src = vals[0], vals[1]
+    if src <= 0 or ts > now_ts + 300 or ts < now_ts - 30 * 86400:
+        return None
+    pairs = []
+    for i in range(2, len(vals), 2):
+        mat, qty = vals[i], vals[i + 1]
+        if mat not in _DE_MAT_IDS or not 1 <= qty <= 12:
+            return None   # anything but known enchanting mats means this wasn't a disenchant: drop the event
+        pairs.append((mat, qty))
+    return ts, src, sorted(pairs)
+
+
+def _prefetch_item_meta_async(item_ids) -> None:
+    """Fetch Forever meta for newly seen DE source items in the background so they can be classified."""
+    ids = list(item_ids)[:50]
+    if not ids:
+        return
+
+    def run():
+        c = get_db()
+        try:
+            for iid in ids:
+                try:
+                    get_item_details(c, iid)
+                except Exception:
+                    pass
+        finally:
+            c.close()
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 @app.post("/api/crowd/upload")
 async def api_crowd_upload(request: Request):
     import hashlib
@@ -1394,8 +1501,8 @@ async def api_crowd_upload(request: Request):
 
     scans = (payload.get("scans") or [])[:_CROWD_MAX_ROWS]
     trades = (payload.get("trades") or [])[:_CROWD_MAX_ROWS]
-    day_bucket = now_ts // 86400
-    contrib_hash = hashlib.sha256(f"{day_bucket}:{client_ip}:{house_id}".encode("utf-8")).hexdigest()[:24]
+    disenchants = (payload.get("disenchants") or [])[:_CROWD_MAX_DE_ROWS]
+    contrib_hash = _crowd_contrib_hash(client_ip, house_id, now_ts)
 
     conn = get_db()
     try:
@@ -1418,7 +1525,8 @@ async def api_crowd_upload(request: Request):
 
         inserted_trades = 0
         for row in trades:
-            if not isinstance(row, (list, tuple)) or len(row) < 9:
+            # companion rows: [ts, type, item_id, qty, unit_c, gross_c, ah_cut_c, net_c] (8 fields)
+            if not isinstance(row, (list, tuple)) or len(row) < 8:
                 continue
             ts = int(row[0])
             etype = str(row[1] or "").strip().lower()
@@ -1444,8 +1552,36 @@ async def api_crowd_upload(request: Request):
             if cur.rowcount > 0:
                 inserted_trades += 1
 
+        inserted_de = 0
+        new_src_ids = set()
+        for row in disenchants:
+            parsed = _parse_de_row(row, now_ts)
+            if not parsed:
+                continue
+            ts, src, pairs = parsed
+            results_json = json.dumps(pairs, separators=(",", ":"))
+            dedupe_key = hashlib.sha256(f"{house_id}:{ts}:{src}:{results_json}".encode("utf-8")).hexdigest()
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO crowd_de_events
+                    (house_id, src_item_id, results, cast_ts, received_at, contrib_hash, dedupe_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (house_id, src, results_json, ts, now_ts, contrib_hash, dedupe_key),
+            )
+            if cur.rowcount > 0:
+                inserted_de += 1
+                new_src_ids.add(src)
+
         conn.commit()
-        return {"ok": True, "house_id": house_id, "scans_inserted": inserted_scans, "trades_inserted": inserted_trades}
+        if new_src_ids:
+            known = {r[0] for r in cur.execute(
+                f"SELECT item_id FROM items WHERE item_id IN ({','.join('?' * len(new_src_ids))}) "
+                "AND meta_json LIKE '%bnet_forever%'", tuple(new_src_ids))}
+            _prefetch_item_meta_async(new_src_ids - known)
+            _disenchant.refresh_observations(conn, force=True)
+        return {"ok": True, "house_id": house_id, "scans_inserted": inserted_scans,
+                "trades_inserted": inserted_trades, "disenchants_inserted": inserted_de}
     finally:
         conn.close()
 
@@ -1577,6 +1713,7 @@ async def transparency_page():
     <ul>
       <li><strong>No ads, no trackers, no accounts:</strong> No Google Analytics, ad pixels, or third-party tracking cookies.</li>
       <li><strong>Crowd sharing is OFF by default:</strong> Nothing leaves your PC unless you explicitly opt in inside <code>/ft</code> and run the companion app.</li>
+      <li><strong>Disenchant results (separate opt-in):</strong> Only the disenchanted item's ID and the enchanting materials + quantities it gave. They're used to replace provisional Classic disenchant odds with real WoW Forever odds (<a href="/api/disenchant/observed">see how much data backs each band</a>).</li>
       <li><strong>Zero PII sent:</strong> BattleTags, character names, account names, gold balances, and Windows paths are never transmitted.</li>
       <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\\AddOns\\ForeverTicker</code>.</li>
     </ul>
