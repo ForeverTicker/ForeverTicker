@@ -296,7 +296,8 @@ def test_sod_exclusion_and_placeholder_skills_cleanup():
         CREATE TABLE items (item_id INTEGER PRIMARY KEY, name TEXT, meta_json TEXT);
         CREATE TABLE vendor_prices (name TEXT PRIMARY KEY, price_copper INTEGER);
         CREATE TABLE latest_ticks (house_id INTEGER, item_id INTEGER, min_buyout INTEGER, market_price INTEGER, quantity INTEGER, ts INTEGER);
-        CREATE TABLE hourly_ticks (house_id INTEGER, item_id INTEGER, min_buyout INTEGER, market_price INTEGER, quantity INTEGER, ts INTEGER);
+        CREATE TABLE hourly_ticks (house_id INTEGER, item_id INTEGER, p5_copper INTEGER, min_copper INTEGER, total_qty INTEGER, ts INTEGER);
+        CREATE TABLE daily_ohlc (house_id INTEGER, item_id INTEGER, day TEXT, close_c INTEGER);
         CREATE TABLE tsm_realm (house_id INTEGER, item_id INTEGER, market_value INTEGER, min_buyout INTEGER, historical INTEGER, num_auctions INTEGER, updated_at INTEGER);
         CREATE TABLE tsm_region (region TEXT, item_id INTEGER, market_value INTEGER, historical INTEGER, avg_sale_price INTEGER, sale_rate REAL, sold_per_day REAL, updated_at INTEGER);
         CREATE TABLE master_recipes (
@@ -363,7 +364,7 @@ def test_sod_exclusion_and_placeholder_skills_cleanup():
     assert json.loads(ench_rj)[0]["name"] == "Vision Dust"
 
     res = leveling.solve_leveling(conn, 110, "US", "Blacksmithing", start=0, target=10)
-    names = [b["recipe"] for b in res.get("brackets", [])]
+    names = [b.get("recipe") or b.get("recipe_name") or b.get("name") or "" for b in res.get("brackets", [])]
     assert "Rough Sharpening Stone" in names
     assert "Placeholder Blade" not in names
     conn.close()
