@@ -1140,11 +1140,11 @@ namespace ForeverTickerSync {
             long prevDeTs = lastUploadedDeTs;
 
             ThreadPool.QueueUserWorkItem(_ => {
+                string tmpFile = null;
                 try {
                     string addonDir = Path.Combine(addonsRoot, "ForeverTicker");
                     Directory.CreateDirectory(addonDir);
                     string dataFile = Path.Combine(addonDir, "Data.lua");
-                    string tmpFile = null;
                     string url = string.Format("https://foreverticker.com/api/addon/{0}.lua", houseId);
 
                     bool addonChanged = false;
