@@ -183,9 +183,16 @@ local function getItemFloorCost(itemId)
     floorUnit = vendorUnit
     reason = "Vendor"
   end
+  -- Craft cost is only a sensible floor when the item normally sells for at least that much.
+  -- If the market is below craft cost (e.g. Rugged Leather: skinned, not crafted), nobody crafts it
+  -- to sell, and a craft floor would block every normal listing.
   if ForeverTickerDB.blockBelowCost and craftCostUnit and craftCostUnit > floorUnit then
-    floorUnit = craftCostUnit
-    reason = "Craft"
+    local mrow = ForeverTickerData and ForeverTickerData.items and ForeverTickerData.items[itemId]
+    local marketUnit = mrow and ((tonumber(mrow.p5) or 0) > 0 and tonumber(mrow.p5) or tonumber(mrow.min) or 0) or 0
+    if marketUnit <= 0 or marketUnit >= craftCostUnit then
+      floorUnit = craftCostUnit
+      reason = "Craft"
+    end
   end
   if floorUnit <= 0 then return nil, nil end
   return floorUnit, reason
@@ -457,8 +464,12 @@ local function checkListingLossGuard(unitBuyoutCopper, explicitItemId)
 
   local netUnitAfterCut = (tonumber(unitBuyoutCopper) or 0) * 0.95
   if netUnitAfterCut < floorUnit then
+    if IsShiftKeyDown and IsShiftKeyDown() then
+      print("|cfffbbf24ForeverTicker Loss Guard:|r Shift held, posting anyway.")
+      return true
+    end
     print(string.format(
-      "|cfff87171ForeverTicker Loss Guard:|r Blocked listing — net after 5%% AH cut (%s) is below %s floor (%s).",
+      "|cfff87171ForeverTicker Loss Guard:|r Blocked listing — %s each after the 5%% AH cut is below the %s floor of %s each. Hold Shift while posting to override.",
       fmtGold(netUnitAfterCut),
       reason or "minimum",
       fmtGold(floorUnit)
@@ -472,32 +483,33 @@ local function installLossGuardHooks()
   if C_AuctionHouse and C_AuctionHouse.PostItem and not C_AuctionHouse._ftGuarded then
     C_AuctionHouse._ftGuarded = true
     local origPostItem = C_AuctionHouse.PostItem
-    C_AuctionHouse.PostItem = function(itemLocation, quantity, bid, buyout, ...)
+    C_AuctionHouse.PostItem = function(itemLocation, duration, quantity, bid, buyout, ...)
       local qty = math.max(1, tonumber(quantity) or 1)
       local locItemId = nil
       if itemLocation and C_Item and C_Item.GetItemID then
         local okLoc, lid = pcall(C_Item.GetItemID, itemLocation)
         if okLoc then locItemId = lid end
       end
-      local unitBuyout = (tonumber(buyout) or 0) / qty
+      -- Item (non-commodity) buyout is the price per item.
+      local unitBuyout = tonumber(buyout) or 0
       if unitBuyout > 0 and not checkListingLossGuard(unitBuyout, locItemId) then
         return
       end
       if ForeverTickerDB.shareTrades and itemLocation and C_Item and C_Item.GetItemID and unitBuyout > 0 then
         local okId, pid = pcall(C_Item.GetItemID, itemLocation)
         if okId and pid and queueAnonTrade then
-          local gross = math.floor(tonumber(buyout) or 0)
+          local gross = math.floor(unitBuyout * qty)
           local cut = math.floor(gross * 0.05)
           queueAnonTrade("post", pid, qty, gross, cut, gross - cut)
         end
       end
-      return origPostItem(itemLocation, quantity, bid, buyout, ...)
+      return origPostItem(itemLocation, duration, quantity, bid, buyout, ...)
     end
   end
   if C_AuctionHouse and C_AuctionHouse.PostCommodity and not C_AuctionHouse._ftCommodityGuarded then
     C_AuctionHouse._ftCommodityGuarded = true
     local origPostCommodity = C_AuctionHouse.PostCommodity
-    C_AuctionHouse.PostCommodity = function(itemLocation, quantity, unitPrice, ...)
+    C_AuctionHouse.PostCommodity = function(itemLocation, duration, quantity, unitPrice, ...)
       local qty = math.max(1, tonumber(quantity) or 1)
       local unitBuyout = tonumber(unitPrice) or 0
       local locItemId = nil
@@ -508,12 +520,8 @@ local function installLossGuardHooks()
       if unitBuyout > 0 and not checkListingLossGuard(unitBuyout, locItemId) then
         return
       end
-      if ForeverTickerDB.shareTrades and locItemId and queueAnonTrade and unitBuyout > 0 then
-        local gross = math.floor(unitBuyout * qty)
-        local cut = math.floor(gross * 0.05)
-        queueAnonTrade("post", locItemId, qty, gross, cut, gross - cut)
-      end
-      return origPostCommodity(itemLocation, quantity, unitPrice, ...)
+      -- (commodity posts are logged by the hooksecurefunc further down; logging here too double-counted them)
+      return origPostCommodity(itemLocation, duration, quantity, unitPrice, ...)
     end
   end
   if PostAuction and not _G._ftPostAuctionGuarded then
