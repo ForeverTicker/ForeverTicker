@@ -39,5 +39,5 @@ ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitativ
 - **Companion release procedure:** bump `CompanionVersion` in `ForeverTickerApp.cs` + `## Version` in `ForeverTicker.toc`, commit/push, push tag `vX.Y.Z-alpha.N` (CI `release.yml` builds ~1 min), download `ForeverTicker.exe` + `SHA256SUMS.txt` from the GitHub release, verify the checksum, back up and replace `addon/ForeverTicker.exe`. Companions self-update by SHA-256 against `/api/companion/version`.
 - **Pending:**
   1. Forever DE odds will replace the Classic prior as results arrive. Arcane Salvager yields are not separated from normal DEs (no in-client signal identified yet).
-  3. Icons in the DB still point at `render.worldofwarcraft.com/classic1x-us/...` URLs (they render fine); `seed_icons.py` now uses Forever but only fills NULL rows.
-  4. ~200 `master_recipes` rows are `SEASON OF DISCOVERY` items that do not exist in Forever (`forever_404`); most `master_recipes.learn_skill` values are a placeholder `1`.
+  2. Icons in the DB still point at `render.worldofwarcraft.com/classic1x-us/...` URLs (they render fine); `seed_icons.py` now uses Forever but only fills NULL rows.
+  3. ~200 `master_recipes` rows are `SEASON OF DISCOVERY` items that do not exist in Forever (`forever_404`); most `master_recipes.learn_skill` values are a placeholder `1`.
