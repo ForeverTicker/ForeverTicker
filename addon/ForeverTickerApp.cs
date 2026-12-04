@@ -49,6 +49,9 @@ namespace ForeverTickerSync {
 
     static class LuaSavedVarsParser {
         static string StripComments(string s) {
+            return Regex.Replace(s, @"--[^\r\n]*", "", RegexOptions.Multiline);
+        }
+
         private static readonly string[] AllowedHosts = new string[] {
             "foreverticker.com",
             "www.foreverticker.com",
@@ -71,9 +74,6 @@ namespace ForeverTickerSync {
             string full = Path.GetFullPath(filePath).Replace('/', '\\');
             if (full.IndexOf("\\Interface\\AddOns\\ForeverTicker\\", StringComparison.OrdinalIgnoreCase) < 0)
                 throw new InvalidOperationException("Blocked write outside AddOn folder: " + full);
-        }
-
-            return Regex.Replace(s, @"--[^\r\n]*", "", RegexOptions.Multiline);
         }
 
         static string ExtractTableBlock(string src, string keyName) {
