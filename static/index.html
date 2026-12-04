@@ -565,6 +565,37 @@
     </div>
   </div>
 
+    <div class="card" style="margin-top:14px;" id="deShuffleCard">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Disenchant (DE) Shuffle Expected Value &amp; Safe Profit</div>
+          <div class="table-sub">Calculates probabilistic DE rolls + live AH pricing (after 5% AH cut) and a conservative safe-profit baseline over a batch (default 25 items)</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="deTierSelect" onchange="recalcDeShuffle()">
+            <option value="green_armor_mid">Uncommon Armor (iLvl ~36–55 • ~75% Dust / ~20% Essence / ~5% Shard)</option>
+            <option value="green_armor_high">Uncommon Armor (iLvl ~56–65 • ~75% Dust / ~20% Essence / ~5% Shard)</option>
+            <option value="green_weap_mid">Uncommon Weapon (iLvl ~36–55 • ~20% Dust / ~75% Essence / ~5% Shard)</option>
+            <option value="blue_mid">Rare Blue Item (iLvl ~46–60 • ~99.5% Shard / ~0.5% Crystal)</option>
+          </select>
+          <label style="font-size:0.8rem;color:var(--muted);">Batch Qty:
+            <input id="deBatchQty" type="number" min="1" max="500" value="25" style="width:74px;" onchange="recalcDeShuffle()" />
+          </label>
+          <label style="font-size:0.8rem;color:var(--muted);">Item/Craft Cost (each, copper):
+            <input id="deCraftCostC" type="number" min="0" value="0" style="width:110px;" onchange="recalcDeShuffle()" />
+          </label>
+          <button type="button" onclick="useSelectedItemCraftCost()">Use Selected Item Price</button>
+        </div>
+      </div>
+      <div id="deShuffleSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;"></div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>DE Outcome Material</th><th>Roll Prob.</th><th>Avg Qty / DE</th><th>Live AH Unit</th><th>Net After 5% Cut</th><th>Batch EV (×Qty)</th></tr></thead>
+          <tbody id="deShuffleBody"></tbody>
+        </table>
+      </div>
+    </div>
+
   <div id="viewCrafts" class="hidden">
     <div class="card">
       <div class="table-head">
@@ -949,17 +980,11 @@ async function loadTicker() {
   const r = await fetch(`/api/ticker/${currentHouseId}/${currentItemId}?days=${days}`);
   if (!r.ok) {
     lastData = null;
-    try { localStorage.setItem("ft_last_item_v1", String(currentItemId)); } catch {}
-    window._ftRenderWatchlist?.(currentItemId, "", false);
     document.getElementById("itemName").textContent = "No data on this house yet";
     document.getElementById("itemIdTag").textContent = `#${currentItemId}`;
-    document.getElementById("itemMeta").textContent = `${document.getElementById("houseSelect")?.selectedOptions?.[0]?.textContent || "Selected House"} • No AH rows recorded yet`;
     document.getElementById("priceBig").textContent = "—";
     document.getElementById("priceDelta").textContent = "—";
-    document.getElementById("iconWrap").innerHTML = `<span style="font-size:24px;color:var(--muted)">?</span>`;
     document.getElementById("marginCard")?.classList.add("hidden");
-    const chartEl = document.getElementById("chart");
-    if (chartEl) chartEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:0.9rem;">No price history recorded for #${currentItemId} on this auction house yet.</div>`;
     return;
   }
   const d = await r.json();
@@ -1061,9 +1086,42 @@ function renderCraftsTable() {
     </tr>`;
   }).join("");
 }
+window._ftNameToId = window._ftNameToId || {};
+function _ftRegisterItemName(name, id) {
+  if (name && id) window._ftNameToId[String(name).trim().toLowerCase()] = Number(id);
+}
+function _ftResolveItemId(obj) {
+  if (!obj) return 0;
+  const direct = Number(obj.item_id || obj.output_item_id || obj.craft_item_id || obj.mat_id || obj.reagent_id || obj.id || 0);
+  if (direct > 0) return direct;
+  const key = String(obj.name || "").trim().toLowerCase();
+  return Number(window._ftNameToId[key] || 0);
+}
+async function _ftLookupIdByName(name) {
+  const clean = String(name || "").trim();
+  if (!clean) return 0;
+  const k = clean.toLowerCase();
+  if (window._ftNameToId[k]) return window._ftNameToId[k];
+  try {
+    const r = await fetch(`/api/items?q=${encodeURIComponent(clean)}`);
+    if (r.ok) {
+      const list = await r.json();
+      if (Array.isArray(list) && list.length) {
+        const exact = list.find(it => String(it.name || "").trim().toLowerCase() === k) || list[0];
+        const foundId = Number(exact.item_id || exact.id || 0);
+        if (foundId) {
+          _ftRegisterItemName(exact.name || clean, foundId);
+          return foundId;
+        }
+      }
+    }
+  } catch {}
+  return 0;
+}
+
 function openItem(id) {
   const WL_KEY = "ft_watchlist_v1";
-  window._ftItemNames = window._ftItemNames || {};
+  window._ftItemNames = window._ftItemNames || {}; window._ftNameToId = window._ftNameToId || {};
   const getWL = () => { try { const raw = JSON.parse(localStorage.getItem(WL_KEY) || "[]"); return Array.isArray(raw) ? raw.filter(x => x && x.id) : []; } catch { return []; } };
   const setWL = (arr) => { try { localStorage.setItem(WL_KEY, JSON.stringify(arr)); } catch {} };
   const resolveName = (itemId, explicitName) => { const domName = (document.getElementById("itemName")?.textContent || "").trim(); const goodDom = domName && domName !== "Loading..." && domName !== "No data on this house yet" ? domName : ""; return explicitName || window._ftItemNames[itemId] || goodDom || ("#" + itemId); };
@@ -1633,14 +1691,15 @@ async function loadLeveling() {
       return `<div style="padding:8px 12px;border-radius:8px;background:${bg};border:1px solid ${bd};color:${col};font-size:0.82rem;"><b>${w.code}:</b> ${w.message}</div>`;
     }).join("");
 
-    document.getElementById("lvlBracketsBody").innerHTML = (d.brackets || []).map(b => {
-      const craftId = Number(b.item_id || b.craft_item_id || b.output_item_id || 0);
+    const lvlBracketsEl = document.getElementById("lvlBracketsBody");
+    lvlBracketsEl.innerHTML = (d.brackets || []).map((b, idx) => {
+      const craftId = _ftResolveItemId(b);
+      if (craftId) _ftRegisterItemName(b.name, craftId);
       const mats = (b.mats || []).map(m => {
-        const mid = Number(m.item_id || m.id || 0);
+        const mid = _ftResolveItemId(m);
+        if (mid) _ftRegisterItemName(m.name, mid);
         const label = `${m.qty}x ${m.name}`;
-        return mid
-          ? `<a href="javascript:void(0)" onclick="event.stopPropagation(); openItem(${mid});" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${label}</a>`
-          : label;
+        return `<a href="javascript:void(0)" data-mat-name="${encodeURIComponent(m.name || "")}" data-item-id="${mid}" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${label}</a>`;
       }).join(", ");
       const badge = b.over_cap ? ' <span style="padding:1px 5px;border-radius:4px;font-size:0.7rem;background:rgba(239,68,68,0.18);color:#fca5a5;">SPIKED</span>' : "";
       let srcBadge = ' <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(148,163,184,0.14);color:var(--muted);">Trainer</span>';
@@ -1649,30 +1708,43 @@ async function loadLeveling() {
       } else if (b.pattern_source === "Vendor") {
         srcBadge = ` <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(56,189,248,0.14);color:#38bdf8;">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
       }
-      const rowClick = craftId ? ` class="click-row" onclick="openItem(${craftId})"` : "";
-      const recipeHtml = craftId
-        ? `<b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${b.name}</b>`
-        : `<b>${b.name}</b>`;
-      return `<tr${rowClick}>
+      return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>
-        <td>${recipeHtml}${srcBadge}${badge}</td>
+        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${b.name}</b>${srcBadge}${badge}</td>
         <td>~${b.est_crafts}x</td>
         <td>${mode === "smart" && b.est_raw_c != null ? `<div style="font-size:0.74rem;color:#fbbf24;">Buy-In: ${fmtGold(b.est_raw_c)}</div>` : ""}${b.est_live_c < 0 ? `<span style="color:#4ade80;font-weight:700;">+${fmtGold(-b.est_live_c)} profit</span>` : fmtGold(b.est_live_c)}${b.est_recovery_c ? ` <span style="font-size:0.72rem;color:#4ade80;">(-${fmtGold(b.est_recovery_c)} ${b.recovery_tag || ""})</span>` : ""}</td>
         <td style="font-size:0.8rem;color:var(--muted);">${mats}</td>
       </tr>`;
     }).join("") || '<tr><td colspan="5" style="color:var(--muted);">No route found for this range.</td></tr>';
 
-    document.getElementById("lvlShopBody").innerHTML = (d.shopping_list || []).map(m => {
-      const matId = Number(m.item_id || m.id || 0);
+    lvlBracketsEl.querySelectorAll("tr[data-bracket-idx]").forEach(tr => {
+      tr.addEventListener("click", async (ev) => {
+        const link = ev.target.closest("a[data-mat-name]");
+        if (link) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          let id = Number(link.dataset.itemId || 0);
+          const name = decodeURIComponent(link.dataset.matName || "");
+          if (!id && name) id = await _ftLookupIdByName(name);
+          if (id) openItem(id);
+          return;
+        }
+        let id = Number(tr.dataset.itemId || 0);
+        const name = decodeURIComponent(tr.dataset.itemName || "");
+        if (!id && name) id = await _ftLookupIdByName(name);
+        if (id) openItem(id);
+      });
+    });
+
+    const lvlShopEl = document.getElementById("lvlShopBody");
+    lvlShopEl.innerHTML = (d.shopping_list || []).map(m => {
+      const matId = _ftResolveItemId(m);
+      if (matId) _ftRegisterItemName(m.name, matId);
       let st = '<span style="color:#4ade80;font-weight:700;">OK</span>';
       if (m.is_spiked) st = `<span style="color:#f87171;font-weight:700;">+${m.overpay_pct}% SPIKE</span>`;
       else if (m.low_stock) st = `<span style="color:#fbbf24;font-weight:700;">LOW (${m.avail_qty} AH)</span>`;
-      const rowClick = matId ? ` class="click-row" onclick="openItem(${matId})"` : "";
-      const matHtml = matId
-        ? `<b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${m.name}</b>`
-        : `<b>${m.name}</b>`;
-      return `<tr${rowClick}>
-        <td>${matHtml}</td>
+      return `<tr class="click-row" data-item-id="${matId}" data-item-name="${encodeURIComponent(m.name || "")}">
+        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${m.name}</b></td>
         <td>${m.source}</td>
         <td>${m.qty_needed}</td>
         <td>${fmtGold(m.unit_live_c)}</td>
@@ -1681,6 +1753,15 @@ async function loadLeveling() {
         <td>${st}</td>
       </tr>`;
     }).join("");
+
+    lvlShopEl.querySelectorAll("tr[data-item-name]").forEach(tr => {
+      tr.addEventListener("click", async () => {
+        let id = Number(tr.dataset.itemId || 0);
+        const name = decodeURIComponent(tr.dataset.itemName || "");
+        if (!id && name) id = await _ftLookupIdByName(name);
+        if (id) openItem(id);
+      });
+    });
   } catch (e) {
     console.error("Leveling load error:", e);
   }
@@ -1704,5 +1785,112 @@ document.getElementById("btnCopyTsm")?.addEventListener("click", async () => {
 
 </script>
 
+<script>
+const DE_PROFILES = {
+  green_armor_mid: [
+    { name: "Soul Dust", prob: 0.75, avgQty: 2.2, safeMult: 0.95 },
+    { name: "Astral Essence", prob: 0.20, avgQty: 1.4, safeMult: 0.85 },
+    { name: "Small Radiant Shard", prob: 0.05, avgQty: 1.0, safeMult: 0.50 }
+  ],
+  green_armor_high: [
+    { name: "Dream Dust", prob: 0.75, avgQty: 2.4, safeMult: 0.95 },
+    { name: "Eternal Essence", prob: 0.20, avgQty: 1.4, safeMult: 0.85 },
+    { name: "Large Brilliant Shard", prob: 0.05, avgQty: 1.0, safeMult: 0.50 }
+  ],
+  green_weap_mid: [
+    { name: "Soul Dust", prob: 0.20, avgQty: 1.8, safeMult: 0.90 },
+    { name: "Astral Essence", prob: 0.75, avgQty: 1.6, safeMult: 0.90 },
+    { name: "Small Radiant Shard", prob: 0.05, avgQty: 1.0, safeMult: 0.50 }
+  ],
+  blue_mid: [
+    { name: "Large Brilliant Shard", prob: 0.995, avgQty: 1.1, safeMult: 0.95 },
+    { name: "Nexus Crystal", prob: 0.005, avgQty: 1.0, safeMult: 0.25 }
+  ]
+};
+window._ftPriceCache = window._ftPriceCache || {};
+
+async function _ftGetLivePriceByName(name) {
+  const key = String(name || "").trim().toLowerCase();
+  if (!key) return 0;
+  if (window._ftPriceCache[key] != null) return window._ftPriceCache[key];
+  const id = await _ftLookupIdByName(name);
+  if (!id) return 0;
+  try {
+    const r = await fetch(`/api/ticker/${currentHouseId}/${id}?days=2`);
+    if (r.ok) {
+      const d = await r.json();
+      const c = Number(d?.latest?.min_copper || d?.latest?.p5_copper || 0);
+      window._ftPriceCache[key] = c;
+      return c;
+    }
+  } catch {}
+  return 0;
+}
+
+async function useSelectedItemCraftCost() {
+  if (!lastData) return;
+  const craftC = Number(lastData?.crafting?.craft_cost_copper || lastData?.latest?.min_copper || 0);
+  const el = document.getElementById("deCraftCostC");
+  if (el) el.value = String(Math.round(craftC));
+  recalcDeShuffle();
+}
+
+async function recalcDeShuffle() {
+  const tierKey = document.getElementById("deTierSelect")?.value || "green_armor_mid";
+  const batchQty = Math.max(1, Math.min(500, parseInt(document.getElementById("deBatchQty")?.value || "25", 10) || 25));
+  const unitCostC = Math.max(0, parseInt(document.getElementById("deCraftCostC")?.value || "0", 10) || 0);
+  const rows = DE_PROFILES[tierKey] || DE_PROFILES.green_armor_mid;
+
+  let totalEvPerItemC = 0;
+  let totalSafePerItemC = 0;
+  const renderedRows = [];
+
+  for (const r of rows) {
+    const liveUnitC = await _ftGetLivePriceByName(r.name);
+    const netUnitC = Math.round(liveUnitC * 0.95);
+    const evPerCraftC = r.prob * r.avgQty * netUnitC;
+    const safePerCraftC = r.prob * r.avgQty * netUnitC * r.safeMult;
+    totalEvPerItemC += evPerCraftC;
+    totalSafePerItemC += safePerCraftC;
+    const matId = await _ftLookupIdByName(r.name);
+    const batchEvC = evPerCraftC * batchQty;
+    renderedRows.push(`
+      <tr class="${matId ? "click-row" : ""}" ${matId ? `onclick="openItem(${matId})"` : ""}>
+        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${r.name}</b></td>
+        <td>${(r.prob * 100).toFixed(1)}%</td>
+        <td>${r.avgQty.toFixed(1)}×</td>
+        <td>${liveUnitC ? fmtGold(liveUnitC) : '<span style="color:var(--muted);">No AH price</span>'}</td>
+        <td>${netUnitC ? fmtGold(netUnitC) : "—"}</td>
+        <td><b>${fmtGold(batchEvC)}</b></td>
+      </tr>`);
+  }
+
+  const totalCostBatchC = unitCostC * batchQty;
+  const totalEvBatchC = totalEvPerItemC * batchQty;
+  const totalSafeBatchC = totalSafePerItemC * batchQty;
+  const netEvBatchC = totalEvBatchC - totalCostBatchC;
+  const netSafeBatchC = totalSafeBatchC - totalCostBatchC;
+
+  const sumEl = document.getElementById("deShuffleSummary");
+  if (sumEl) {
+    sumEl.innerHTML = `
+      <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+        <div style="font-size:0.72rem;color:var(--muted);">${batchQty}-ITEM DE GROSS EV</div>
+        <div style="font-size:1.2rem;font-weight:800;margin-top:4px;">${fmtGold(totalEvBatchC)}</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+        <div style="font-size:0.72rem;color:var(--muted);">${batchQty}-ITEM NET EV (AFTER COST &amp; 5% CUT)</div>
+        <div style="font-size:1.2rem;font-weight:800;margin-top:4px;color:${netEvBatchC >= 0 ? "#4ade80" : "#f87171"};">${netEvBatchC >= 0 ? "+" : ""}${fmtGold(netEvBatchC)}</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+        <div style="font-size:0.72rem;color:var(--muted);">${batchQty}-ITEM SAFE / CONSERVATIVE NET</div>
+        <div style="font-size:1.2rem;font-weight:800;margin-top:4px;color:${netSafeBatchC >= 0 ? "#38bdf8" : "#fbbf24"};">${netSafeBatchC >= 0 ? "+" : ""}${fmtGold(netSafeBatchC)}</div>
+      </div>`;
+  }
+  const bodyEl = document.getElementById("deShuffleBody");
+  if (bodyEl) bodyEl.innerHTML = renderedRows.join("");
+}
+setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 400);
+</script>
 </body>
 </html>

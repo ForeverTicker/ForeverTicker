@@ -567,6 +567,8 @@ def solve_leveling(
             agg_mats[k]["qty_needed"] += need
 
         clean_brackets.append({
+            "item_id": b.get("item_id") or b.get("output_item_id") or b.get("craft_item_id") or 0,
+            "output_item_id": b.get("output_item_id") or b.get("item_id") or 0,
             "recipe_id": b["recipe_id"],
             "name": b["name"],
             "category": b["category"],
