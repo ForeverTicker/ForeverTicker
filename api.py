@@ -928,8 +928,8 @@ def item_disenchant_block(conn, house_id: int, item_id: int, details: dict, buy_
     kind, reason = _disenchant.classify(details)
     if not kind:
         return {"can_de": False, "reason": reason, "ilvl": details.get("ilvl") or None}
-    band = _disenchant.find_band(kind, int(details["ilvl"]))
-    prices = de_mat_prices(conn, house_id, [o[0] for o in band[2]])
+    _disenchant.refresh_observations(conn)
+    prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, int(details["ilvl"])))
     res = _disenchant.evaluate(kind, int(details["ilvl"]), prices, batch=batch, cost_per_item_c=buy_c)
     res["can_de"] = True
     res["cost_basis"] = "buy"
@@ -968,7 +968,8 @@ def get_disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Q
         raise HTTPException(status_code=400, detail=f"No DE table row for {kind} iLvl {ilvl}")
     conn = get_db()
     try:
-        prices = de_mat_prices(conn, house_id, [o[0] for o in band[2]])
+        _disenchant.refresh_observations(conn)
+        prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, ilvl))
     finally:
         conn.close()
     res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=cost_c)
@@ -978,8 +979,49 @@ def get_disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Q
 
 @app.get("/api/disenchant/table")
 def get_disenchant_table():
-    """DE probability/quantity tables (provisional Classic 1.12 odds for Forever; shared with the leveling solver)."""
+    """DE probability/quantity tables (Classic prior blended with logged Forever results; shared with the leveling solver)."""
+    conn = get_db()
+    try:
+        _disenchant.refresh_observations(conn)
+    finally:
+        conn.close()
     return _disenchant.table_json()
+
+
+@app.get("/api/disenchant/observed")
+def get_disenchant_observed():
+    """Transparency: how many logged WoW Forever DE results back each band, and their blend weight."""
+    conn = get_db()
+    try:
+        _disenchant.refresh_observations(conn)
+    finally:
+        conn.close()
+    return _disenchant.observations_json()
+
+
+def _on_new_disenchants(conn, new_src_ids: set) -> None:
+    """Called by crowd.py after disenchant results are stored: fetch Forever meta for unknown
+    source items in the background (so they can be classified) and refresh the blended odds."""
+    known = {r[0] for r in conn.execute(
+        f"SELECT item_id FROM items WHERE item_id IN ({','.join('?' * len(new_src_ids))}) "
+        "AND meta_json LIKE '%bnet_forever%'", tuple(new_src_ids))}
+    ids = list(new_src_ids - known)[:50]
+    if ids:
+        def run():
+            c = get_db()
+            try:
+                for iid in ids:
+                    try:
+                        get_item_details(c, iid)
+                    except Exception:
+                        pass
+            finally:
+                c.close()
+        threading.Thread(target=run, daemon=True).start()
+    _disenchant.refresh_observations(conn, force=True)
+
+
+crowd.ON_NEW_DISENCHANTS = _on_new_disenchants
 
 
 # ---------------------------------------------------------------------------
@@ -1346,6 +1388,7 @@ async def transparency_page():
     <ul>
       <li><strong>No ads, no third-party trackers, no accounts:</strong> No Google Analytics, ad pixels, or tracking cookies. The server keeps first-party request logs (page path, user agent, and a daily-rotating salted hash instead of your IP) for 30 days to count visitors and stop abuse.</li>
       <li><strong>Crowd sharing is OFF by default:</strong> Nothing leaves your PC unless you explicitly opt in inside <code>/ft</code> and run the companion app.</li>
+      <li><strong>Disenchant results (separate opt-in):</strong> Only the disenchanted item's ID and the enchanting materials + quantities it gave. They're used to replace provisional Classic disenchant odds with real WoW Forever odds (<a href="/api/disenchant/observed">see how much data backs each band</a>).</li>
       <li><strong>Zero PII sent:</strong> BattleTags, character names, account names, gold balances, and Windows paths are never transmitted.</li>
       <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\AddOns\ForeverTicker</code>.</li>
     </ul>

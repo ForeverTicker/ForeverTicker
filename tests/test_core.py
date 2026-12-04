@@ -214,3 +214,23 @@ def test_prune_old_ticks(db):
     db.commit()
     assert collector.prune_old_ticks(db, int(time.time())) >= 1
     assert collector.prune_old_ticks(db, int(time.time())) == 0  # once per day
+
+
+def test_crowd_upload_disenchant_results(db):
+    import crowd
+    import disenchant
+    upload = _route("/api/crowd/upload")
+    mat = sorted(disenchant.ALL_MAT_IDS)[0]
+    payload = crowd.CrowdUploadPayload(
+        house_id=HOUSE,
+        disenchants=[[NOW - 30, 4, mat, 2], [NOW - 20, 4, 999999, 1]],  # second row: not an enchanting mat
+    )
+    res = upload(payload, _req("127.0.0.1", {"cf-connecting-ip": "198.51.100.9"}))
+    assert res["disenchants_accepted"] == 1
+    assert db.execute("SELECT COUNT(*) FROM crowd_de_events WHERE src_item_id = 4").fetchone()[0] == 1
+
+
+def test_disenchant_endpoints():
+    import api
+    assert api.get_disenchant_table()
+    assert api.get_disenchant_observed() is not None

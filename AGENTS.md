@@ -20,13 +20,18 @@ ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitativ
 4. Keep `addon/ForeverTickerApp.cs` helpers (`AllowedHosts`, `EnsureAllowedHttpsUrl`, `EnsureSafeAddonFile`) inside `MainForm`, and `ReleaseVerifier` at namespace level.
 5. Respect Blizzard UI Add-On Policy and keep licensing/privacy guarantees intact (zero PII, zero login, noncommercial).
 6. **Blizzard data must come from WoW Forever namespaces only** (`static-forever-us`, `dynamic-forever-us`). Do not fall back to `static-classic1x-*` (quality/class differ, e.g. Bronze Axe is Common in Classic, Uncommon in Forever) or `static-us` (retail squished iLvls). Trusted item meta has `meta_json.src == "bnet_forever"` (or `"forever_404"` = not in Forever); anything else is refetched.
-7. **DE odds are provisional:** `disenchant.py` uses Classic 1.12 tables (Warcraft Wiki) because no Forever DE data source exists yet. Keep the `TABLE_WARNING` shown on DE panels until the `*_BANDS` tables are replaced with verified Forever data.
+7. **DE odds = Classic prior blended with logged Forever results.** The Classic 1.12 tables (Warcraft Wiki) are a prior worth `PRIOR_STRENGTH = 100` virtual DEs per (kind, iLvl band). Opt-in addon results in `crowd_de_events` are mixed in as whole outcomes with weight N/(100+N); labels/warnings switch classic → blended → forever (≥80%) automatically. Max 200 events per contributor per band. Don't hand-edit odds for Forever: let data take over.
+   - **Pipeline:** `addon/Core.lua` (`shareDisenchants` opt-in, `installDisenchantLogger`: bag-target hook + `UNIT_SPELLCAST_SUCCEEDED` + loot window, enchanting mats only) → `crowdExport.disenchants` rows `{ts, srcItemId, mat, qty, ...}` → companion `LuaSavedVarsParser` (`DisenchantRow`, `last_de_ts` in config) → `POST /api/crowd/upload` `"disenchants"` (handled in `crowd.py`) → `crowd_de_events` → `disenchant.refresh_observations()` (10-min TTL).
+   - `/api/disenchant/observed` shows how much data backs each band.
 8. **Long-running DB writers must commit per row** (e.g. `backfill_item_meta.py`). Holding the SQLite write lock across many rows makes the live API wait out the busy timeout. API cache writes go through `_cache_write()` (best-effort, never breaks a page).
 9. When stopping a background Python job, kill the python PID itself (check with `ps -o pid,args`); `pkill -f <pattern>` also matches the shell running the command.
 
+10. **Shipping addon or companion changes:** push a `vX.Y.Z-alpha.N` tag; `release.yml` stamps the version into the `.toc` and `CompanionVersion`, builds, and signs. Companions pick up `Core.lua` from the signed release zip (not from the server), and the exe via the signed `SHA256SUMS.txt`. Then run `fetch_release.py` on the server for older companions. Syntax-check Lua before tagging (`pip install luaparser` in a scratch venv).
+11. **The live crowd upload handler is `crowd.py`** (`register_crowd_routes`). Contributor hashes use a RAM-only daily salt, never raw or unsalted IPs.
+
 ## Open Tasks
-1. Set up the update-signing key (`docs/RELEASING.md`) and cut the first signed release; then run `fetch_release.py` on the server.
-2. Replace provisional Classic DE odds with verified Forever data (option: passive addon DE-result logging via loot window after a Disenchant cast).
+1. Set up the update-signing key (`docs/RELEASING.md`) and cut the first signed release; then run `fetch_release.py` on the server. (`v0.1.0-alpha.59` was released before signing existed; companions on it self-update from `/api/companion/version`.)
+2. Forever DE odds will replace the Classic prior as results arrive. Arcane Salvager yields are not separated from normal DEs (no in-client signal identified yet).
 3. Icons in the DB still point at `render.worldofwarcraft.com/classic1x-us/...` URLs (they render fine); `seed_icons.py` only fills NULL rows.
 4. ~200 `master_recipes` rows are `SEASON OF DISCOVERY` items that do not exist in Forever (`forever_404`); most `master_recipes.learn_skill` values are a placeholder `1`.
 5. Split `static/index.html` into `app.js` + `styles.css` so the CSP can drop `'unsafe-inline'`.

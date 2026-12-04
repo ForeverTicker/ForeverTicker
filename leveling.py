@@ -136,6 +136,7 @@ def solve_leveling(
             sold_day_map[iid] = max(0.0, float(r["sold_per_day"]))
 
     # Enchanting material prices for DE expected value (see disenchant.py for the odds source)
+    disenchant.refresh_observations(conn)   # pick up newly logged Forever DE results (TTL-cached)
     de_mat_ids = disenchant.ALL_MAT_IDS
     de_prices: dict[int, int] = {}
     for mid in de_mat_ids:
@@ -202,9 +203,8 @@ def solve_leveling(
                     de_kind = "weapon"
                 else:
                     de_kind = "armor"
-        band = disenchant.find_band(de_kind, ilvl) if de_kind else None
-        if band and de_prices:
-            ev_c, _sd = disenchant.expected_value(band[2], de_prices)
+        if de_kind and de_prices and disenchant.find_band(de_kind, ilvl):
+            ev_c, _sd = disenchant.expected_value(de_kind, ilvl, de_prices)   # blended Forever-observed + Classic prior
             de_recovery_c = int(ev_c * yld_qty)
 
         best_rec, tag = 0, ""

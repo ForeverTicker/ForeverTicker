@@ -47,11 +47,13 @@ local DEFAULTS = {
   minimap = { angle = 215, hidden = false },
   shareScans = false,
   shareTrades = false,
+  shareDisenchants = false,
+  deNoticeSeen = false,
   crowdPromptSeen = false,
   localScan = { ts = 0, items = {} },
   scanHistory = {},
   lastSuccessScan = { ts = 0, count = 0 },
-  crowdExport = { scanTs = 0, trades = {} },
+  crowdExport = { scanTs = 0, trades = {}, disenchants = {} },
   lines = {},
 }
 
@@ -740,6 +742,154 @@ local function installCrowdTradeHooks()
   end
 end
 
+-- Anonymous Disenchant Result Logging (explicit opt-in: shareDisenchants)
+-- Passive only: notes which bag item a Disenchant cast targets, then reads the loot window it opens.
+-- Recorded: time, disenchanted item ID, enchanting material IDs + quantities. Nothing else — no names,
+-- no character/guild/account data. Never automates anything (Blizzard UI Add-On Policy compliant).
+local FT_DE_SPELL_ID = 13262
+local FT_DE_MATS = {
+  [10940]=true, [11083]=true, [11137]=true, [11176]=true, [16204]=true,                       -- dusts
+  [10938]=true, [10939]=true, [10998]=true, [11082]=true, [11134]=true, [11135]=true,          -- essences
+  [11174]=true, [11175]=true, [16202]=true, [16203]=true,
+  [10978]=true, [11084]=true, [11138]=true, [11139]=true, [11177]=true, [11178]=true,          -- shards
+  [14343]=true, [14344]=true, [20725]=true,                                                    -- + Nexus
+}
+local ftDeTarget = nil   -- { itemId, t } bag item picked while a spell was targeting
+local ftDeCast = nil     -- { itemId, t } successful Disenchant awaiting its loot window
+local ftDeSpellName = nil
+
+local function ftSpellName(spellId)
+  if C_Spell and C_Spell.GetSpellInfo then
+    local ok, info = pcall(C_Spell.GetSpellInfo, spellId)
+    if ok and type(info) == "table" then return info.name end
+  end
+  if GetSpellInfo then
+    local ok, name = pcall(GetSpellInfo, spellId)
+    if ok then return name end
+  end
+  return nil
+end
+
+local function ftIsDisenchant(spellId)
+  if not spellId then return false end
+  if spellId == FT_DE_SPELL_ID then return true end
+  ftDeSpellName = ftDeSpellName or ftSpellName(FT_DE_SPELL_ID)
+  return ftDeSpellName ~= nil and ftSpellName(spellId) == ftDeSpellName
+end
+
+local function ftBagItemId(bag, slot)
+  if C_Container and C_Container.GetContainerItemID then
+    local ok, id = pcall(C_Container.GetContainerItemID, bag, slot)
+    if ok and id then return id end
+  end
+  if GetContainerItemID then
+    local ok, id = pcall(GetContainerItemID, bag, slot)
+    if ok and id then return id end
+  end
+  return nil
+end
+
+local function ftNoteTargetedBagItem(bag, slot)
+  if not ForeverTickerDB.shareDisenchants then return end
+  if not (SpellIsTargeting and SpellIsTargeting()) then return end
+  local id = ftBagItemId(bag, slot)
+  if id then ftDeTarget = { itemId = id, t = GetTime() } end
+end
+
+local function ftQueueDisenchant(srcItemId, pairs_)
+  ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
+  ForeverTickerDB.crowdExport.disenchants = ForeverTickerDB.crowdExport.disenchants or {}
+  local list = ForeverTickerDB.crowdExport.disenchants
+  local row = { time(), srcItemId }
+  for _, p in ipairs(pairs_) do
+    row[#row + 1] = p[1]
+    row[#row + 1] = p[2]
+  end
+  table.insert(list, row)
+  while #list > 1000 do
+    table.remove(list, 1)
+  end
+end
+
+local function ftReadDisenchantLoot()
+  if not ftDeCast or not ForeverTickerDB.shareDisenchants then return end
+  if (GetTime() - ftDeCast.t) > 6 then ftDeCast = nil return end
+  local src = ftDeCast.itemId
+  ftDeCast = nil   -- one loot window per cast (LOOT_READY and LOOT_OPENED may both fire)
+  local n = GetNumLootItems and GetNumLootItems() or 0
+  if n < 1 or n > 3 then return end
+  local found = {}
+  for slot = 1, n do
+    if GetLootSourceInfo then
+      local ok, guid = pcall(GetLootSourceInfo, slot)
+      -- disenchant loot comes from an item, never a corpse/object; skip anything else
+      if ok and type(guid) == "string" and guid ~= "" and not string.find(guid, "^Item%-") then return end
+    end
+    local link = GetLootSlotLink and GetLootSlotLink(slot)
+    local matId = link and parseItemId(link)
+    local _, _, qty = GetLootSlotInfo(slot)
+    qty = tonumber(qty) or 0
+    if not matId or not FT_DE_MATS[matId] or qty < 1 or qty > 12 then return end
+    found[#found + 1] = { matId, qty }
+  end
+  if #found > 0 then ftQueueDisenchant(src, found) end
+end
+
+local function installDisenchantLogger()
+  if _G._ftDeLoggerInstalled then return end
+  _G._ftDeLoggerInstalled = true
+
+  if C_Container and C_Container.UseContainerItem then
+    hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot) pcall(ftNoteTargetedBagItem, bag, slot) end)
+  end
+  if UseContainerItem then
+    hooksecurefunc("UseContainerItem", function(bag, slot) pcall(ftNoteTargetedBagItem, bag, slot) end)
+  end
+
+  local f = CreateFrame("Frame")
+  pcall(f.RegisterEvent, f, "UNIT_SPELLCAST_SENT")
+  pcall(f.RegisterEvent, f, "UNIT_SPELLCAST_SUCCEEDED")
+  pcall(f.RegisterEvent, f, "UNIT_SPELLCAST_FAILED")
+  pcall(f.RegisterEvent, f, "UNIT_SPELLCAST_INTERRUPTED")
+  pcall(f.RegisterEvent, f, "LOOT_READY")
+  pcall(f.RegisterEvent, f, "LOOT_OPENED")
+  f:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
+    if not ForeverTickerDB or not ForeverTickerDB.shareDisenchants then return end
+    local ok = pcall(function()
+      if event == "UNIT_SPELLCAST_SENT" then
+        -- args: unit, targetName, castGUID, spellID. Fallback when the bag hook missed the target.
+        if unit == "player" and ftIsDisenchant(a4) and (not ftDeTarget or (GetTime() - ftDeTarget.t) > 10)
+          and type(a2) == "string" and a2 ~= "" then
+          local _, link = ftGetItemInfo(a2)
+          local id = link and parseItemId(link)
+          if id then ftDeTarget = { itemId = id, t = GetTime() } end
+        end
+      elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        -- args: unit, castGUID, spellID
+        if unit == "player" and ftIsDisenchant(a3) then
+          if ftDeTarget and (GetTime() - ftDeTarget.t) <= 10 then
+            ftDeCast = { itemId = ftDeTarget.itemId, t = GetTime() }
+          end
+          ftDeTarget = nil
+        end
+      elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if unit == "player" and ftIsDisenchant(a3) then ftDeTarget = nil end
+      elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
+        ftReadDisenchantLoot()
+      end
+    end)
+    if not ok then ftDeTarget, ftDeCast = nil, nil end
+  end)
+end
+
+local function showDisenchantSharingNotice()
+  -- Existing opt-in users are NOT auto-enrolled in the new disenchant sharing; tell them once it exists.
+  if ForeverTickerDB.deNoticeSeen or ForeverTickerDB.shareDisenchants then return end
+  if not (ForeverTickerDB.shareScans or ForeverTickerDB.shareTrades) then return end
+  ForeverTickerDB.deNoticeSeen = true
+  print("|cff38bdf8ForeverTicker:|r New: you can anonymously share |cff4ade80disenchant results|r (item ID + materials only) to make DE odds accurate for WoW Forever. Enable it in /ft.")
+end
+
 local function showCrowdWelcomePrompt()
   if ForeverTickerDB.crowdPromptSeen then return end
   ForeverTickerDB.crowdPromptSeen = true
@@ -759,7 +909,7 @@ local function showCrowdWelcomePrompt()
     .. "Opt in to anonymously share your AH scans and buys/sales so everyone can see |cff4ade80what's hot right now|r, "
     .. "|cff4ade80what's actually making gold|r, and |cfff87171what's dropping over the last 7 days|r. "
     .. "More players sharing means faster updates (down to every 15 minutes).\n\n"
-    .. "|cff38bdf8Sent (only if opted in):|r Item ID, Price, Qty, 5% AH Cut, Timestamp.\n"
+    .. "|cff38bdf8Sent (only if opted in):|r Item ID, Price, Qty, 5% AH Cut, Timestamp, and disenchant results (item ID + materials received).\n"
     .. "|cfff87171Never Sent:|r Character names, guilds, BattleTags, account info, or IPs."
   )
 
@@ -770,7 +920,9 @@ local function showCrowdWelcomePrompt()
   yesBtn:SetScript("OnClick", function()
     ForeverTickerDB.shareScans = true
     ForeverTickerDB.shareTrades = true
-    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
+    ForeverTickerDB.shareDisenchants = true
+    ForeverTickerDB.deNoticeSeen = true
+    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
     if ForeverTickerDB.localScan and (ForeverTickerDB.localScan.ts or 0) > 0 then
       ForeverTickerDB.crowdExport.scanTs = ForeverTickerDB.localScan.ts
     end
@@ -786,7 +938,9 @@ local function showCrowdWelcomePrompt()
   noBtn:SetScript("OnClick", function()
     ForeverTickerDB.shareScans = false
     ForeverTickerDB.shareTrades = false
-    ForeverTickerDB.crowdExport = { scanTs = 0, trades = {} }
+    ForeverTickerDB.shareDisenchants = false
+    ForeverTickerDB.deNoticeSeen = true
+    ForeverTickerDB.crowdExport = { scanTs = 0, trades = {}, disenchants = {} }
     wf:Hide()
     print("|cff94a3b8ForeverTicker:|r Staying local-only. You can opt into anonymous sharing anytime in /ft.")
     if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
@@ -1040,11 +1194,21 @@ local function buildSettingsFrame()
     if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
   end)
   y = y - 22
+  addCheckbox(0, y, "Share Disenchant Results (makes DE odds accurate for Forever)", function() return ForeverTickerDB.shareDisenchants end, function(v)
+    ForeverTickerDB.shareDisenchants = v
+    ForeverTickerDB.deNoticeSeen = true
+    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
+    if not v then
+      ForeverTickerDB.crowdExport.disenchants = {}
+    end
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  end)
+  y = y - 22
   local privNote = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   privNote:SetPoint("TOPLEFT", 4, y)
   privNote:SetWidth(520)
   privNote:SetJustifyH("LEFT")
-  privNote:SetText("|cff4ade80No Ads • No Cookies • No Tracking • No Logins.|r Only Item ID, Price, Qty, 5% Cut & Timestamp are queued when enabled. Unchecking clears queued data immediately.")
+  privNote:SetText("|cff4ade80No Ads • No Cookies • No Tracking • No Logins.|r Only Item ID, Price, Qty, 5% Cut & Timestamp (plus disenchanted item ID & materials, if enabled) are queued. Unchecking clears queued data immediately.")
   y = y - 34
 
   -- Group 1: Loss-Prevention Fail-Safes
@@ -1367,6 +1531,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
     end
     installLossGuardHooks()
     installCrowdTradeHooks()
+    pcall(installDisenchantLogger)
     buildMinimapButton()
     if AuctionHouseFrame then
       AuctionHouseFrame:HookScript("OnShow", function()
@@ -1391,6 +1556,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
     if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
   elseif event == "PLAYER_LOGIN" then
     C_Timer.After(4, showCrowdWelcomePrompt)
+    C_Timer.After(8, function() pcall(showDisenchantSharingNotice) end)
   elseif (event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "ITEM_PURCHASED") and pendingBuy then
     if (time() - (pendingBuy.ts or 0)) <= 15 then
       queueAnonTrade("buy", pendingBuy.itemId, pendingBuy.qty, pendingBuy.gross, 0, pendingBuy.gross)

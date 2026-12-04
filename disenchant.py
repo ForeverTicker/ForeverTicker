@@ -6,11 +6,11 @@ Used by:
   * /api/disenchant/...    -> the Leveling-page DE Shuffle calculator
   * leveling.py            -> Smart-mode DE recovery estimate
 
-DE ODDS SOURCE (provisional): WoW Forever's disenchant tables are not published by Blizzard's API and no
-Forever-specific source (Wowhead included) had them when this was written, so these are the Classic 1.12
-tables from Warcraft Wiki "Disenchanting tables", keyed by ITEM LEVEL. Within an outcome, quantity is
-uniform over [qty_min, qty_max]. Forever's Arcane Salvager campsite bonus is NOT modelled.
-Replace the *_BANDS tables below when verified Forever data exists — nothing else needs to change.
+DE ODDS SOURCE: WoW Forever's disenchant tables are not published by Blizzard's API and no Forever-specific
+source (Wowhead included) had them when this was written. The Classic 1.12 tables from Warcraft Wiki
+"Disenchanting tables" (keyed by ITEM LEVEL; quantity uniform over [qty_min, qty_max]) act as the PRIOR.
+Real Forever results logged by the opt-in addon (crowd_de_events) are blended in per band and take over
+as they accumulate — see refresh_observations()/band_model(). Arcane Salvager bonus is not separated out.
 """
 from __future__ import annotations
 
@@ -138,26 +138,141 @@ def approx_ilvl_from_skill(skill: int) -> int:
     return max(5, min(65, int(round(3 + max(0, skill) / 5.0))))
 
 
-def _atoms(outs: list[Outcome], unit_net: dict[int, float]) -> list[tuple[float, float]]:
-    """Expand outcomes into (value_copper, prob) atoms, one per (material, quantity)."""
+# ---------------------------------------------------------------------------------------------
+# Observed WoW Forever DE results (opt-in addon logging) blended with the Classic table prior.
+#
+# Each DE's value distribution is a MIXTURE:  (1 - w) * Classic-table model  +  w * observed events
+# with w = N / (PRIOR_STRENGTH + N): the Classic table counts as PRIOR_STRENGTH virtual DEs per band.
+# Observed events enter as whole outcomes (every material + quantity received), so Forever-specific
+# materials, quantities or multi-material drops are captured without assuming the Classic shape.
+# ---------------------------------------------------------------------------------------------
+PRIOR_STRENGTH = 100          # w = 50% at 100 observed DEs, 80% at 400
+FOREVER_TRUST_WEIGHT = 0.80   # at/above this observed weight the odds are labelled "Forever data"
+MAX_EVENTS_PER_CONTRIBUTOR = 200   # per band; one player can't swamp a band
+OBS_TTL_S = 600
+
+_OBS: dict[str, Any] = {"at": 0.0, "bands": {}, "events_total": 0, "unclassified": 0}
+
+
+def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) -> None:
+    """Aggregate crowd_de_events into per-(kind, band) observations. Cheap no-op inside the TTL."""
+    import json as _json
+    import time as _time
+    now = _time.time()
+    if not force and now - _OBS["at"] < max_age_s:
+        return
+    _OBS["at"] = now
+    try:
+        rows = conn.execute(
+            "SELECT e.src_item_id, e.results, e.contrib_hash, i.meta_json "
+            "FROM crowd_de_events e LEFT JOIN items i ON i.item_id = e.src_item_id "
+            "ORDER BY e.cast_ts DESC"
+        ).fetchall()
+    except Exception:  # table not created yet
+        rows = []
+    bands: dict[tuple[str, int], dict[str, Any]] = {}
+    per_contrib: dict[tuple, int] = {}
+    unclassified = 0
+    for src_id, results_json, contrib, meta_json in rows:
+        try:
+            meta = _json.loads(meta_json or "{}")
+            results = [(int(m), int(q)) for m, q in _json.loads(results_json or "[]")]
+        except Exception:
+            continue
+        kind, _ = classify(meta if isinstance(meta, dict) else {})
+        band = find_band(kind, int(meta.get("ilvl") or 0)) if kind else None
+        if not band or not results:
+            unclassified += 1
+            continue
+        key = (kind, band[0])
+        ck = (key, contrib)
+        if per_contrib.get(ck, 0) >= MAX_EVENTS_PER_CONTRIBUTOR:
+            continue
+        per_contrib[ck] = per_contrib.get(ck, 0) + 1
+        ev = tuple(sorted(results))
+        b = bands.setdefault(key, {"n": 0, "events": {}})
+        b["n"] += 1
+        b["events"][ev] = b["events"].get(ev, 0) + 1
+    _OBS["bands"] = bands
+    _OBS["events_total"] = sum(b["n"] for b in bands.values())
+    _OBS["unclassified"] = unclassified
+
+
+def band_model(kind: str, ilvl: int) -> dict[str, Any] | None:
+    band = find_band(kind, ilvl)
+    if not band:
+        return None
+    lo, hi, prior = band
+    obs = _OBS["bands"].get((kind, lo), {"n": 0, "events": {}})
+    n = int(obs["n"])
+    w = n / (PRIOR_STRENGTH + n) if n else 0.0
+    if n == 0:
+        source, label = "classic", "Classic 1.12 odds — no Forever DE results logged yet"
+        warning = TABLE_WARNING
+    elif w < FOREVER_TRUST_WEIGHT:
+        source = "blended"
+        label = f"Blended: {n} logged Forever DEs ({w:.0%}) + Classic 1.12 odds ({1 - w:.0%})"
+        warning = (f"Early data: only {n} Forever disenchants logged for this band, so odds are still "
+                   f"{1 - w:.0%} Classic 1.12 table. They sharpen automatically as more players share results.")
+    else:
+        source = "forever"
+        label = f"Forever data: {n} logged DEs ({w:.0%}), Classic odds as a light prior"
+        warning = ""
+    return {"kind": kind, "band": (lo, hi), "prior": prior, "events": obs["events"], "n": n, "w": w,
+            "source": source, "label": label, "warning": warning}
+
+
+def _atoms(model: dict[str, Any], unit_net: dict[int, float]) -> list[tuple[float, float]]:
+    """(value_copper, prob) atoms of a single DE under the blended model."""
+    w, n = model["w"], model["n"]
     atoms: list[tuple[float, float]] = []
-    for iid, p, qmin, qmax in outs:
-        n = qmax - qmin + 1
-        for q in range(qmin, qmax + 1):
-            atoms.append((q * unit_net.get(iid, 0.0), p / n))
+    if w < 1.0:
+        for iid, p, qmin, qmax in model["prior"]:
+            k = qmax - qmin + 1
+            for q in range(qmin, qmax + 1):
+                atoms.append((q * unit_net.get(iid, 0.0), (1 - w) * p / k))
+    if n:
+        for ev, cnt in model["events"].items():
+            atoms.append((sum(q * unit_net.get(m, 0.0) for m, q in ev), w * cnt / n))
     return atoms
 
 
-def per_de_moments(outs: list[Outcome], unit_net: dict[int, float]) -> tuple[float, float]:
-    atoms = _atoms(outs, unit_net)
+def _material_rows(model: dict[str, Any]) -> dict[int, dict[str, float]]:
+    """Per material: P(it drops), E[qty | drops], qty range — under the blended model."""
+    w, n = model["w"], model["n"]
+    mats: dict[int, dict[str, float]] = {}
+    for iid, p, qmin, qmax in model["prior"]:
+        r = mats.setdefault(iid, {"p": 0.0, "eq": 0.0, "qmin": qmin, "qmax": qmax, "seen": 0})
+        r["p"] += (1 - w) * p
+        r["eq"] += (1 - w) * p * (qmin + qmax) / 2       # accumulate E[qty * 1{drop}]
+    for ev, cnt in model["events"].items():
+        for m, q in ev:
+            r = mats.setdefault(m, {"p": 0.0, "eq": 0.0, "qmin": q, "qmax": q, "seen": 0})
+            r["p"] += w * cnt / n
+            r["eq"] += w * cnt / n * q
+            r["qmin"], r["qmax"] = min(r["qmin"], q), max(r["qmax"], q)
+            r["seen"] += cnt
+    return mats
+
+
+def per_de_moments(model: dict[str, Any], unit_net: dict[int, float]) -> tuple[float, float]:
+    atoms = _atoms(model, unit_net)
     m1 = sum(v * p for v, p in atoms)
     m2 = sum(v * v * p for v, p in atoms)
     return m1, math.sqrt(max(0.0, m2 - m1 * m1))
 
 
-def expected_value(outs: list[Outcome], unit_prices: dict[int, int], ah_cut: float = AH_CUT) -> tuple[float, float]:
-    """Per-DE (mean, std-dev) in copper after AH cut."""
-    return per_de_moments(outs, {i: c * (1 - ah_cut) for i, c in unit_prices.items()})
+def model_mat_ids(kind: str, ilvl: int) -> list[int]:
+    model = band_model(kind, ilvl)
+    return sorted(_material_rows(model)) if model else []
+
+
+def expected_value(kind: str, ilvl: int, unit_prices: dict[int, int], ah_cut: float = AH_CUT) -> tuple[float, float]:
+    """Per-DE (mean, std-dev) in copper after AH cut, under the blended model (used by the leveling solver)."""
+    model = band_model(kind, ilvl)
+    if not model:
+        return 0.0, 0.0
+    return per_de_moments(model, {i: c * (1 - ah_cut) for i, c in unit_prices.items()})
 
 
 def simulate_batch(atoms: list[tuple[float, float]], n: int, trials: int | None = None) -> list[float]:
@@ -192,48 +307,55 @@ def _pct(sorted_vals: list[float], q: float) -> float:
 
 def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: int = MIN_BATCH,
              cost_per_item_c: int = 0) -> dict[str, Any] | None:
-    """Full DE evaluation.
+    """Full DE evaluation under the blended (observed Forever + Classic prior) model.
 
     prices: {mat_id: (live_c, avg7d_c)} — live = current clean floor (p5), avg7d = 7-day average.
     Expected figures use live prices; "safe" figures use min(live, 7d avg) AND the 10th-percentile
     batch roll (9 in 10 batches of this size do at least this well).
     """
-    band = find_band(kind, ilvl)
-    if not band:
+    model = band_model(kind, ilvl)
+    if not model:
         return None
     batch = max(MIN_BATCH, min(MAX_BATCH, int(batch or MIN_BATCH)))
     cost_per_item_c = max(0, int(cost_per_item_c or 0))
-    lo, hi, outs = band
-    net_live = {i: prices.get(i, (0, 0))[0] * (1 - AH_CUT) for i, *_ in outs}
-    net_cons = {}
-    for i, *_ in outs:
+    lo, hi = model["band"]
+    mats = _material_rows(model)
+    net_live, net_cons = {}, {}
+    for i in mats:
         live, avg = prices.get(i, (0, 0))
+        net_live[i] = live * (1 - AH_CUT)
         net_cons[i] = (min(live, avg) if live > 0 and avg > 0 else live) * (1 - AH_CUT)
 
-    ev, sd = per_de_moments(outs, net_live)
-    ev_cons, _ = per_de_moments(outs, net_cons)
-    sims = simulate_batch(_atoms(outs, net_live), batch)
-    sims_cons = simulate_batch(_atoms(outs, net_cons), batch)
+    ev, sd = per_de_moments(model, net_live)
+    ev_cons, _ = per_de_moments(model, net_cons)
+    atoms_live = _atoms(model, net_live)
+    sims = simulate_batch(atoms_live, batch)
+    sims_cons = simulate_batch(_atoms(model, net_cons), batch)
     cost_batch = cost_per_item_c * batch
     gross_p10, gross_p50, gross_p90 = (_pct(sims, q) for q in (0.10, 0.50, 0.90))
     safe_gross = _pct(sims_cons, 0.10)
     prob_profit = (sum(1 for s in sims if s > cost_batch) / len(sims)) if cost_batch > 0 else None
 
     rows = []
-    for iid, p, qmin, qmax in outs:
+    for iid, r in sorted(mats.items(), key=lambda kv: -kv[1]["p"]):
+        if r["p"] <= 0:
+            continue
         live, avg = prices.get(iid, (0, 0))
-        avg_q = (qmin + qmax) / 2
+        avg_q = r["eq"] / r["p"]
         rows.append({
-            "item_id": iid, "name": ITEM_NAMES.get(iid, f"#{iid}"), "prob": p,
-            "qty_min": qmin, "qty_max": qmax, "avg_qty": avg_q,
+            "item_id": iid, "name": ITEM_NAMES.get(iid, f"#{iid}"), "prob": round(r["p"], 4),
+            "qty_min": int(r["qmin"]), "qty_max": int(r["qmax"]), "avg_qty": round(avg_q, 2),
+            "observed": int(r["seen"]),
             "live_c": int(live), "avg7d_c": int(avg), "net_c": int(round(net_live[iid])),
-            "ev_per_de_c": int(round(p * avg_q * net_live[iid])),
-            "expected_qty_batch": round(p * avg_q * batch, 1),
+            "ev_per_de_c": int(round(r["eq"] * net_live[iid])),
+            "expected_qty_batch": round(r["eq"] * batch, 1),
         })
     missing = [r["name"] for r in rows if not r["live_c"]]
     return {
         "kind": kind, "kind_label": KIND_LABELS[kind], "ilvl": ilvl, "band": [lo, hi],
-        "table_source": TABLE_SOURCE, "table_warning": TABLE_WARNING,
+        "odds_source": model["source"], "odds_label": model["label"],
+        "observed_n": model["n"], "observed_weight": round(model["w"], 3), "prior_strength": PRIOR_STRENGTH,
+        "table_source": TABLE_SOURCE, "table_warning": model["warning"],
         "batch": batch, "ah_cut": AH_CUT, "cost_per_item_c": cost_per_item_c,
         "outcomes": rows, "missing_prices": missing,
         "ev_per_de_c": int(round(ev)), "sd_per_de_c": int(round(sd)),
@@ -249,16 +371,32 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
         "batch_net_p90_c": int(round(gross_p90 - cost_batch)),
         "batch_safe_net_c": int(round(safe_gross - cost_batch)),
         "prob_profit": None if prob_profit is None else round(prob_profit, 3),
-        "single_de_prob_profit": (round(sum(p for v, p in _atoms(outs, net_live) if v > cost_per_item_c), 3)
+        "single_de_prob_profit": (round(sum(p for v, p in atoms_live if v > cost_per_item_c), 3)
                                   if cost_per_item_c > 0 else None),
     }
 
 
+def observations_json() -> dict:
+    """Transparency: how much Forever DE data backs each band."""
+    out = []
+    for kind, bs in KINDS.items():
+        for lo, hi, _ in bs:
+            m = band_model(kind, lo)
+            out.append({"kind": kind, "kind_label": KIND_LABELS[kind], "ilvl_min": lo, "ilvl_max": hi,
+                        "observed_n": m["n"], "observed_weight": round(m["w"], 3), "odds_source": m["source"]})
+    return {"prior_strength": PRIOR_STRENGTH, "events_total": _OBS["events_total"],
+            "events_unclassified": _OBS["unclassified"], "bands": out}
+
+
 def table_json() -> dict:
-    def ser(bs):
-        return [{"ilvl_min": lo, "ilvl_max": hi,
-                 "outcomes": [{"item_id": i, "name": ITEM_NAMES[i], "prob": p, "qty_min": a, "qty_max": b}
-                              for i, p, a, b in outs]} for lo, hi, outs in bs]
-    return {"ah_cut": AH_CUT, "min_batch": MIN_BATCH,
-            "table_source": TABLE_SOURCE, "table_warning": TABLE_WARNING, "max_batch": MAX_BATCH,
-            "labels": KIND_LABELS, "kinds": {k: ser(v) for k, v in KINDS.items()}}
+    def ser(kind, bs):
+        res = []
+        for lo, hi, outs in bs:
+            m = band_model(kind, lo)
+            res.append({"ilvl_min": lo, "ilvl_max": hi, "observed_n": m["n"], "odds_source": m["source"],
+                        "outcomes": [{"item_id": i, "name": ITEM_NAMES[i], "prob": p, "qty_min": a, "qty_max": b}
+                                     for i, p, a, b in outs]})
+        return res
+    return {"ah_cut": AH_CUT, "min_batch": MIN_BATCH, "max_batch": MAX_BATCH,
+            "table_source": TABLE_SOURCE, "table_warning": TABLE_WARNING, "prior_strength": PRIOR_STRENGTH,
+            "labels": KIND_LABELS, "kinds": {k: ser(k, v) for k, v in KINDS.items()}}

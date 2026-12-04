@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Anonymous crowdsourced AH scan & trade ingestion + 24h/3d/7d/30d rollups."""
 import hashlib
+import json
 import secrets
 import sqlite3
 import statistics
@@ -22,6 +23,10 @@ MAX_UPLOADS_PER_HOUR = 12
 MAX_SCANS_PER_UPLOAD = 25000
 MAX_TRADES_PER_UPLOAD = 2000
 MAX_UNIT_COPPER = 50_000_000  # 5,000g per unit sanity ceiling
+MAX_DE_PER_UPLOAD = 1000
+
+# Set by api.py: called as ON_NEW_DISENCHANTS(conn, {src_item_id, ...}) after DE results are stored.
+ON_NEW_DISENCHANTS = None
 
 
 def _anon_contributor_hash(request: Request) -> str:
@@ -102,6 +107,18 @@ def init_crowd_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_crowd_stats_house
             ON crowd_item_stats(house_id, last_scan_ts DESC);
+
+        CREATE TABLE IF NOT EXISTS crowd_de_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            house_id INTEGER NOT NULL,
+            src_item_id INTEGER NOT NULL,
+            results TEXT NOT NULL,          -- JSON [[mat_item_id, qty], ...] (enchanting mats only)
+            cast_ts INTEGER NOT NULL,
+            received_at INTEGER NOT NULL,
+            contrib_hash TEXT NOT NULL,      -- salted, daily-rotating; never an IP
+            dedupe_key TEXT NOT NULL UNIQUE
+        );
+        CREATE INDEX IF NOT EXISTS idx_crowd_de_src ON crowd_de_events(src_item_id);
         """
     )
     conn.commit()
@@ -114,6 +131,30 @@ class CrowdUploadPayload(BaseModel):
     scans: list[list[int]] = Field(default_factory=list)
     # Compact rows: [ts, event_type ("buy"|"sell"|"post"), item_id, qty, unit_c, gross_c, ah_cut_c, net_c]
     trades: list[list[Any]] = Field(default_factory=list)
+    # Compact rows: [cast_ts, src_item_id, mat1, qty1, (mat2, qty2, mat3, qty3)]
+    disenchants: list[list[Any]] = Field(default_factory=list)
+
+
+def _parse_de_row(row, now_ts: int):
+    """[cast_ts, src_item_id, mat1, qty1, ...] -> (ts, src, [(mat, qty)]) or None."""
+    import disenchant
+    if not isinstance(row, (list, tuple)) or len(row) < 4 or len(row) > 8 or len(row) % 2:
+        return None
+    try:
+        vals = [int(v) for v in row]
+    except (TypeError, ValueError):
+        return None
+    ts, src = vals[0], vals[1]
+    if src <= 0 or ts > now_ts + 300 or ts < now_ts - 30 * 86400:
+        return None
+    mats = set(disenchant.ALL_MAT_IDS)
+    pairs = []
+    for i in range(2, len(vals), 2):
+        mat, qty = vals[i], vals[i + 1]
+        if mat not in mats or not 1 <= qty <= 12:
+            return None  # anything but known enchanting mats means this wasn't a disenchant: drop it
+        pairs.append((mat, qty))
+    return ts, src, sorted(pairs)
 
 
 def recompute_crowd_rollups(
@@ -301,7 +342,8 @@ def register_crowd_routes(app, get_db, houses) -> None:
         contrib_hash = _anon_contributor_hash(request)
         _check_rate_limit(contrib_hash)
 
-        if len(payload.scans) > MAX_SCANS_PER_UPLOAD or len(payload.trades) > MAX_TRADES_PER_UPLOAD:
+        if (len(payload.scans) > MAX_SCANS_PER_UPLOAD or len(payload.trades) > MAX_TRADES_PER_UPLOAD
+                or len(payload.disenchants) > MAX_DE_PER_UPLOAD):
             raise HTTPException(status_code=413, detail="Payload exceeds max items/trades per upload.")
 
         now = int(time.time())
@@ -377,14 +419,45 @@ def register_crowd_routes(app, get_db, houses) -> None:
                     trades_saved += 1
                     touched_items.add(iid)
 
+            des_saved = 0
+            new_src_ids: set[int] = set()
+            for drow in payload.disenchants:
+                parsed = _parse_de_row(drow, now)
+                if not parsed:
+                    continue
+                ts, src, pairs = parsed
+                results_json = json.dumps(pairs, separators=(",", ":"))
+                dkey = hashlib.sha256(f"{payload.house_id}:{ts}:{src}:{results_json}".encode("utf-8")).hexdigest()
+                cur = conn.execute(
+                    """
+                    INSERT OR IGNORE INTO crowd_de_events
+                        (house_id, src_item_id, results, cast_ts, received_at, contrib_hash, dedupe_key)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (payload.house_id, src, results_json, ts, now, contrib_hash, dkey),
+                )
+                if cur.rowcount > 0:
+                    des_saved += 1
+                    new_src_ids.add(src)
+
             conn.commit()
             rolled = recompute_crowd_rollups(conn, payload.house_id, touched_items) if touched_items else 0
+            if new_src_ids and ON_NEW_DISENCHANTS:
+                try:
+                    ON_NEW_DISENCHANTS(conn, new_src_ids)
+                except Exception as exc:
+                    print(f"[crowd] disenchant post-processing failed: {exc}")
             return {
                 "ok": True,
                 "house_id": payload.house_id,
                 "scans_accepted": scans_saved,
                 "trades_accepted": trades_saved,
+                "disenchants_accepted": des_saved,
                 "items_rolled_up": rolled,
+                # field names used by companions up to alpha.59
+                "scans_inserted": scans_saved,
+                "trades_inserted": trades_saved,
+                "disenchants_inserted": des_saved,
             }
         finally:
             conn.close()
