@@ -295,7 +295,8 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
 _BNET_TOKEN_CACHE = {"token": None, "expires_at": 0}
 
 def _load_dotenv_if_present():
-    env_path = Path("/root/foreverticker/.env")
+    from pathlib import Path as _Path
+    env_path = _Path("/root/foreverticker/.env")
     if not env_path.exists():
         return
     for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
