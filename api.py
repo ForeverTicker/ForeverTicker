@@ -1153,11 +1153,35 @@ def api_addon_file(filename: str):
     return FileResponse(fpath, media_type=mime, filename=disk_name)
 
 
+
+_CROWD_RATE_BUCKETS = {}
+_CROWD_MAX_BYTES = 2 * 1024 * 1024
+_CROWD_MAX_UPLOADS_PER_HOUR = 10
+_CROWD_MAX_ROWS = 20000
+_CROWD_MAX_COPPER = 50000000  # 5,000g sanity ceiling per unit
+
+def _check_crowd_rate_limit(client_ip: str, now_ts: int):
+    window = now_ts // 3600
+    if len(_CROWD_RATE_BUCKETS) > 10000:
+        stale = [k for k, v in _CROWD_RATE_BUCKETS.items() if v[0] < window]
+        for k in stale:
+            _CROWD_RATE_BUCKETS.pop(k, None)
+    cur_win, count = _CROWD_RATE_BUCKETS.get(client_ip, (window, 0))
+    if cur_win != window:
+        cur_win, count = window, 0
+    if count >= _CROWD_MAX_UPLOADS_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Crowd upload rate limit exceeded (max 10/hour)")
+    _CROWD_RATE_BUCKETS[client_ip] = (cur_win, count + 1)
+
 @app.post("/api/crowd/upload")
 async def api_crowd_upload(request: Request):
     import hashlib
+    raw_body = await request.body()
+    if len(raw_body) > _CROWD_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Payload exceeds 2 MB limit")
     try:
-        payload = await request.json()
+        import json as _json
+        payload = _json.loads(raw_body.decode("utf-8"))
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
@@ -1165,12 +1189,18 @@ async def api_crowd_upload(request: Request):
     if house_id not in HOUSES:
         raise HTTPException(status_code=400, detail="Invalid or missing house_id")
 
-    scan_ts = int(payload.get("scan_ts") or int(time.time()))
-    scans = payload.get("scans") or []
-    trades = payload.get("trades") or []
-    client_ip = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")
-    contrib_hash = hashlib.sha256(f"{client_ip}:{house_id}".encode("utf-8")).hexdigest()[:24]
     now_ts = int(time.time())
+    client_ip = (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+    _check_crowd_rate_limit(client_ip, now_ts)
+
+    scan_ts = int(payload.get("scan_ts") or now_ts)
+    if scan_ts > now_ts + 300 or scan_ts < now_ts - 86400 * 7:
+        scan_ts = now_ts
+
+    scans = (payload.get("scans") or [])[:_CROWD_MAX_ROWS]
+    trades = (payload.get("trades") or [])[:_CROWD_MAX_ROWS]
+    day_bucket = now_ts // 86400
+    contrib_hash = hashlib.sha256(f"{day_bucket}:{client_ip}:{house_id}".encode("utf-8")).hexdigest()[:24]
 
     conn = get_db()
     try:
@@ -1180,7 +1210,7 @@ async def api_crowd_upload(request: Request):
             if not isinstance(row, (list, tuple)) or len(row) < 4:
                 continue
             item_id, min_c, p5_c, qty = int(row[0]), int(row[1]), int(row[2]), int(row[3])
-            if item_id <= 0 or qty <= 0:
+            if item_id <= 0 or qty <= 0 or qty > 100000 or min_c <= 0 or min_c > _CROWD_MAX_COPPER or p5_c <= 0 or p5_c > _CROWD_MAX_COPPER:
                 continue
             cur.execute(
                 """
@@ -1308,3 +1338,44 @@ def api_addon_download(filename: str):
         return Response(content=buf.getvalue(), media_type="application/zip", headers=headers)
 
     raise HTTPException(status_code=404, detail="Download file not found")
+
+
+@app.get("/transparency", response_class=HTMLResponse)
+async def transparency_page():
+    return """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ForeverTicker — Transparency, Privacy &amp; Verification</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1115;color:#e6e8ee;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.6}
+    h1,h2{color:#f5c451} a{color:#6cb6ff} code,pre{background:#181c24;padding:2px 6px;border-radius:4px;font-size:0.92em}
+    pre{padding:14px;overflow-x:auto;border:1px solid #282e3b} .card{background:#151922;border:1px solid #262c3a;border-radius:8px;padding:18px 22px;margin:18px 0}
+  </style>
+</head>
+<body>
+  <h1>ForeverTicker — Transparency, Privacy &amp; Verification</h1>
+  <p>ForeverTicker is a free, ad-free, tracker-free hobby project built to give everyday World of Warcraft players and raiders fast access to real market and crafting data without paywalls or bloat.</p>
+  <div class="card">
+    <h2>How It Was Built</h2>
+    <p>AI coding tools are used extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app. Every feature is designed, tested in-game, and maintained in-house by the project owner.</p>
+    <p>All client-side source code (<code>addon/Core.lua</code> and <code>addon/ForeverTickerApp.cs</code>) is public on <a href="https://github.com/ForeverTicker/ForeverTicker">GitHub</a>, and official Windows releases are compiled directly on GitHub's public runners with SHA-256 checksums and cryptographic build provenance attestations.</p>
+  </div>
+  <div class="card">
+    <h2>Privacy &amp; Blizzard Policy Compliance</h2>
+    <ul>
+      <li><strong>No ads, no trackers, no accounts:</strong> No Google Analytics, ad pixels, or third-party tracking cookies.</li>
+      <li><strong>Crowd sharing is OFF by default:</strong> Nothing leaves your PC unless you explicitly opt in inside <code>/ft</code> and run the companion app.</li>
+      <li><strong>Zero PII sent:</strong> BattleTags, character names, account names, gold balances, and Windows paths are never transmitted.</li>
+      <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\AddOns\ForeverTicker</code>.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Verify <code>ForeverTicker.exe</code> Before Running</h2>
+    <pre>Get-FileHash .\ForeverTicker.exe -Algorithm SHA256
+gh attestation verify .\ForeverTicker.exe -R ForeverTicker/ForeverTicker</pre>
+  </div>
+  <p><a href="/">&larr; Back to ForeverTicker Market Terminal</a></p>
+</body>
+</html>"""

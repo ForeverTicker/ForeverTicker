@@ -49,6 +49,30 @@ namespace ForeverTickerSync {
 
     static class LuaSavedVarsParser {
         static string StripComments(string s) {
+        private static readonly string[] AllowedHosts = new string[] {
+            "foreverticker.com",
+            "www.foreverticker.com",
+            "github.com",
+            "objects.githubusercontent.com"
+        };
+
+        private static void EnsureAllowedHttpsUrl(string rawUrl) {
+            Uri uri = new Uri(rawUrl);
+            if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Blocked non-HTTPS URL: " + rawUrl);
+            foreach (string h in AllowedHosts) {
+                if (string.Equals(uri.Host, h, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            throw new InvalidOperationException("Blocked untrusted download host: " + uri.Host);
+        }
+
+        private static void EnsureSafeAddonFile(string filePath) {
+            string full = Path.GetFullPath(filePath).Replace('/', '\');
+            if (full.IndexOf("\Interface\AddOns\ForeverTicker\", StringComparison.OrdinalIgnoreCase) < 0)
+                throw new InvalidOperationException("Blocked write outside AddOn folder: " + full);
+        }
+
             return Regex.Replace(s, @"--[^\r\n]*", "", RegexOptions.Multiline);
         }
 
@@ -633,7 +657,7 @@ namespace ForeverTickerSync {
                 string cleanBase = (baseUrl ?? "https://foreverticker.com").TrimEnd(new char[] { '/' });
                 string metaJson;
                 using (var wc = new System.Net.WebClient()) {
-                    metaJson = wc.DownloadString(cleanBase + "/api/companion/version");
+                    EnsureAllowedHttpsUrl(cleanBase + "/api/companion/version"); metaJson = wc.DownloadString(cleanBase + "/api/companion/version");
                 }
                 var mHash = System.Text.RegularExpressions.Regex.Match(metaJson, "\"sha256\"\\s*:\\s*\"([0-9a-fA-F]{64})\"");
                 if (!mHash.Success) {
@@ -653,7 +677,7 @@ namespace ForeverTickerSync {
                 string stagedPath = exePath + ".new";
                 AppendUpdateLog("Downloading new binary to " + stagedPath);
                 using (var wc = new System.Net.WebClient()) {
-                    wc.DownloadFile(cleanBase + "/api/companion/exe", stagedPath);
+                    EnsureAllowedHttpsUrl(cleanBase + "/api/companion/exe"); wc.DownloadFile(cleanBase + "/api/companion/exe", stagedPath);
                 }
                 string stagedHash = ComputeFileSha256(stagedPath);
                 AppendUpdateLog("Staged SHA-256: " + stagedHash);
@@ -986,15 +1010,15 @@ namespace ForeverTickerSync {
                             }
                             if (addonChanged) {
                                 string remoteCore = wc.DownloadString("https://foreverticker.com/api/addon/file/Core.lua");
-                                File.WriteAllText(coreFile, remoteCore, Encoding.UTF8);
-                                File.WriteAllText(tocFile, remoteToc, Encoding.UTF8);
+                                EnsureSafeAddonFile(coreFile); File.WriteAllText(coreFile, remoteCore, Encoding.UTF8);
+                                EnsureSafeAddonFile(tocFile); File.WriteAllText(tocFile, remoteToc, Encoding.UTF8);
                             }
                             if (!File.Exists(iconFile)) {
                                 try { wc.DownloadFile("https://foreverticker.com/api/addon/file/icon.tga", iconFile); } catch { }
                             }
                         }
 
-                        wc.DownloadFile(url, tmpFile);
+                        EnsureAllowedHttpsUrl(url); EnsureSafeAddonFile(tmpFile); wc.DownloadFile(url, tmpFile);
                     }
 
                     if (File.Exists(dataFile)) File.Delete(dataFile);
