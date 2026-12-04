@@ -20,6 +20,10 @@ ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitativ
 4. Keep `addon/ForeverTickerApp.cs` helpers (`AllowedHosts`, `EnsureAllowedHttpsUrl`, `EnsureSafeAddonFile`) inside `MainForm`, and `ReleaseVerifier` at namespace level.
 5. Respect Blizzard UI Add-On Policy and keep licensing/privacy guarantees intact (zero PII, zero login, noncommercial).
 6. **Blizzard data must come from WoW Forever namespaces only** (`static-forever-us`, `dynamic-forever-us`). Do not fall back to `static-classic1x-*` (quality/class differ, e.g. Bronze Axe is Common in Classic, Uncommon in Forever) or `static-us` (retail squished iLvls). Trusted item meta has `meta_json.src == "bnet_forever"` (or `"forever_404"` = not in Forever); anything else is refetched.
+   - Icons must be `render.worldofwarcraft.com/forever-us/...`; `seed_icons.py` refetches anything else and `get_or_fetch_icon` treats non-Forever URLs as stale.
+   - Every recipe surface (Leveling Guide, `/api/crafts`, item-screen recipes, addon feed) filters with `forever_data.forever_recipe_filter` (in `api._recipes()` and `leveling.py`): hide a recipe if its output **or any reagent** is `forever_404`. Blizzard's Forever profession tree still contains a "SEASON OF DISCOVERY" tier; filter by item existence, not category name. Run `backfill_item_meta.py` after recipe syncs so new outputs/reagents get checked.
+   - Companion crowd sharing only reads SavedVariables under a `_forever_` client folder (never `_classic_era_`/`_anniversary_`/`_classic_`).
+   - `sync_forever_catalog.py` (daily, `foreverticker-catalog.timer`) upserts items, recipes, vendor prices and enchant reagents from Blizzard in short transactions and aborts a phase on partial data.
 7. **DE odds = Classic prior blended with logged Forever results.** The Classic 1.12 tables (Warcraft Wiki) are a prior worth `PRIOR_STRENGTH = 100` virtual DEs per (kind, iLvl band). Opt-in addon results in `crowd_de_events` are mixed in as whole outcomes with weight N/(100+N); labels/warnings switch classic → blended → forever (≥80%) automatically. Max 200 events per contributor per band. Don't hand-edit odds for Forever: let data take over.
    - **Pipeline:** `addon/Core.lua` (`shareDisenchants` opt-in, `installDisenchantLogger`: bag-target hook + `UNIT_SPELLCAST_SUCCEEDED` + loot window, enchanting mats only) → `crowdExport.disenchants` rows `{ts, srcItemId, mat, qty, ...}` → companion `LuaSavedVarsParser` (`DisenchantRow`, `last_de_ts` in config) → `POST /api/crowd/upload` `"disenchants"` (handled in `crowd.py`) → `crowd_de_events` → `disenchant.refresh_observations()` (10-min TTL).
    - `/api/disenchant/observed` shows how much data backs each band.
@@ -30,9 +34,8 @@ ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitativ
 11. **The live crowd upload handler is `crowd.py`** (`register_crowd_routes`). Contributor hashes use a RAM-only daily salt, never raw or unsalted IPs.
 
 ## Open Tasks
-1. Set up the update-signing key (`docs/RELEASING.md`) and cut the first signed release; then run `fetch_release.py` on the server. (`v0.1.0-alpha.59` was released before signing existed; companions on it self-update from `/api/companion/version`.)
+1. Set up the update-signing key (`docs/RELEASING.md`) and cut the first signed release; then run `fetch_release.py` on the server. (`v0.1.0-alpha.59`/`alpha.60` were released before signing existed; companions on them self-update from `/api/companion/version`.)
 2. Forever DE odds will replace the Classic prior as results arrive. Arcane Salvager yields are not separated from normal DEs (no in-client signal identified yet).
-3. Icons in the DB still point at `render.worldofwarcraft.com/classic1x-us/...` URLs (they render fine); `seed_icons.py` only fills NULL rows.
-4. ~200 `master_recipes` rows are `SEASON OF DISCOVERY` items that do not exist in Forever (`forever_404`); most `master_recipes.learn_skill` values are a placeholder `1`.
-5. Split `static/index.html` into `app.js` + `styles.css` so the CSP can drop `'unsafe-inline'`.
-6. `Data.lua` is still executable Lua served by foreverticker.com; consider signing it or moving the addon to a pure-data format.
+3. ~30 `SEASON OF DISCOVERY`-tier recipes remain visible because Blizzard's Forever API says their output and reagents exist (e.g. Enchant Weapon - Dismantle); verify in game. Most `master_recipes.learn_skill` values are a placeholder `1`.
+4. Split `static/index.html` into `app.js` + `styles.css` so the CSP can drop `'unsafe-inline'`.
+5. `Data.lua` is still executable Lua served by foreverticker.com; consider signing it or moving the addon to a pure-data format.

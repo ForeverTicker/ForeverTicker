@@ -2,6 +2,7 @@
 """ForeverTicker API: market terminal, crafting/enchant costs, leveling, addon feed."""
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
@@ -22,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 import crowd
 import disenchant as _disenchant
 import pricing
+from forever_data import forever_recipe_filter
 from leveling import solve_leveling
 from netutil import client_ip
 from pricing import house_region, table_exists
@@ -317,11 +319,17 @@ def _price_book(conn, house_id: int, use_min: bool = False) -> pricing.PriceBook
 
 
 def _recipes(conn) -> list[dict]:
-    """All rows of `recipes`, cached for CACHE_TTL_S."""
+    """Rows of `recipes` that can be crafted in WoW Forever (output and every reagent exist there),
+    cached for CACHE_TTL_S. Every recipe surface (crafts, item screen, Data.lua) uses this."""
     if not table_exists(conn, "recipes"):
         return []
     count = conn.execute("SELECT COUNT(*) FROM recipes").fetchone()[0]
-    return _cached(("recipes",), count, lambda: [dict(r) for r in conn.execute("SELECT * FROM recipes")])
+
+    def build():
+        in_forever = forever_recipe_filter(conn)
+        return [dict(r) for r in conn.execute("SELECT * FROM recipes") if in_forever(r)]
+
+    return _cached(("recipes",), count, build)
 
 
 def _icon_map(conn) -> dict[int, str | None]:
@@ -487,13 +495,15 @@ def get_bnet_token():
 
 def get_or_fetch_icon(conn, item_id: int) -> str | None:
     row = conn.execute("SELECT icon_url FROM items WHERE item_id = ?", (item_id,)).fetchone()
-    if row and row["icon_url"]:
-        return None if row["icon_url"] == "NONE" else row["icon_url"]
+    cached = row["icon_url"] if row else None
+    stale = bool(cached) and cached.startswith("http") and "/forever-" not in cached  # non-Forever render path
+    if cached and not stale:
+        return None if cached == "NONE" else cached
     if _bnet_backoff_active(("icon", item_id)):
-        return None
+        return cached if stale else None
     token = get_bnet_token()
     if not token:
-        return None
+        return cached if stale else None
     region = os.environ.get("BNET_REGION", "us")
     url = f"https://{region}.api.blizzard.com/data/wow/media/item/{item_id}?namespace=static-forever-{region}&locale=en_US"
     try:
@@ -501,7 +511,7 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
         assets = (r.json() or {}).get("assets", []) if r.status_code == 200 else None
     except (requests.RequestException, ValueError, AttributeError):
         _bnet_backoff(("icon", item_id))
-        return None
+        return cached if stale else None
     if r.status_code == 200 and isinstance(assets, list):
         for a in assets:
             if isinstance(a, dict) and a.get("key") == "icon" and a.get("value"):
@@ -513,6 +523,7 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
         _cache_write(conn, "UPDATE items SET icon_url = 'NONE' WHERE item_id = ?", (item_id,))
     else:
         _bnet_backoff(("icon", item_id))  # 429/5xx/odd body: transient, retry later — never persist 'NONE'
+        return cached if stale else None
     return None
 
 
@@ -1226,8 +1237,8 @@ def _build_data_lua(conn, house_id: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _data_lua(conn, house_id: int) -> tuple[str, str]:
-    """(lua_text, etag), rebuilt only when the house's data changes."""
+def _data_lua(conn, house_id: int) -> tuple[str, str, bytes]:
+    """(lua_text, etag, gzip_bytes), rebuilt only when the house's data changes."""
     version = _house_version(conn, house_id)
     crowd_ver = 0
     if table_exists(conn, "crowd_item_stats"):
@@ -1237,7 +1248,8 @@ def _data_lua(conn, house_id: int) -> tuple[str, str]:
     def build():
         with _build_lock:
             txt = _build_data_lua(conn, house_id)
-        return txt, '"' + hashlib.sha256(txt.encode("utf-8")).hexdigest()[:32] + '"'
+        raw = txt.encode("utf-8")
+        return txt, '"' + hashlib.sha256(raw).hexdigest()[:32] + '"', gzip.compress(raw, 6)
 
     return _cached(("data_lua", house_id), full_version, build)
 
@@ -1266,13 +1278,15 @@ def api_addon_lua(house_id: int, request: Request):
         raise HTTPException(status_code=404, detail="Unknown house_id")
     conn = get_db()
     try:
-        txt, etag = _data_lua(conn, house_id)
+        txt, etag, gz = _data_lua(conn, house_id)
     finally:
         conn.close()
-    headers = {"ETag": etag, "Cache-Control": "no-cache"}
+    headers = {"ETag": etag, "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     _count_download("data_lua", house_id)
+    if "gzip" in (request.headers.get("accept-encoding") or "").lower():
+        return Response(content=gz, media_type="text/plain; charset=utf-8", headers={**headers, "Content-Encoding": "gzip"})
     return PlainTextResponse(txt, media_type="text/plain; charset=utf-8", headers=headers)
 
 
@@ -1326,7 +1340,7 @@ def api_addon_download(filename: str):
             raise HTTPException(status_code=404, detail="Unknown house_id")
         conn = get_db()
         try:
-            txt, _etag = _data_lua(conn, house_id)
+            txt, _etag, _gz = _data_lua(conn, house_id)
         finally:
             conn.close()
         buf = io.BytesIO()

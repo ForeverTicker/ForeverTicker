@@ -234,3 +234,27 @@ def test_disenchant_endpoints():
     import api
     assert api.get_disenchant_table()
     assert api.get_disenchant_observed() is not None
+
+
+def test_recipes_hidden_when_not_in_forever(db):
+    import api
+    db.execute("INSERT OR REPLACE INTO items (item_id, name, meta_json) VALUES (900, 'SoD Rune', '{\"src\": \"forever_404\"}')")
+    db.execute("INSERT OR REPLACE INTO recipes (name, profession, category, skill, item_id, yield_qty, reagents_json) "
+               "VALUES ('SoD Thing', 'Tailoring', 'SOD', 1, 2, 1, '[{\"qty\": 1, \"name\": \"SoD Rune\"}]')")
+    db.commit()
+    api._cache.clear()
+    names = {c["name"] for c in api.list_crafts(HOUSE, "All")}
+    assert "SoD Thing" not in names and "Healing Potion" in names
+    db.execute("DELETE FROM recipes WHERE name = 'SoD Thing'")
+    db.execute("DELETE FROM items WHERE item_id = 900")
+    db.commit()
+    api._cache.clear()
+
+
+def test_addon_lua_gzip():
+    import gzip
+    import api
+    req = SimpleNamespace(headers={"accept-encoding": "gzip, deflate"}, client=SimpleNamespace(host="127.0.0.1"))
+    r = api.api_addon_lua(HOUSE, req)
+    assert r.headers["Content-Encoding"] == "gzip"
+    assert gzip.decompress(r.body).startswith(b"-- ForeverTicker market data")

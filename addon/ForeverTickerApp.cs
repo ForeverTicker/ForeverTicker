@@ -456,7 +456,7 @@ namespace ForeverTickerSync {
                 throw new InvalidOperationException("Blocked write outside AddOn folder: " + full);
         }
 
-        public const string CompanionVersion = "0.1.0-alpha.59";
+        public const string CompanionVersion = "0.1.0-alpha.60";
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -992,6 +992,8 @@ namespace ForeverTickerSync {
                 if (ifaceDir == null) return null;
                 var flavorDir = Directory.GetParent(ifaceDir.FullName);
                 if (flavorDir == null) return null;
+                // Crowd data must come from the WoW Forever client only (never _classic_era_, _anniversary_, ...)
+                if (!string.Equals(flavorDir.Name, "_forever_", StringComparison.OrdinalIgnoreCase)) return null;
                 string acct = Path.Combine(flavorDir.FullName, "WTF", "Account");
                 return Directory.Exists(acct) ? acct : null;
             } catch {
@@ -1047,12 +1049,11 @@ namespace ForeverTickerSync {
                 @"D:\World of Warcraft",
                 @"D:\Games\World of Warcraft"
             };
-            string[] flavors = { "_forever_", "_classic_era_", "_anniversary_", "_classic_" };
+            // WoW Forever only: never auto-pick a Classic Era / Anniversary / Classic install, or their
+            // SavedVariables would be uploaded as Forever crowd data and Data.lua written into the wrong client.
             foreach (var r in roots) {
-                foreach (var f in flavors) {
-                    string p = Path.Combine(r, f, "Interface", "AddOns");
-                    if (Directory.Exists(p)) return p;
-                }
+                string p = Path.Combine(r, "_forever_", "Interface", "AddOns");
+                if (Directory.Exists(p)) return p;
             }
             return @"C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns";
         }

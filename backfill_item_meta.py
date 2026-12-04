@@ -1,7 +1,7 @@
 """Backfill Blizzard WoW Forever item meta (static-forever namespace only) (iLvl, quality, class, inventory slot) into items.meta_json.
 
-Targets every crafted output in master_recipes (used by Smart-mode DE recovery) plus the
-enchanting materials. Skips rows that already have Blizzard-sourced meta. Safe to re-run.
+Targets every crafted output in master_recipes (Smart-mode DE recovery) and recipes (Crafting Profits)
+plus the enchanting materials; forever_404 outputs are hidden from all recipe pages (forever_data.py). Skips rows that already have Blizzard-sourced meta. Safe to re-run.
 
     venv/bin/python backfill_item_meta.py [--all]
 """
@@ -16,6 +16,17 @@ import disenchant
 def main() -> None:
     conn = api.get_db()
     ids = {r[0] for r in conn.execute("SELECT DISTINCT output_item_id FROM master_recipes WHERE output_item_id > 0")}
+    ids.update(r[0] for r in conn.execute("SELECT DISTINCT item_id FROM recipes WHERE item_id > 0"))  # Crafting Profits sheet
+    # Reagents too: a recipe needing an item that doesn't exist in Forever can't be crafted there
+    name_to_id = {(r[1] or "").strip().lower(): r[0] for r in conn.execute("SELECT item_id, name FROM items")}
+    for (rj,) in conn.execute("SELECT reagents_json FROM recipes UNION ALL SELECT reagents_json FROM master_recipes"):
+        try:
+            for g in json.loads(rj or "[]"):
+                rid = g.get("item_id") or name_to_id.get((g.get("name") or "").strip().lower())
+                if rid:
+                    ids.add(int(rid))
+        except (ValueError, TypeError, AttributeError):
+            pass
     ids.update(disenchant.ALL_MAT_IDS)
     if "--all" in sys.argv:
         ids.update(r[0] for r in conn.execute("SELECT item_id FROM items"))
