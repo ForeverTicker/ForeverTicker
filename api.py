@@ -1,3 +1,4 @@
+from fastapi.responses import HTMLResponse
 from fastapi.responses import RedirectResponse
 #!/usr/bin/env python3
 import json, os, sqlite3, time
@@ -5,6 +6,7 @@ import requests
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from leveling import solve_leveling
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "foreverticker.db")
@@ -16,10 +18,18 @@ HOUSES = {
     110: "US PvP • Alliance",
     114: "US PvE • Horde",
     111: "US PvE • Alliance",
+    124: "US RP-PvP • Horde",
+    123: "US RP-PvP • Alliance",
+    120: "US RP • Horde",
+    119: "US RP • Alliance",
     10113: "EU PvP • Horde",
     10110: "EU PvP • Alliance",
     10114: "EU PvE • Horde",
     10111: "EU PvE • Alliance",
+    10124: "EU RP-PvP • Horde",
+    10123: "EU RP-PvP • Alliance",
+    10120: "EU RP • Horde",
+    10119: "EU RP • Alliance",
     20113: "KR PvP • Horde",
     20110: "KR PvP • Alliance",
     20114: "KR PvE • Horde",
@@ -30,7 +40,26 @@ HOUSES = {
     30111: "TW PvE • Alliance",
 }
 
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def house_region(house_id: int) -> str:
+    return {0: "us", 1: "eu", 2: "kr", 3: "tw"}.get(house_id // 10000, "us")
+
 app = FastAPI(title="ForeverTicker API")
+
+
+@app.middleware("http")
+async def add_no_cache_headers(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
 import threading
 from urllib.parse import parse_qs
 from fastapi import Request, Header
@@ -191,68 +220,42 @@ async def analytics_middleware(request: Request, call_next):
 os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-_TOKEN_CACHE = {"token": None, "exp": 0}
+@app.get("/", response_class=HTMLResponse)
+def serve_index():
+    index_path = os.path.join(STATIC_DIR, "index.html")
+    if not os.path.isfile(index_path):
+        raise HTTPException(status_code=404, detail="index.html not found.")
+    with open(index_path, "r", encoding="utf-8") as f:
+        return HTMLResponse(content=f.read())
 
 
-def load_env():
-    if not os.path.exists(ENV_PATH):
-        return
-    with open(ENV_PATH) as f:
-        for line in f:
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
-
-
-load_env()
-
-
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-init_analytics_db()
-
-
-def ensure_schema():
+@app.get("/api/search")
+def search_items(q: str = Query(..., min_length=2), house_id: int = 113):
     conn = get_db()
-    cols = [r["name"] for r in conn.execute("PRAGMA table_info(items)").fetchall()]
-    if "icon_url" not in cols:
-        conn.execute("ALTER TABLE items ADD COLUMN icon_url TEXT")
-    if "subclass" not in cols:
-        conn.execute("ALTER TABLE items ADD COLUMN subclass TEXT")
-    conn.commit()
+    rows = conn.execute(
+        """
+        SELECT i.item_id, i.name, i.icon_url,
+               (SELECT p5_copper FROM hourly_ticks t
+                WHERE t.house_id = ? AND t.item_id = i.item_id
+                ORDER BY t.ts DESC LIMIT 1) AS p5_copper,
+               (SELECT total_qty FROM hourly_ticks t
+                WHERE t.house_id = ? AND t.item_id = i.item_id
+                ORDER BY t.ts DESC LIMIT 1) AS total_qty
+        FROM items i
+        WHERE i.name LIKE ?
+        ORDER BY (p5_copper IS NULL), length(i.name), i.name
+        LIMIT 16
+        """,
+        (house_id, house_id, f"%{q}%"),
+    ).fetchall()
     conn.close()
-
-
-ensure_schema()
-
-
-def get_bnet_token():
-    now = time.time()
-    if _TOKEN_CACHE["token"] and now < _TOKEN_CACHE["exp"] - 60:
-        return _TOKEN_CACHE["token"]
-    cid = os.environ.get("BNET_CLIENT_ID")
-    csec = os.environ.get("BNET_CLIENT_SECRET")
-    if not cid or not csec:
-        return None
-    try:
-        r = requests.post(
-            "https://oauth.battle.net/token",
-            auth=(cid, csec),
-            data={"grant_type": "client_credentials"},
-            timeout=10,
-        )
-        if r.ok:
-            data = r.json()
-            _TOKEN_CACHE["token"] = data["access_token"]
-            _TOKEN_CACHE["exp"] = now + data.get("expires_in", 3600)
-            return _TOKEN_CACHE["token"]
-    except requests.RequestException:
-        pass
-    return None
+    out = []
+    for r in rows:
+        d = dict(r)
+        if d["icon_url"] == "NONE":
+            d["icon_url"] = None
+        out.append(d)
+    return out
 
 
 def get_or_fetch_icon(conn, item_id: int) -> str | None:
@@ -288,6 +291,50 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
     conn.commit()
     return None
 
+def get_item_details(conn, item_id: int) -> dict:
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(items)").fetchall()]
+    if "meta_json" not in cols:
+        conn.execute("ALTER TABLE items ADD COLUMN meta_json TEXT")
+        conn.commit()
+
+    row = conn.execute("SELECT name, icon_url, meta_json FROM items WHERE item_id = ?", (item_id,)).fetchone()
+    name = row["name"] if row and row["name"] else f"Item #{item_id}"
+    icon_url = get_or_fetch_icon(conn, item_id)
+
+    if row and row["meta_json"]:
+        try:
+            import json
+            meta = json.loads(row["meta_json"])
+            if meta:
+                return {"name": name, "icon_url": icon_url, **meta}
+        except Exception:
+            pass
+
+    meta = {"quality": "Common", "item_class": "Item", "subclass": ""}
+    token = get_bnet_token()
+    region = os.environ.get("BNET_REGION", "us")
+    if token:
+        headers = {"Authorization": f"Bearer {token}"}
+        for ns in (f"static-classic1x-{region}", f"static-{region}", f"static-forever-{region}"):
+            url = f"https://{region}.api.blizzard.com/data/wow/item/{item_id}?namespace={ns}&locale=en_US"
+            try:
+                r = requests.get(url, headers=headers, timeout=6)
+                if r.status_code == 200:
+                    data = r.json()
+                    q_name = (data.get("quality") or {}).get("name") or "Common"
+                    c_name = (data.get("item_class") or {}).get("name") or ""
+                    s_name = (data.get("item_subclass") or {}).get("name") or ""
+                    if s_name.lower() == c_name.lower():
+                        s_name = ""
+                    meta = {"quality": q_name, "item_class": c_name, "subclass": s_name}
+                    break
+            except requests.RequestException:
+                continue
+
+    import json
+    conn.execute("UPDATE items SET meta_json = ? WHERE item_id = ?", (json.dumps(meta), item_id))
+    conn.commit()
+    return {"name": name, "icon_url": icon_url, **meta}
 
 def latest_price_map(conn, house_id: int) -> dict[int, int]:
     rows = conn.execute(
@@ -304,7 +351,6 @@ def latest_price_map(conn, house_id: int) -> dict[int, int]:
         (house_id, house_id),
     ).fetchall()
     return {r["item_id"]: r["p5_copper"] for r in rows}
-
 
 def eval_recipe(rec, prices: dict[int, int], vendors: dict[str, int], name_to_id: dict[str, int]):
     regs = json.loads(rec["reagents_json"])
@@ -361,98 +407,6 @@ def eval_recipe(rec, prices: dict[int, int], vendors: dict[str, int], name_to_id
         "status": status,
         "breakdown": breakdown,
     }
-
-
-@app.middleware("http")
-async def redirect_www_to_apex(request, call_next):
-    host = request.headers.get("host", "").split(":")[0].lower()
-    if host == "www.foreverticker.com":
-        url = str(request.url).replace("://www.foreverticker.com", "://foreverticker.com", 1)
-        if url.startswith("http://"):
-            url = "https://" + url[7:]
-        return RedirectResponse(url=url, status_code=301)
-    return await call_next(request)
-
-@app.api_route("/", methods=["GET", "HEAD"])
-def index():
-    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
-
-
-@app.get("/api/search")
-def search_items(q: str = Query(..., min_length=2), house_id: int = 113):
-    conn = get_db()
-    rows = conn.execute(
-        """
-        SELECT i.item_id, i.name, i.icon_url,
-               (SELECT p5_copper FROM hourly_ticks t
-                WHERE t.house_id = ? AND t.item_id = i.item_id
-                ORDER BY t.ts DESC LIMIT 1) AS p5_copper,
-               (SELECT total_qty FROM hourly_ticks t
-                WHERE t.house_id = ? AND t.item_id = i.item_id
-                ORDER BY t.ts DESC LIMIT 1) AS total_qty
-        FROM items i
-        WHERE i.name LIKE ?
-        ORDER BY (p5_copper IS NULL), length(i.name), i.name
-        LIMIT 16
-        """,
-        (house_id, house_id, f"%{q}%"),
-    ).fetchall()
-    conn.close()
-    out = []
-    for r in rows:
-        d = dict(r)
-        if d["icon_url"] == "NONE":
-            d["icon_url"] = None
-        out.append(d)
-    return out
-
-
-def get_item_details(conn, item_id: int) -> dict:
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(items)").fetchall()]
-    if "meta_json" not in cols:
-        conn.execute("ALTER TABLE items ADD COLUMN meta_json TEXT")
-        conn.commit()
-
-    row = conn.execute("SELECT name, icon_url, meta_json FROM items WHERE item_id = ?", (item_id,)).fetchone()
-    name = row["name"] if row and row["name"] else f"Item #{item_id}"
-    icon_url = get_or_fetch_icon(conn, item_id)
-
-    if row and row["meta_json"]:
-        try:
-            import json
-            meta = json.loads(row["meta_json"])
-            if meta:
-                return {"name": name, "icon_url": icon_url, **meta}
-        except Exception:
-            pass
-
-    meta = {"quality": "Common", "item_class": "Item", "subclass": ""}
-    token = get_bnet_token()
-    region = os.environ.get("BNET_REGION", "us")
-    if token:
-        headers = {"Authorization": f"Bearer {token}"}
-        for ns in (f"static-classic1x-{region}", f"static-{region}", f"static-forever-{region}"):
-            url = f"https://{region}.api.blizzard.com/data/wow/item/{item_id}?namespace={ns}&locale=en_US"
-            try:
-                r = requests.get(url, headers=headers, timeout=6)
-                if r.status_code == 200:
-                    data = r.json()
-                    q_name = (data.get("quality") or {}).get("name") or "Common"
-                    c_name = (data.get("item_class") or {}).get("name") or ""
-                    s_name = (data.get("item_subclass") or {}).get("name") or ""
-                    if s_name.lower() == c_name.lower():
-                        s_name = ""
-                    meta = {"quality": q_name, "item_class": c_name, "subclass": s_name}
-                    break
-            except requests.RequestException:
-                continue
-
-    import json
-    conn.execute("UPDATE items SET meta_json = ? WHERE item_id = ?", (json.dumps(meta), item_id))
-    conn.commit()
-    return {"name": name, "icon_url": icon_url, **meta}
-
-
 
 @app.get("/api/ticker/{house_id}/{item_id}")
 
@@ -566,7 +520,6 @@ def get_ticker(house_id: int, item_id: int, days: int = 14):
         "related_crafts": related_crafts[:12],
     }
 
-
 @app.get("/api/crafts/{house_id}")
 def list_crafts(house_id: int, profession: str = "All"):
     conn = get_db()
@@ -605,7 +558,6 @@ def list_crafts(house_id: int, profession: str = "All"):
     conn.close()
     results.sort(key=lambda x: x["net_profit_c"], reverse=True)
     return results
-
 
 @app.get("/api/enchants/{house_id}")
 def list_enchants(house_id: int, raw: bool = False):
@@ -823,7 +775,6 @@ def list_enchants(house_id: int, raw: bool = False):
         "recent_logs": [dict(r) for r in recent_logs],
     }
 
-
 @app.get("/api/stats")
 def public_stats(days: int = Query(default=7, ge=1, le=30), limit: int = Query(default=10, ge=1, le=25)):
     now = int(time.time())
@@ -864,7 +815,6 @@ def public_stats(days: int = Query(default=7, ge=1, le=30), limit: int = Query(d
         "top_items": [dict(r) for r in top_items],
     }
 
-
 @app.get("/api/trending")
 def trending_items(hours: int = Query(default=24, ge=1, le=168), limit: int = Query(default=15, ge=1, le=25)):
     import time
@@ -904,3 +854,457 @@ try:
     _local_admin.register(app, get_db)
 except ImportError:
     pass
+
+@app.get("/api/leveling/{house_id}/{profession}")
+def get_leveling_route(
+    house_id: int,
+    profession: str,
+    start: int = Query(1, ge=1, le=300),
+    target: int = Query(300, ge=1, le=300),
+    max_overpay_pct: float = Query(25.0),
+    baseline: str = Query("realm"),
+    rng_buffer_pct: float = Query(15.0),
+    mode: str = Query("cheapest"),
+):
+    conn = get_db()
+    try:
+        return solve_leveling(
+            conn=conn,
+            house_id=house_id,
+            region=house_region(house_id),
+            profession=profession,
+            start=start,
+            target=target,
+            max_overpay_pct=max_overpay_pct,
+            baseline=baseline,
+            rng_buffer_pct=rng_buffer_pct,
+            mode=mode,
+        )
+    finally:
+        conn.close()
+
+@app.get("/api/companion/version")
+def companion_version():
+    import hashlib
+    exe_path = os.path.join(BASE_DIR, "addon", "ForeverTicker.exe")
+    if not os.path.isfile(exe_path):
+        raise HTTPException(status_code=404, detail="Companion binary not found.")
+    st = os.stat(exe_path)
+    h = hashlib.sha256()
+    with open(exe_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return {"version": "0.1.0-alpha.26", "sha256": h.hexdigest(), "size": st.st_size, "updated_at": int(st.st_mtime), "download_url": "/api/companion/exe"}
+
+@app.get("/api/companion/exe")
+def download_companion_exe():
+    exe_path = os.path.join(BASE_DIR, "addon", "ForeverTicker.exe")
+    if not os.path.isfile(exe_path):
+        raise HTTPException(status_code=404, detail="Companion binary not found.")
+    return FileResponse(exe_path, media_type="application/octet-stream", filename="ForeverTicker.exe")
+
+
+
+# --- Addon Leveling Export Helper ---
+ADDON_PROFESSIONS = [
+    "Alchemy", "Blacksmithing", "Cooking", "Enchanting",
+    "Engineering", "First Aid", "Leatherworking", "Tailoring",
+]
+
+def _lua_str(val):
+    s = "" if val is None else str(val)
+    s = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", "")
+    return f'"{s}"'
+
+def _format_leveling_map(conn, house_id: int, reg: str, mode: str) -> str:
+    entries = []
+    for prof in ADDON_PROFESSIONS:
+        try:
+            res = solve_leveling(conn, house_id, reg, prof, mode=mode)
+        except Exception:
+            res = None
+        if not res:
+            continue
+
+        raw_c = int(res.get("total_raw_c") or 0)
+        rec_c = int(res.get("total_recovery_c") or 0) if mode == "smart" else 0
+        net_c = int(res.get("total_live_c") if mode == "smart" else raw_c)
+        roi_pct = float(res.get("roi_pct") or 0.0) if mode == "smart" else 0.0
+
+        b_lines = []
+        for b in res.get("brackets") or []:
+            s_from = int(b.get("from_skill") or 0)
+            s_to = int(b.get("to_skill") or 0)
+            r_name = b.get("recipe_name") or b.get("name") or b.get("pattern_name") or ""
+            crafts_cnt = int(b.get("est_crafts") or 0)
+            p_src = b.get("pattern_source") or "Trainer"
+            cost_c = int(b.get("est_live_c") if mode == "smart" else (b.get("est_raw_c") or 0))
+            b_rec_c = int(b.get("est_recovery_c") or 0) if mode == "smart" else 0
+            rec_tag = b.get("recovery_tag") or ""
+            raw_bc = int(b.get("est_raw_c") or 0)
+            b_lines.append(
+                f"      {{ {s_from}, {s_to}, {_lua_str(r_name)}, {crafts_cnt}, "
+                f"{_lua_str(p_src)}, {cost_c}, {b_rec_c}, {_lua_str(rec_tag)}, {raw_bc} }},"
+            )
+
+        brackets_lua = "\n".join(b_lines)
+        entries.append(
+            f'    [{_lua_str(prof)}] = {{ raw_c = {raw_c}, rec_c = {rec_c}, '
+            f'total_c = {net_c}, roi_pct = {roi_pct:.1f}, brackets = {{\n{brackets_lua}\n    }} }},'
+        )
+    return "{\n" + "\n".join(entries) + "\n  }"
+
+
+@app.get("/api/addon/{house_id}.lua")
+def api_addon_lua(house_id: int):
+    if house_id not in HOUSES:
+        raise HTTPException(status_code=404, detail="Unknown house_id")
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        rows = cur.execute(
+            """
+            SELECT item_id, min_copper, p5_copper, total_qty, ts
+            FROM hourly_ticks
+            WHERE house_id = ?
+              AND (item_id, ts) IN (
+                  SELECT item_id, MAX(ts) FROM hourly_ticks WHERE house_id = ? GROUP BY item_id
+              )
+            ORDER BY item_id
+            """,
+            (house_id, house_id),
+        ).fetchall()
+
+        realm_rows = cur.execute(
+            "SELECT item_id, market_value, min_buyout, recent, historical FROM tsm_realm WHERE house_id = ?",
+            (house_id,),
+        ).fetchall()
+        realm_map = {r["item_id"]: r for r in realm_rows}
+
+        reg = house_region(house_id)
+        reg_rows = cur.execute(
+            "SELECT item_id, market_value, historical, avg_sale_price, sale_rate, sold_per_day FROM tsm_region WHERE region = ?",
+            (reg,),
+        ).fetchall()
+        reg_map = {r["item_id"]: r for r in reg_rows}
+
+        day_str = time.strftime("%Y-%m-%d", time.gmtime())
+        cur.execute(
+            """
+            INSERT INTO addon_downloads (day, kind, house_id, count)
+            VALUES (?, 'data_lua', ?, 1)
+            ON CONFLICT(day, kind, house_id) DO UPDATE SET count = count + 1
+            """,
+            (day_str, house_id),
+        )
+        conn.commit()
+
+        now_ts = int(time.time())
+        lines = [
+            f"-- ForeverTicker market data for house {house_id} ({HOUSES[house_id]})",
+            f"ForeverTickerData = {{ houseId = {house_id}, updatedAt = {now_ts}, updated = {now_ts}, items = {{",
+        ]
+        all_ids = sorted({r["item_id"] for r in rows} | set(realm_map.keys()) | set(reg_map.keys()))
+        tick_map = {r["item_id"]: r for r in rows}
+        for iid in all_ids:
+            t = tick_map.get(iid)
+            rm = realm_map.get(iid)
+            rg = reg_map.get(iid)
+            min_c = t["min_copper"] if t else (rm["min_buyout"] if rm and rm["min_buyout"] else 0)
+            p5_c = t["p5_copper"] if t else (rm["market_value"] if rm and rm["market_value"] else min_c)
+            qty = t["total_qty"] if t else 0
+            ts = t["ts"] if t else now_ts
+            rm_mv = rm["market_value"] if rm else 0
+            rm_hist = rm["historical"] if rm else 0
+            rg_mv = rg["market_value"] if rg else 0
+            rg_hist = rg["historical"] if rg else 0
+            rg_rate = rg["sale_rate"] if rg and rg["sale_rate"] is not None else 0.0
+            rg_spd = rg["sold_per_day"] if rg and rg["sold_per_day"] is not None else 0.0
+            lines.append(
+                f"  [{iid}] = {{ min={min_c}, p5={p5_c}, qty={qty}, ts={ts}, "
+                f"rm_mv={rm_mv}, rm_hist={rm_hist}, rg_mv={rg_mv}, rg_hist={rg_hist}, "
+                f"rg_rate={rg_rate:.4f}, rg_spd={rg_spd:.2f} }},"
+            )
+        lines.append("},")
+        # --- Export crafts & craft_reagents for FT Craft Cost / Net Profit / Shift Mats ---
+        item_price_map = {}
+        for iid in all_ids:
+            tk = tick_map.get(iid)
+            rm = realm_map.get(iid)
+            rg = reg_map.get(iid)
+            p5_v = (tk["p5_copper"] or 0) if tk else 0
+            mn_v = (tk["min_copper"] or 0) if tk else 0
+            rm_v = (rm["market_value"] or 0) if rm else 0
+            rg_v = (rg["market_value"] or 0) if rg else 0
+            best_v = p5_v or mn_v or rm_v or rg_v
+            if best_v > 0:
+                item_price_map[iid] = best_v
+
+        vendor_by_name = {
+            r["name"].lower(): int(r["price_copper"])
+            for r in cur.execute("SELECT name, price_copper FROM vendor_prices WHERE price_copper > 0").fetchall()
+            if r["name"]
+        }
+
+        reag_by_rec = {}
+        for rr in cur.execute("SELECT recipe_id, reagent_name, reagent_item_id, qty FROM recipe_reagents").fetchall():
+            reag_by_rec.setdefault(rr["recipe_id"], []).append(rr)
+
+        crafts_lines = []
+        reag_lines = []
+        seen_craft_out = set()
+        for rec in cur.execute(
+            "SELECT recipe_id, output_item_id, yield_qty FROM master_recipes WHERE output_item_id > 0"
+        ).fetchall():
+            out_id = int(rec["output_item_id"])
+            if out_id in seen_craft_out:
+                continue
+            rlist = reag_by_rec.get(rec["recipe_id"])
+            if not rlist:
+                continue
+            seen_craft_out.add(out_id)
+            yld = max(1, int(rec["yield_qty"] or 1))
+            total_cost = 0
+            partial = 0
+            r_entries = []
+            for rr in rlist:
+                r_id = int(rr["reagent_item_id"] or 0)
+                r_qty = max(1, int(rr["qty"] or 1))
+                r_name = (rr["reagent_name"] or "").lower()
+                v_cost = vendor_by_name.get(r_name, 0)
+                ah_cost = item_price_map.get(r_id, 0)
+                if v_cost > 0 and ah_cost > 0:
+                    u_cost = min(v_cost, ah_cost)
+                else:
+                    u_cost = v_cost or ah_cost
+                if u_cost > 0:
+                    total_cost += u_cost * r_qty
+                else:
+                    partial = 1
+                if r_id > 0:
+                    r_entries.append(f"{{{r_id},{r_qty},{u_cost}}}")
+            if total_cost > 0:
+                sell_unit = item_price_map.get(out_id, 0)
+                if sell_unit > 0:
+                    net_rev = int(sell_unit * yld * 0.95)
+                    profit = net_rev - total_cost
+                    roi = int(round((profit / total_cost) * 100))
+                    crafts_lines.append(f"  [{out_id}] = {{{total_cost},{profit},{roi},{yld},0,{partial}}},")
+                else:
+                    crafts_lines.append(f"  [{out_id}] = {{{total_cost},nil,nil,{yld},0,{partial}}},")
+                if r_entries:
+                    reag_lines.append(f"  [{out_id}] = {{{','.join(r_entries)}}},")
+
+        lines.append("  crafts = {")
+        lines.extend(crafts_lines)
+        lines.append("  },")
+        lines.append("  craft_reagents = {")
+        lines.extend(reag_lines)
+        lines.append("  },")
+        lines.append("  crowd = {")
+        crowd_rows = cur.execute(
+            """
+            SELECT item_id,
+                   AVG(CASE WHEN received_at >= ? THEN p5_c END) AS avg_p5_24h,
+                   AVG(CASE WHEN received_at >= ? THEN min_c END) AS avg_min_24h,
+                   SUM(CASE WHEN received_at >= ? THEN qty ELSE 0 END) AS qty_24h,
+                   AVG(CASE WHEN received_at >= ? THEN p5_c END) AS avg_3d,
+                   AVG(CASE WHEN received_at >= ? THEN p5_c END) AS avg_7d,
+                   AVG(p5_c) AS avg_30d,
+                   MAX(received_at) AS last_ts
+            FROM crowd_scans
+            WHERE house_id = ? AND received_at >= ?
+            GROUP BY item_id
+            """,
+            (now_ts - 86400, now_ts - 86400, now_ts - 86400, now_ts - 3 * 86400, now_ts - 7 * 86400, house_id, now_ts - 30 * 86400),
+        ).fetchall()
+        for cr in crowd_rows:
+            c_id = int(cr["item_id"])
+            c_24 = int(round(cr["avg_p5_24h"] or 0))
+            c_3 = int(round(cr["avg_3d"] or 0))
+            c_7 = int(round(cr["avg_7d"] or 0))
+            c_30 = int(round(cr["avg_30d"] or 0))
+            c_qty = int(cr["qty_24h"] or 0)
+            c_ts = int(cr["last_ts"] or 0)
+            lines.append(f"    [{c_id}] = {{ 0, 0, {c_qty}, {c_24}, {c_3}, {c_7}, {c_30}, 0, 0, {c_ts} }},")
+        lines.append("  },")
+        lines.append("  leveling = " + _format_leveling_map(conn, house_id, reg, "cheapest") + ",")
+        lines.append("  leveling_smart = " + _format_leveling_map(conn, house_id, reg, "smart") + ",")
+        lines.append("}")
+        from fastapi.responses import PlainTextResponse
+        return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; charset=utf-8")
+    finally:
+        conn.close()
+
+
+@app.get("/api/addon/file/{filename}")
+def api_addon_file(filename: str):
+    allowed = {
+        "ForeverTicker.toc": ("ForeverTicker.toc", "text/plain; charset=utf-8"),
+        "Core.lua": ("Core.lua", "text/plain; charset=utf-8"),
+        "icon.tga": ("icon.tga", "application/octet-stream"),
+    }
+    if filename not in allowed:
+        raise HTTPException(status_code=404, detail="Addon file not allowed")
+    disk_name, mime = allowed[filename]
+    fpath = os.path.join(BASE_DIR, "addon", disk_name)
+    if not os.path.isfile(fpath):
+        raise HTTPException(status_code=404, detail="Addon file missing")
+    return FileResponse(fpath, media_type=mime, filename=disk_name)
+
+
+@app.post("/api/crowd/upload")
+async def api_crowd_upload(request: Request):
+    import hashlib
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+
+    house_id = int(payload.get("house_id") or 0)
+    if house_id not in HOUSES:
+        raise HTTPException(status_code=400, detail="Invalid or missing house_id")
+
+    scan_ts = int(payload.get("scan_ts") or int(time.time()))
+    scans = payload.get("scans") or []
+    trades = payload.get("trades") or []
+    client_ip = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")
+    contrib_hash = hashlib.sha256(f"{client_ip}:{house_id}".encode("utf-8")).hexdigest()[:24]
+    now_ts = int(time.time())
+
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        inserted_scans = 0
+        for row in scans:
+            if not isinstance(row, (list, tuple)) or len(row) < 4:
+                continue
+            item_id, min_c, p5_c, qty = int(row[0]), int(row[1]), int(row[2]), int(row[3])
+            if item_id <= 0 or qty <= 0:
+                continue
+            cur.execute(
+                """
+                INSERT INTO crowd_scans (house_id, item_id, min_c, p5_c, qty, scanned_at, received_at, contrib_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (house_id, item_id, min_c, p5_c, qty, scan_ts, now_ts, contrib_hash),
+            )
+            inserted_scans += 1
+
+        inserted_trades = 0
+        for row in trades:
+            if not isinstance(row, (list, tuple)) or len(row) < 9:
+                continue
+            ts = int(row[0])
+            etype = str(row[1] or "").strip().lower()
+            item_id = int(row[2])
+            qty = int(row[3])
+            unit_c = int(row[4])
+            gross_c = int(row[5])
+            cut_c = int(row[6])
+            net_c = int(row[7])
+            if etype not in ("buy", "sell", "post") or item_id <= 0 or qty <= 0:
+                continue
+            dedupe_key = hashlib.sha256(
+                f"{house_id}:{ts}:{etype}:{item_id}:{qty}:{unit_c}:{gross_c}:{net_c}".encode("utf-8")
+            ).hexdigest()
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO crowd_trades
+                    (house_id, item_id, event_type, qty, unit_c, gross_c, ah_cut_c, net_c, trade_ts, received_at, contrib_hash, dedupe_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (house_id, item_id, etype, qty, unit_c, gross_c, cut_c, net_c, ts, now_ts, contrib_hash, dedupe_key),
+            )
+            if cur.rowcount > 0:
+                inserted_trades += 1
+
+        conn.commit()
+        return {"ok": True, "house_id": house_id, "scans_inserted": inserted_scans, "trades_inserted": inserted_trades}
+    finally:
+        conn.close()
+
+
+@app.get("/api/addon/info")
+def api_addon_info():
+    import hashlib, re
+    toc_path = os.path.join(BASE_DIR, "addon", "ForeverTicker.toc")
+    exe_path = os.path.join(BASE_DIR, "addon", "ForeverTicker.exe")
+    cs_path = os.path.join(BASE_DIR, "addon", "ForeverTickerApp.cs")
+
+    addon_version = "0.1.0-alpha.37"
+    if os.path.isfile(toc_path):
+        with open(toc_path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = re.match(r"^##\s*Version:\s*(.+?)\s*$", line.strip())
+                if m:
+                    addon_version = m.group(1)
+                    break
+
+    companion_version = "0.1.0-alpha.5"
+    if os.path.isfile(cs_path):
+        with open(cs_path, "r", encoding="utf-8", errors="replace") as f:
+            m_c = re.search(r'CompanionVersion\s*=\s*"([^"]+)"', f.read())
+            if m_c:
+                companion_version = m_c.group(1)
+
+    exe_sha256 = None
+    exe_size = 0
+    if os.path.isfile(exe_path):
+        exe_size = os.path.getsize(exe_path)
+        h = hashlib.sha256()
+        with open(exe_path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        exe_sha256 = h.hexdigest()
+
+    return {
+        "addon_version": addon_version,
+        "companion_version": companion_version,
+        "exe_available": os.path.isfile(exe_path),
+        "exe_size": exe_size,
+        "exe_sha256": exe_sha256,
+        "source_available": os.path.isfile(cs_path),
+        "houses": [{"house_id": k, "label": v} for k, v in HOUSES.items()],
+    }
+
+
+@app.get("/api/addon/download/{filename}")
+def api_addon_download(filename: str):
+    import io, re, zipfile
+    from fastapi.responses import Response
+
+    if filename == "ForeverTicker.exe":
+        exe_path = os.path.join(BASE_DIR, "addon", "ForeverTicker.exe")
+        if not os.path.isfile(exe_path):
+            raise HTTPException(status_code=404, detail="ForeverTicker.exe not found")
+        return FileResponse(exe_path, media_type="application/octet-stream", filename="ForeverTicker.exe")
+
+    if filename == "ForeverTickerApp.cs":
+        cs_path = os.path.join(BASE_DIR, "addon", "ForeverTickerApp.cs")
+        if not os.path.isfile(cs_path):
+            raise HTTPException(status_code=404, detail="ForeverTickerApp.cs not found")
+        return FileResponse(cs_path, media_type="text/plain; charset=utf-8", filename="ForeverTickerApp.cs")
+
+    m_zip = re.match(r"^ForeverTicker-(\d+)\.zip$", filename)
+    if m_zip:
+        house_id = int(m_zip.group(1))
+        if house_id not in HOUSES:
+            raise HTTPException(status_code=404, detail="Unknown house_id")
+
+        lua_resp = api_addon_lua(house_id)
+        data_lua_bytes = lua_resp.body if hasattr(lua_resp, "body") else str(lua_resp.body).encode("utf-8")
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for fname in ("ForeverTicker.toc", "Core.lua", "icon.tga"):
+                fpath = os.path.join(BASE_DIR, "addon", fname)
+                if os.path.isfile(fpath):
+                    zf.write(fpath, f"ForeverTicker/{fname}")
+            zf.writestr("ForeverTicker/Data.lua", data_lua_bytes)
+
+        buf.seek(0)
+        headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+        return Response(content=buf.getvalue(), media_type="application/zip", headers=headers)
+
+    raise HTTPException(status_code=404, detail="Download file not found")

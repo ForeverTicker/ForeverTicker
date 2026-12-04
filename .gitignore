@@ -12,3 +12,11 @@ __pycache__/
 .DS_Store
 local_admin.py
 static/admin_local.html
+
+# Backup files, logs, and compiled/generated client artifacts
+*.bak*
+*.log
+addon/ForeverTicker.exe
+addon/Data.lua
+addon/bin/
+addon/obj/

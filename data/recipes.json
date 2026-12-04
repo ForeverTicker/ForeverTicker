@@ -1,0 +1,7780 @@
+[
+  {
+    "name": "Swiftness Potion",
+    "profession": "Alchemy",
+    "category": "PvP / Utility",
+    "skill": 60,
+    "item_id": 2459,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol PvP/Speed (440/d, 78% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Swiftthistle",
+        "item_id": 2452
+      },
+      {
+        "qty": 1,
+        "name": "Briarthorn",
+        "item_id": 2450
+      },
+      {
+        "qty": 1,
+        "name": "Empty Vial",
+        "item_id": 3371
+      }
+    ]
+  },
+  {
+    "name": "Swim Speed Potion",
+    "profession": "Alchemy",
+    "category": "Utility Potion",
+    "skill": 100,
+    "item_id": 6372,
+    "yield_qty": 1,
+    "role_note": "High-Vol Leveling Utility (347/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Swiftthistle",
+        "item_id": 2452
+      },
+      {
+        "qty": 1,
+        "name": "Blackmouth Oil",
+        "item_id": 6370
+      },
+      {
+        "qty": 1,
+        "name": "Empty Vial",
+        "item_id": 3371
+      }
+    ]
+  },
+  {
+    "name": "Shadow Protection Potion",
+    "profession": "Alchemy",
+    "category": "Resist Potion",
+    "skill": 135,
+    "item_id": 6048,
+    "yield_qty": 1,
+    "role_note": "Dungeon / PvP Shadow Resist (33/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Grave Moss",
+        "item_id": 3369
+      },
+      {
+        "qty": 1,
+        "name": "Kingsblood",
+        "item_id": 3356
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Firepower",
+    "profession": "Alchemy",
+    "category": "Caster Elixir",
+    "skill": 140,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Mid-Level Fire Mage/Lock Buff",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Fire Oil",
+        "item_id": 6371
+      },
+      {
+        "qty": 1,
+        "name": "Kingsblood",
+        "item_id": 3356
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Free Action Potion",
+    "profession": "Alchemy",
+    "category": "PvP / Raid Potion",
+    "skill": 150,
+    "item_id": 5634,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 PvP & Raid Staple (428/d)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Blackmouth Oil",
+        "item_id": 6370
+      },
+      {
+        "qty": 1,
+        "name": "Stranglekelp",
+        "item_id": 3820
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Mana Potion",
+    "profession": "Alchemy",
+    "category": "Mana Potion",
+    "skill": 160,
+    "item_id": 3827,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 22\u201340 Staple (678/d, 84% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Stranglekelp",
+        "item_id": 3820
+      },
+      {
+        "qty": 1,
+        "name": "Kingsblood",
+        "item_id": 3356
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Fire Protection Potion",
+    "profession": "Alchemy",
+    "category": "Resist Potion",
+    "skill": 165,
+    "item_id": 6049,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Prep Resist (44/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Small Flame Sac",
+        "item_id": 4402
+      },
+      {
+        "qty": 1,
+        "name": "Fire Oil",
+        "item_id": 6371
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Shadow Oil",
+    "profession": "Alchemy",
+    "category": "Weapon Oil",
+    "skill": 165,
+    "item_id": 3824,
+    "yield_qty": 1,
+    "role_note": "High-Vol Craft Mat & Oil (148/d)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Fadeleaf",
+        "item_id": 3818
+      },
+      {
+        "qty": 4,
+        "name": "Grave Moss",
+        "item_id": 3369
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Fortitude",
+    "profession": "Alchemy",
+    "category": "Stamina Elixir",
+    "skill": 175,
+    "item_id": 250334,
+    "yield_qty": 1,
+    "role_note": "Raid/PvP Health Buff (61/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Wild Steelbloom",
+        "item_id": 3355
+      },
+      {
+        "qty": 1,
+        "name": "Goldthorn",
+        "item_id": 3821
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Great Rage Potion",
+    "profession": "Alchemy",
+    "category": "Warrior Potion",
+    "skill": 175,
+    "item_id": 5633,
+    "yield_qty": 1,
+    "role_note": "High-Vol Warrior/Druid (292/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Large Fang",
+        "item_id": 5637
+      },
+      {
+        "qty": 1,
+        "name": "Kingsblood",
+        "item_id": 3356
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Greater Mageblood Elixir",
+    "profession": "Alchemy",
+    "category": "Forever Elixir",
+    "skill": 175,
+    "item_id": 250341,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS MP5 Elixir \u2014 Healers & Casters",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Blindweed",
+        "item_id": 8839
+      },
+      {
+        "qty": 2,
+        "name": "Arthas' Tears",
+        "item_id": 8836
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Agility",
+    "profession": "Alchemy",
+    "category": "DPS Elixir",
+    "skill": 185,
+    "item_id": 8949,
+    "yield_qty": 1,
+    "role_note": "Lv 27\u201345 Melee/Hunter Staple (150/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Stranglekelp",
+        "item_id": 3820
+      },
+      {
+        "qty": 1,
+        "name": "Goldthorn",
+        "item_id": 3821
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Nature Protection Potion",
+    "profession": "Alchemy",
+    "category": "Resist Potion",
+    "skill": 190,
+    "item_id": 6052,
+    "yield_qty": 1,
+    "role_note": "High-Vol Dungeon/PvP Resist (199/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Liferoot",
+        "item_id": 3357
+      },
+      {
+        "qty": 1,
+        "name": "Stranglekelp",
+        "item_id": 3820
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Greater Defense",
+    "profession": "Alchemy",
+    "category": "Tank Elixir",
+    "skill": 195,
+    "item_id": 13445,
+    "yield_qty": 1,
+    "role_note": "High-Vol Tank/Leveling (328/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Wild Steelbloom",
+        "item_id": 3355
+      },
+      {
+        "qty": 1,
+        "name": "Goldthorn",
+        "item_id": 3821
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Frost Oil",
+    "profession": "Alchemy",
+    "category": "Weapon Oil",
+    "skill": 200,
+    "item_id": 3829,
+    "yield_qty": 1,
+    "role_note": "Quest & Raid Utility Oil (35/d)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Khadgar's Whisker",
+        "item_id": 3358
+      },
+      {
+        "qty": 2,
+        "name": "Wintersbite",
+        "item_id": 3819
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Greater Mana Potion",
+    "profession": "Alchemy",
+    "category": "Mana Potion",
+    "skill": 205,
+    "item_id": 6149,
+    "yield_qty": 1,
+    "role_note": "\u2605 Ultra-High Vol (913/d, 86% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Khadgar's Whisker",
+        "item_id": 3358
+      },
+      {
+        "qty": 1,
+        "name": "Goldthorn",
+        "item_id": 3821
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Viridian Dye",
+    "profession": "Alchemy",
+    "category": "Forever Reagent",
+    "skill": 220,
+    "item_id": 249431,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Forever Reagent \u2014 BiS Bags/Glider",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Stranglevine",
+        "item_id": 249274
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Arcane Elixir",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 235,
+    "item_id": 9155,
+    "yield_qty": 1,
+    "role_note": "Leveling / Budget \u2014 Pre-60 Casters",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Blindweed",
+        "item_id": 8839
+      },
+      {
+        "qty": 1,
+        "name": "Goldthorn",
+        "item_id": 3821
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Greater Intellect",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 235,
+    "item_id": 9179,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Raid Elixir \u2014 Casters/Healers",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Blindweed",
+        "item_id": 8839
+      },
+      {
+        "qty": 1,
+        "name": "Khadgar's Whisker",
+        "item_id": 3358
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Greater Agility",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 240,
+    "item_id": 9187,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Budget Elixir \u2014 Alts/Dungeons",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Sungrass",
+        "item_id": 8838
+      },
+      {
+        "qty": 1,
+        "name": "Goldthorn",
+        "item_id": 3821
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Gift of Arthas",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 240,
+    "item_id": 9088,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Utility \u2014 Tank Debuff Elixir",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Arthas' Tears",
+        "item_id": 8836
+      },
+      {
+        "qty": 1,
+        "name": "Blindweed",
+        "item_id": 8839
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Restorative Potion",
+    "profession": "Alchemy",
+    "category": "Combat Potion",
+    "skill": 240,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Dispel Pot \u2014 Progression",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Elemental Earth",
+        "item_id": 7067
+      },
+      {
+        "qty": 1,
+        "name": "Goldthorn",
+        "item_id": 3821
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Giants",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 245,
+    "item_id": 9206,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Elixir \u2014 War, Ret, Enh",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Sungrass",
+        "item_id": 8838
+      },
+      {
+        "qty": 1,
+        "name": "Gromsblood",
+        "item_id": 8846
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Greater Firepower",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 250,
+    "item_id": 21546,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Spec Elixir \u2014 Fire Mage",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Fire Oil",
+        "item_id": 6371
+      },
+      {
+        "qty": 3,
+        "name": "Firebloom",
+        "item_id": 4625
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Shadow Power",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 250,
+    "item_id": 9264,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Spec Elixir \u2014 Warlock, SPriest",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Ghost Mushroom",
+        "item_id": 8845
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of the Phalanx",
+    "profession": "Alchemy",
+    "category": "Forever Elixir",
+    "skill": 250,
+    "item_id": 250329,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Tank Elixir \u2014 Forever Tanks",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Golden Sansam",
+        "item_id": 13464
+      },
+      {
+        "qty": 4,
+        "name": "Sungrass",
+        "item_id": 8838
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Limited Invulnerability Potion",
+    "profession": "Alchemy",
+    "category": "Combat Potion",
+    "skill": 250,
+    "item_id": 3387,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Combat Pot \u2014 Threat Drop/AoE",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Blindweed",
+        "item_id": 8839
+      },
+      {
+        "qty": 1,
+        "name": "Ghost Mushroom",
+        "item_id": 8845
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Major Discolored Healing Potion",
+    "profession": "Alchemy",
+    "category": "Forever Potion",
+    "skill": 250,
+    "item_id": 241650,
+    "yield_qty": 1,
+    "role_note": "\u2605 Forever Raid/Skillup (98/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Plaguebloom",
+        "item_id": 13466
+      },
+      {
+        "qty": 1,
+        "name": "Murloc Eye",
+        "item_id": 730
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Mighty Rage Potion",
+    "profession": "Alchemy",
+    "category": "Combat Potion",
+    "skill": 255,
+    "item_id": 13442,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Combat Pot \u2014 Warriors",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Gromsblood",
+        "item_id": 8846
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Superior Defense",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 265,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Tank Elixir \u2014 All Tanks",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Stonescale Oil",
+        "item_id": 13423
+      },
+      {
+        "qty": 1,
+        "name": "Sungrass",
+        "item_id": 8838
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of the Sages",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 270,
+    "item_id": 13447,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Raid Elixir \u2014 Healers/Casters",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 2,
+        "name": "Plaguebloom",
+        "item_id": 13466
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Brute Force",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 275,
+    "item_id": 13453,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Tank/Melee Elixir \u2014 Str/Stam",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Gromsblood",
+        "item_id": 8846
+      },
+      {
+        "qty": 2,
+        "name": "Plaguebloom",
+        "item_id": 13466
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of Cunning",
+    "profession": "Alchemy",
+    "category": "Forever Elixir",
+    "skill": 275,
+    "item_id": 250328,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Raid Elixir \u2014 Forever Melee",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 2,
+        "name": "Gromsblood",
+        "item_id": 8846
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Legionite Bar",
+    "profession": "Alchemy",
+    "category": "Forever Transmute",
+    "skill": 275,
+    "item_id": 251290,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Forever CD \u2014 BiS Epic Crafts",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Heavy Thorium Bar",
+        "item_id": 251291
+      },
+      {
+        "qty": 1,
+        "name": "Fel Crystal",
+        "item_id": 248819
+      }
+    ]
+  },
+  {
+    "name": "Elixir of the Mongoose",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 280,
+    "item_id": 13452,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Elixir \u2014 All Physical DPS",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Mountain Silversage",
+        "item_id": 13465
+      },
+      {
+        "qty": 2,
+        "name": "Plaguebloom",
+        "item_id": 13466
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Elixir of the Owl",
+    "profession": "Alchemy",
+    "category": "Forever Elixir",
+    "skill": 280,
+    "item_id": 250337,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Raid Elixir \u2014 Forever Casters",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 2,
+        "name": "Mountain Silversage",
+        "item_id": 13465
+      },
+      {
+        "qty": 1,
+        "name": "Imbued Vial",
+        "item_id": 18256
+      }
+    ]
+  },
+  {
+    "name": "Potion of Beast Slaying",
+    "profession": "Alchemy",
+    "category": "Forever Potion",
+    "skill": 280,
+    "item_id": 250955,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Situational",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Gromsblood",
+        "item_id": 8846
+      },
+      {
+        "qty": 2,
+        "name": "Plaguebloom",
+        "item_id": 13466
+      },
+      {
+        "qty": 1,
+        "name": "Imbued Vial",
+        "item_id": 18256
+      }
+    ]
+  },
+  {
+    "name": "Greater Arcane Elixir",
+    "profession": "Alchemy",
+    "category": "Raid Elixir",
+    "skill": 285,
+    "item_id": 13454,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Elixir \u2014 All Caster DPS",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 1,
+        "name": "Mountain Silversage",
+        "item_id": 13465
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Living Action Potion",
+    "profession": "Alchemy",
+    "category": "Combat Potion",
+    "skill": 285,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS PvP & Raid Pot \u2014 Stun Break",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Icecap",
+        "item_id": 13467
+      },
+      {
+        "qty": 2,
+        "name": "Mountain Silversage",
+        "item_id": 13465
+      },
+      {
+        "qty": 2,
+        "name": "Heart of the Wild",
+        "item_id": 10286
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Greater Arcane Protection Potion",
+    "profession": "Alchemy",
+    "category": "Protection Potion",
+    "skill": 290,
+    "item_id": 13461,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Pot \u2014 Progression Bosses",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Dream Dust",
+        "item_id": 11176
+      },
+      {
+        "qty": 1,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Greater Fire Protection Potion",
+    "profession": "Alchemy",
+    "category": "Protection Potion",
+    "skill": 290,
+    "item_id": 13457,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Pot \u2014 Onyxia (Dec 9) & MC",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Elemental Fire",
+        "item_id": 7068
+      },
+      {
+        "qty": 1,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Greater Frost Protection Potion",
+    "profession": "Alchemy",
+    "category": "Protection Potion",
+    "skill": 290,
+    "item_id": 13456,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Pot \u2014 Progression & Naxx",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Elemental Water",
+        "item_id": 7070
+      },
+      {
+        "qty": 1,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Greater Nature Protection Potion",
+    "profession": "Alchemy",
+    "category": "Protection Potion",
+    "skill": 290,
+    "item_id": 13458,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Pot \u2014 Raid & Future AQ",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Elemental Earth",
+        "item_id": 7067
+      },
+      {
+        "qty": 1,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Greater Shadow Protection Potion",
+    "profession": "Alchemy",
+    "category": "Protection Potion",
+    "skill": 290,
+    "item_id": 13459,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Pot \u2014 Hyjal/Barrow (Dec 9)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Shadow Oil",
+        "item_id": 3824
+      },
+      {
+        "qty": 1,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Major Mana Potion",
+    "profession": "Alchemy",
+    "category": "Combat Potion",
+    "skill": 295,
+    "item_id": 13444,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Combat Pot \u2014 All Healers/Casters",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 2,
+        "name": "Icecap",
+        "item_id": 13467
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Flask of Chromatic Resistance",
+    "profession": "Alchemy",
+    "category": "Flask",
+    "skill": 300,
+    "item_id": 13513,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Staple \u2014 Niche Tank/Resist",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Icecap",
+        "item_id": 13467
+      },
+      {
+        "qty": 10,
+        "name": "Mountain Silversage",
+        "item_id": 13465
+      },
+      {
+        "qty": 1,
+        "name": "Black Lotus",
+        "item_id": 13468
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Flask of Distilled Wisdom",
+    "profession": "Alchemy",
+    "category": "Flask",
+    "skill": 300,
+    "item_id": 13511,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Flask \u2014 All 4 Healers",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 10,
+        "name": "Icecap",
+        "item_id": 13467
+      },
+      {
+        "qty": 1,
+        "name": "Black Lotus",
+        "item_id": 13468
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Flask of Supreme Power",
+    "profession": "Alchemy",
+    "category": "Flask",
+    "skill": 300,
+    "item_id": 13512,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Flask \u2014 All Caster DPS",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Dreamfoil",
+        "item_id": 13463
+      },
+      {
+        "qty": 10,
+        "name": "Mountain Silversage",
+        "item_id": 13465
+      },
+      {
+        "qty": 1,
+        "name": "Black Lotus",
+        "item_id": 13468
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Flask of the Titans",
+    "profession": "Alchemy",
+    "category": "Flask",
+    "skill": 300,
+    "item_id": 13510,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid Flask \u2014 All Tanks",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Gromsblood",
+        "item_id": 8846
+      },
+      {
+        "qty": 10,
+        "name": "Stonescale Oil",
+        "item_id": 13423
+      },
+      {
+        "qty": 1,
+        "name": "Black Lotus",
+        "item_id": 13468
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Heavy Grinding Stone",
+    "profession": "Blacksmithing",
+    "category": "Sub-Mat",
+    "skill": 125,
+    "item_id": 3486,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Sub-Mat (313/d, 74% Rate)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Heavy Stone",
+        "item_id": 2838
+      }
+    ]
+  },
+  {
+    "name": "Heavy Sharpening Stone",
+    "profession": "Blacksmithing",
+    "category": "Consumable",
+    "skill": 125,
+    "item_id": 2871,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 20\u201335 Weapon Buff (196/d, 66% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Heavy Stone",
+        "item_id": 2838
+      }
+    ]
+  },
+  {
+    "name": "Heavy Weightstone",
+    "profession": "Blacksmithing",
+    "category": "Consumable",
+    "skill": 125,
+    "item_id": 3241,
+    "yield_qty": 1,
+    "role_note": "Lv 20\u201335 Blunt Buff (127/d, 63% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Heavy Stone",
+        "item_id": 2838
+      },
+      {
+        "qty": 1,
+        "name": "Wool Cloth",
+        "item_id": 2592
+      }
+    ]
+  },
+  {
+    "name": "Iron Buckle",
+    "profession": "Blacksmithing",
+    "category": "Sub-Mat",
+    "skill": 150,
+    "item_id": 7071,
+    "yield_qty": 1,
+    "role_note": "\u2605 Cross-Prof Reagent (287/d, 57% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Iron Bar",
+        "item_id": 3575
+      }
+    ]
+  },
+  {
+    "name": "Iron Shield Spike",
+    "profession": "Blacksmithing",
+    "category": "Shield Mod",
+    "skill": 150,
+    "item_id": 6042,
+    "yield_qty": 1,
+    "role_note": "Tank/Paladin AoE Spike (34/d, 42% Rate)",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Iron Bar",
+        "item_id": 3575
+      },
+      {
+        "qty": 4,
+        "name": "Coarse Grinding Stone",
+        "item_id": 3478
+      }
+    ]
+  },
+  {
+    "name": "Shining Silver Breastplate",
+    "profession": "Blacksmithing",
+    "category": "BoE Mail",
+    "skill": 160,
+    "item_id": 2870,
+    "yield_qty": 1,
+    "role_note": "Lv 24\u201334 Tank/Twink Mail (16/d, 59% Rate)",
+    "reagents": [
+      {
+        "qty": 14,
+        "name": "Bronze Bar",
+        "item_id": 2841
+      },
+      {
+        "qty": 2,
+        "name": "Moss Agate",
+        "item_id": 1206
+      },
+      {
+        "qty": 2,
+        "name": "Lesser Moonstone",
+        "item_id": 1705
+      },
+      {
+        "qty": 2,
+        "name": "Iridescent Pearl",
+        "item_id": 5500
+      },
+      {
+        "qty": 4,
+        "name": "Silver Bar",
+        "item_id": 2842
+      }
+    ]
+  },
+  {
+    "name": "Green Iron Bracers",
+    "profession": "Blacksmithing",
+    "category": "BoE Mail",
+    "skill": 165,
+    "item_id": 3835,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Lv 28 Mail (144/d, 76% Rate)",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Iron Bar",
+        "item_id": 3575
+      },
+      {
+        "qty": 1,
+        "name": "Green Dye",
+        "item_id": 2605
+      }
+    ]
+  },
+  {
+    "name": "Moonsteel Broadsword",
+    "profession": "Blacksmithing",
+    "category": "BoE Weapon",
+    "skill": 180,
+    "item_id": 3853,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 31 Quest & Twink Sword (28/d, 70% Rate)",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Steel Bar",
+        "item_id": 3859
+      },
+      {
+        "qty": 2,
+        "name": "Strong Flux",
+        "item_id": 3466
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Grinding Stone",
+        "item_id": 3486
+      },
+      {
+        "qty": 3,
+        "name": "Lesser Moonstone",
+        "item_id": 1705
+      },
+      {
+        "qty": 3,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      }
+    ]
+  },
+  {
+    "name": "Steel Weapon Chain",
+    "profession": "Blacksmithing",
+    "category": "Weapon Mod",
+    "skill": 190,
+    "item_id": 6041,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 PvP Disarm Immunity (17/d, 45% Rate)",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Steel Bar",
+        "item_id": 3859
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Grinding Stone",
+        "item_id": 3486
+      },
+      {
+        "qty": 4,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      }
+    ]
+  },
+  {
+    "name": "Golden Skeleton Key",
+    "profession": "Blacksmithing",
+    "category": "Utility",
+    "skill": 200,
+    "item_id": 15870,
+    "yield_qty": 1,
+    "role_note": "Lockbox Opener Utility (14/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Gold Bar",
+        "item_id": 3577
+      },
+      {
+        "qty": 1,
+        "name": "Heavy Grinding Stone",
+        "item_id": 3486
+      }
+    ]
+  },
+  {
+    "name": "Inlaid Mithril Cylinder",
+    "profession": "Blacksmithing",
+    "category": "Sub-Mat / Quest",
+    "skill": 200,
+    "item_id": 9060,
+    "yield_qty": 1,
+    "role_note": "\u2605 Gnomish Eng Quest Item (36/d, 47% Rate)",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Mithril Bar",
+        "item_id": 3860
+      },
+      {
+        "qty": 1,
+        "name": "Gold Bar",
+        "item_id": 3577
+      },
+      {
+        "qty": 1,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      }
+    ]
+  },
+  {
+    "name": "Solid Grinding Stone",
+    "profession": "Blacksmithing",
+    "category": "Sub-Mat",
+    "skill": 200,
+    "item_id": 7966,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Sub-Mat (286/d, 66% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Solid Stone",
+        "item_id": 7912
+      }
+    ]
+  },
+  {
+    "name": "Solid Sharpening Stone",
+    "profession": "Blacksmithing",
+    "category": "Consumable",
+    "skill": 200,
+    "item_id": 7964,
+    "yield_qty": 1,
+    "role_note": "\u2605 Ultra-High Vol (758/d, 64% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Solid Stone",
+        "item_id": 7912
+      }
+    ]
+  },
+  {
+    "name": "Solid Weightstone",
+    "profession": "Blacksmithing",
+    "category": "Consumable",
+    "skill": 200,
+    "item_id": 7965,
+    "yield_qty": 1,
+    "role_note": "High-Vol Blunt Weapon Buff (159/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Solid Stone",
+        "item_id": 7912
+      },
+      {
+        "qty": 1,
+        "name": "Silk Cloth",
+        "item_id": 4306
+      }
+    ]
+  },
+  {
+    "name": "Steel Breastplate",
+    "profession": "Blacksmithing",
+    "category": "BoE Mail",
+    "skill": 200,
+    "item_id": 7963,
+    "yield_qty": 1,
+    "role_note": "Lv 35 Mail Chest (13/d, 57% Rate)",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Steel Bar",
+        "item_id": 3859
+      },
+      {
+        "qty": 3,
+        "name": "Heavy Grinding Stone",
+        "item_id": 3486
+      }
+    ]
+  },
+  {
+    "name": "Truesilver Rod",
+    "profession": "Blacksmithing",
+    "category": "Rod",
+    "skill": 200,
+    "item_id": 11144,
+    "yield_qty": 1,
+    "role_note": "Utility / Crafter \u2014 Enchanters",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      },
+      {
+        "qty": 1,
+        "name": "Solid Grinding Stone",
+        "item_id": 7966
+      }
+    ]
+  },
+  {
+    "name": "Truesilver Skeleton Key",
+    "profession": "Blacksmithing",
+    "category": "Utility",
+    "skill": 200,
+    "item_id": 15871,
+    "yield_qty": 1,
+    "role_note": "Utility / Niche \u2014 Lockpicking",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      },
+      {
+        "qty": 1,
+        "name": "Solid Grinding Stone",
+        "item_id": 7966
+      }
+    ]
+  },
+  {
+    "name": "Mithril Spurs",
+    "profession": "Blacksmithing",
+    "category": "Item Mod",
+    "skill": 210,
+    "item_id": 7969,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Mount Mod \u2014 All Classes",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Mithril Bar",
+        "item_id": 3860
+      },
+      {
+        "qty": 3,
+        "name": "Solid Grinding Stone",
+        "item_id": 7966
+      }
+    ]
+  },
+  {
+    "name": "Imperial Plate Belt",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 240,
+    "item_id": 12424,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter 60 Plate",
+    "reagents": [
+      {
+        "qty": 22,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 6,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 1,
+        "name": "Aquamarine",
+        "item_id": 7909
+      }
+    ]
+  },
+  {
+    "name": "Dense Sharpening Stone",
+    "profession": "Blacksmithing",
+    "category": "Consumable",
+    "skill": 250,
+    "item_id": 12404,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Staple \u2014 Budget Melee Stone",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Dense Stone",
+        "item_id": 12365
+      }
+    ]
+  },
+  {
+    "name": "Dense Weightstone",
+    "profession": "Blacksmithing",
+    "category": "Consumable",
+    "skill": 250,
+    "item_id": 12643,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Staple \u2014 Budget Mace Stone",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Dense Stone",
+        "item_id": 12365
+      },
+      {
+        "qty": 1,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Mithril Shield Spike",
+    "profession": "Blacksmithing",
+    "category": "Item Mod",
+    "skill": 250,
+    "item_id": 7967,
+    "yield_qty": 1,
+    "role_note": "Leveling / Alts \u2014 Mid-Level Tanks",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Mithril Bar",
+        "item_id": 3860
+      },
+      {
+        "qty": 2,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      },
+      {
+        "qty": 4,
+        "name": "Solid Grinding Stone",
+        "item_id": 7966
+      }
+    ]
+  },
+  {
+    "name": "Thorium Shield Spike",
+    "profession": "Blacksmithing",
+    "category": "Item Mod",
+    "skill": 250,
+    "item_id": 12645,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Shield Mod \u2014 Prot Tanks",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 4,
+        "name": "Dense Grinding Stone",
+        "item_id": 12644
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      }
+    ]
+  },
+  {
+    "name": "Thorium Poleaxe",
+    "profession": "Blacksmithing",
+    "category": "Forever BoE Weapon",
+    "skill": 260,
+    "item_id": 250615,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Budget BoE \u2014 Surv Hunter, Arms",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 6,
+        "name": "Heavy Thorium Bar",
+        "item_id": 251291
+      },
+      {
+        "qty": 10,
+        "name": "Azerothium Bar",
+        "item_id": 249726
+      },
+      {
+        "qty": 4,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 4,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      }
+    ]
+  },
+  {
+    "name": "Blessed Plate Belt",
+    "profession": "Blacksmithing",
+    "category": "Forever BoE Plate",
+    "skill": 270,
+    "item_id": 250592,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Forever Starter Plate",
+    "reagents": [
+      {
+        "qty": 18,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 1,
+        "name": "Blue Sapphire",
+        "item_id": 12361
+      },
+      {
+        "qty": 1,
+        "name": "Iron Buckle",
+        "item_id": 7071
+      },
+      {
+        "qty": 6,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      }
+    ]
+  },
+  {
+    "name": "Blessed Plate Leggings",
+    "profession": "Blacksmithing",
+    "category": "Forever BoE Plate",
+    "skill": 270,
+    "item_id": 250591,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Forever Starter Plate",
+    "reagents": [
+      {
+        "qty": 40,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 2,
+        "name": "Blue Sapphire",
+        "item_id": 12361
+      }
+    ]
+  },
+  {
+    "name": "Dark Iron Bracers",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 270,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC Fire Res) \u2014 Tanks",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Dark Iron Bar",
+        "item_id": 11371
+      },
+      {
+        "qty": 2,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Lava Core",
+        "item_id": null
+      }
+    ]
+  },
+  {
+    "name": "Arcanite Rod",
+    "profession": "Blacksmithing",
+    "category": "Rod",
+    "skill": 275,
+    "item_id": 16206,
+    "yield_qty": 1,
+    "role_note": "Utility / Crafter \u2014 Max Enchanters",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 1,
+        "name": "Dense Grinding Stone",
+        "item_id": 12644
+      }
+    ]
+  },
+  {
+    "name": "Arcanite Skeleton Key",
+    "profession": "Blacksmithing",
+    "category": "Utility",
+    "skill": 275,
+    "item_id": 15872,
+    "yield_qty": 1,
+    "role_note": "Utility / Niche \u2014 Scholo/Strat Doors",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 1,
+        "name": "Dense Grinding Stone",
+        "item_id": 12644
+      }
+    ]
+  },
+  {
+    "name": "Imperial Plate Chest",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 275,
+    "item_id": 12422,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter 60 Plate",
+    "reagents": [
+      {
+        "qty": 40,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 2,
+        "name": "Star Ruby",
+        "item_id": 7910
+      }
+    ]
+  },
+  {
+    "name": "Blessed Plate Chest",
+    "profession": "Blacksmithing",
+    "category": "Forever BoE Plate",
+    "skill": 280,
+    "item_id": 250594,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Forever Starter Plate",
+    "reagents": [
+      {
+        "qty": 36,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 2,
+        "name": "Blue Sapphire",
+        "item_id": 12361
+      }
+    ]
+  },
+  {
+    "name": "Whitesoul Helm",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 290,
+    "item_id": 12633,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter Holy/Prot Pal",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 4,
+        "name": "Enchanted Thorium Bar",
+        "item_id": 12655
+      },
+      {
+        "qty": 6,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      },
+      {
+        "qty": 6,
+        "name": "Gold Bar",
+        "item_id": 3577
+      },
+      {
+        "qty": 2,
+        "name": "Azerothian Diamond",
+        "item_id": 12800
+      }
+    ]
+  },
+  {
+    "name": "Arcanite Reaper",
+    "profession": "Blacksmithing",
+    "category": "BoE Weapon",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS (#2\u2013#3) \u2014 Arms War, Surv Hunter",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 6,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 2,
+        "name": "Dense Grinding Stone",
+        "item_id": 12644
+      }
+    ]
+  },
+  {
+    "name": "Dark Iron Boots",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC Fire Res) \u2014 Tanks",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Dark Iron Bar",
+        "item_id": 11371
+      },
+      {
+        "qty": 3,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 3,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Core Leather",
+        "item_id": null
+      }
+    ]
+  },
+  {
+    "name": "Elemental Sharpening Stone",
+    "profession": "Blacksmithing",
+    "category": "Consumable",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Consumable \u2014 All Melee DPS",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Elemental Earth",
+        "item_id": 7067
+      },
+      {
+        "qty": 3,
+        "name": "Dense Stone",
+        "item_id": 12365
+      }
+    ]
+  },
+  {
+    "name": "Enchanted Thorium Breastplate",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS \u2014 Prot Warrior, Prot Pal",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 24,
+        "name": "Enchanted Thorium Bar",
+        "item_id": 12655
+      },
+      {
+        "qty": 4,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 4,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 2,
+        "name": "Huge Emerald",
+        "item_id": 12364
+      },
+      {
+        "qty": 2,
+        "name": "Azerothian Diamond",
+        "item_id": 12800
+      }
+    ]
+  },
+  {
+    "name": "Enchanted Thorium Helm",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 300,
+    "item_id": 12620,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS \u2014 Prot Warrior, Prot Pal",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 16,
+        "name": "Enchanted Thorium Bar",
+        "item_id": 12655
+      },
+      {
+        "qty": 6,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 2,
+        "name": "Large Opal",
+        "item_id": 12799
+      },
+      {
+        "qty": 1,
+        "name": "Azerothian Diamond",
+        "item_id": 12800
+      }
+    ]
+  },
+  {
+    "name": "Enchanted Thorium Leggings",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS (#1 BoE) \u2014 Prot Warrior/Pal",
+    "reagents": [
+      {
+        "qty": 10,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 20,
+        "name": "Enchanted Thorium Bar",
+        "item_id": 12655
+      },
+      {
+        "qty": 6,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 2,
+        "name": "Blue Sapphire",
+        "item_id": 12361
+      },
+      {
+        "qty": 1,
+        "name": "Huge Emerald",
+        "item_id": 12364
+      }
+    ]
+  },
+  {
+    "name": "Lionheart Helm",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 300,
+    "item_id": 12640,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Arms/Fury Warrior; #2 Prot",
+    "reagents": [
+      {
+        "qty": 80,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 12,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 40,
+        "name": "Wicked Claw",
+        "item_id": 8146
+      },
+      {
+        "qty": 10,
+        "name": "Blue Sapphire",
+        "item_id": 12361
+      },
+      {
+        "qty": 4,
+        "name": "Azerothian Diamond",
+        "item_id": 12800
+      }
+    ]
+  },
+  {
+    "name": "Nightfall",
+    "profession": "Blacksmithing",
+    "category": "BoE Weapon",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (#1 BiS MC) \u2014 Raid Utility",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 5,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 10,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 12,
+        "name": "Dark Iron Bar",
+        "item_id": 11371
+      },
+      {
+        "qty": 4,
+        "name": "Huge Emerald",
+        "item_id": 12364
+      }
+    ]
+  },
+  {
+    "name": "Stalwart Helm",
+    "profession": "Blacksmithing",
+    "category": "Forever BoE Plate",
+    "skill": 300,
+    "item_id": 250599,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Ret Paladin, Shockadin",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Legionite Bar",
+        "item_id": 251290
+      },
+      {
+        "qty": 80,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 10,
+        "name": "Star Ruby",
+        "item_id": 7910
+      },
+      {
+        "qty": 4,
+        "name": "Azerothian Diamond",
+        "item_id": 12800
+      },
+      {
+        "qty": 20,
+        "name": "Black Pearl",
+        "item_id": 7971
+      }
+    ]
+  },
+  {
+    "name": "Stronghold Gauntlets",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 300,
+    "item_id": 12639,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BoE BiS \u2014 Prot Warrior",
+    "reagents": [
+      {
+        "qty": 15,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 20,
+        "name": "Enchanted Thorium Bar",
+        "item_id": 12655
+      },
+      {
+        "qty": 10,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 4,
+        "name": "Large Opal",
+        "item_id": 12799
+      },
+      {
+        "qty": 4,
+        "name": "Blue Sapphire",
+        "item_id": 12361
+      }
+    ]
+  },
+  {
+    "name": "Titanic Leggings",
+    "profession": "Blacksmithing",
+    "category": "BoE Plate",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (#1 BiS AQ) \u2014 Fury/Arms",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 20,
+        "name": "Enchanted Thorium Bar",
+        "item_id": 12655
+      },
+      {
+        "qty": 10,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 2,
+        "name": "Flask of the Titans",
+        "item_id": 13510
+      }
+    ]
+  },
+  {
+    "name": "Savory Deviate Delight",
+    "profession": "Cooking",
+    "category": "Fun / PvP Food",
+    "skill": 85,
+    "item_id": 6657,
+    "yield_qty": 1,
+    "role_note": "Evergreen Novelty (365/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Deviate Fish",
+        "item_id": 6522
+      },
+      {
+        "qty": 1,
+        "name": "Mild Spices",
+        "item_id": 2678
+      }
+    ]
+  },
+  {
+    "name": "Goblin Deviled Clams",
+    "profession": "Cooking",
+    "category": "Leveling Food",
+    "skill": 125,
+    "item_id": 5527,
+    "yield_qty": 1,
+    "role_note": "High-Vol Lv 25\u201340 Food (532/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Tangy Clam Meat",
+        "item_id": 5504
+      },
+      {
+        "qty": 1,
+        "name": "Hot Spices",
+        "item_id": 2692
+      }
+    ]
+  },
+  {
+    "name": "Curiously Tasty Omelet",
+    "profession": "Cooking",
+    "category": "Leveling Food",
+    "skill": 130,
+    "item_id": 3665,
+    "yield_qty": 1,
+    "role_note": "Lv 20\u201335 Leveling Staple (242/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raptor Egg",
+        "item_id": 3685
+      },
+      {
+        "qty": 1,
+        "name": "Hot Spices",
+        "item_id": 2692
+      }
+    ]
+  },
+  {
+    "name": "Mithril Head Trout",
+    "profession": "Cooking",
+    "category": "Leveling Food",
+    "skill": 175,
+    "item_id": 8364,
+    "yield_qty": 1,
+    "role_note": "High-Vol Lv 25\u201345 Food (968/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Mithril Head Trout",
+        "item_id": 8365
+      }
+    ]
+  },
+  {
+    "name": "Sagefish Delight",
+    "profession": "Cooking",
+    "category": "Caster Food",
+    "skill": 175,
+    "item_id": 21217,
+    "yield_qty": 1,
+    "role_note": "Mid-Level Caster MP5 (196/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Greater Sagefish",
+        "item_id": 21153
+      },
+      {
+        "qty": 1,
+        "name": "Hot Spices",
+        "item_id": 2692
+      }
+    ]
+  },
+  {
+    "name": "Spider Sausage",
+    "profession": "Cooking",
+    "category": "Stamina Food",
+    "skill": 200,
+    "item_id": 17222,
+    "yield_qty": 1,
+    "role_note": "Mid-Level Stam Food (+15 Stam)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "White Spider Meat",
+        "item_id": 12205
+      }
+    ]
+  },
+  {
+    "name": "Filet of Redgill",
+    "profession": "Cooking",
+    "category": "Fish Food",
+    "skill": 225,
+    "item_id": 13930,
+    "yield_qty": 1,
+    "role_note": "Ultra-High Vol (1,077/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Redgill",
+        "item_id": 13758
+      }
+    ]
+  },
+  {
+    "name": "Monster Omelet",
+    "profession": "Cooking",
+    "category": "Leveling Food",
+    "skill": 225,
+    "item_id": 12218,
+    "yield_qty": 1,
+    "role_note": "Leveling Stam/Spi Food",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Giant Egg",
+        "item_id": 12207
+      },
+      {
+        "qty": 2,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Spotted Yellowtail",
+    "profession": "Cooking",
+    "category": "Fish Food",
+    "skill": 225,
+    "item_id": 6887,
+    "yield_qty": 1,
+    "role_note": "Ultra-High Vol (2,039/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Spotted Yellowtail",
+        "item_id": 4603
+      }
+    ]
+  },
+  {
+    "name": "Tender Wolf Steak",
+    "profession": "Cooking",
+    "category": "Leveling Food",
+    "skill": 225,
+    "item_id": 18045,
+    "yield_qty": 1,
+    "role_note": "High-Vol Leveling Food (304/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Tender Wolf Meat",
+        "item_id": 12208
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Grilled Squid",
+    "profession": "Cooking",
+    "category": "Raid Food",
+    "skill": 240,
+    "item_id": 13928,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Food \u2014 Agility Staple",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Winter Squid",
+        "item_id": 13755
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Nightfin Soup",
+    "profession": "Cooking",
+    "category": "Raid Food",
+    "skill": 250,
+    "item_id": 13931,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Caster Food \u2014 Spell Dmg/MP5",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Nightfin Snapper",
+        "item_id": 13759
+      },
+      {
+        "qty": 1,
+        "name": "Refreshing Spring Water",
+        "item_id": 159
+      }
+    ]
+  },
+  {
+    "name": "Poached Sunscale Salmon",
+    "profession": "Cooking",
+    "category": "Raid Food",
+    "skill": 250,
+    "item_id": 13932,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Physical Food (418/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Sunscale Salmon",
+        "item_id": 13760
+      }
+    ]
+  },
+  {
+    "name": "Baked Salmon",
+    "profession": "Cooking",
+    "category": "Endgame Food",
+    "skill": 275,
+    "item_id": 13935,
+    "yield_qty": 1,
+    "role_note": "High-Vol Recovery Food (664/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Whitescale Salmon",
+        "item_id": 13889
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Bear Bruscitti",
+    "profession": "Cooking",
+    "category": "Forever Raid Food",
+    "skill": 275,
+    "item_id": 250070,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Raid Food \u2014 +20 Str (Forever)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Big Bear Meat",
+        "item_id": 3730
+      },
+      {
+        "qty": 3,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Flank au Poivre",
+    "profession": "Cooking",
+    "category": "Forever Raid Food",
+    "skill": 275,
+    "item_id": 250069,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Raid Food \u2014 +20 Agi (Forever)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Red Wolf Meat",
+        "item_id": 12203
+      },
+      {
+        "qty": 3,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Lobster Stew",
+    "profession": "Cooking",
+    "category": "Endgame Food",
+    "skill": 275,
+    "item_id": 13933,
+    "yield_qty": 1,
+    "role_note": "High-Vol Recovery Food (405/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Darkclaw Lobster",
+        "item_id": 13888
+      },
+      {
+        "qty": 1,
+        "name": "Refreshing Spring Water",
+        "item_id": 159
+      }
+    ]
+  },
+  {
+    "name": "Mightfish Steak",
+    "profession": "Cooking",
+    "category": "Endgame Food",
+    "skill": 275,
+    "item_id": 13934,
+    "yield_qty": 1,
+    "role_note": "Leveling / Raid Stam Food",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Glossy Mightfish",
+        "item_id": 13754
+      },
+      {
+        "qty": 1,
+        "name": "Hot Spices",
+        "item_id": 2692
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Plated Armorfish",
+    "profession": "Cooking",
+    "category": "Forever Tank Food",
+    "skill": 275,
+    "item_id": 286152,
+    "yield_qty": 1,
+    "role_note": "\u2605 Tank BiS \u2014 +150 Armor (Forever)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Raw Plated Armorfish",
+        "item_id": 13890
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Runn Tum Tuber Surprise",
+    "profession": "Cooking",
+    "category": "Caster Food",
+    "skill": 275,
+    "item_id": 18254,
+    "yield_qty": 1,
+    "role_note": "\u2605 Caster Staple \u2014 +10 Int",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Runn Tum Tuber",
+        "item_id": 18255
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Savory Turtle Stew",
+    "profession": "Cooking",
+    "category": "Forever Raid Food",
+    "skill": 275,
+    "item_id": 250068,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Raid Food \u2014 +20 Stam (Forever)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Turtle Meat",
+        "item_id": 3712
+      },
+      {
+        "qty": 3,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Steaming Stag Steak",
+    "profession": "Cooking",
+    "category": "Forever Raid Food",
+    "skill": 275,
+    "item_id": 250071,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Raid Food \u2014 +20 Str (Forever)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Stag Meat",
+        "item_id": 5471
+      },
+      {
+        "qty": 4,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Swiftstrike Steak",
+    "profession": "Cooking",
+    "category": "Forever Raid Food",
+    "skill": 275,
+    "item_id": 250072,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Raid Food \u2014 +20 Agi (Forever)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Tiger Meat",
+        "item_id": 12202
+      },
+      {
+        "qty": 2,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Smoked Desert Dumplings",
+    "profession": "Cooking",
+    "category": "Raid Food",
+    "skill": 285,
+    "item_id": 20452,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Staple \u2014 +20 Str",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Sandworm Meat",
+        "item_id": 20424
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      }
+    ]
+  },
+  {
+    "name": "Minor Wizard Oil",
+    "profession": "Enchanting",
+    "category": "Weapon Oil",
+    "skill": 45,
+    "item_id": 20744,
+    "yield_qty": 1,
+    "role_note": "Lv 5\u201330 Caster Oil (70/d, 59% Rate)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Strange Dust",
+        "item_id": 10940
+      },
+      {
+        "qty": 1,
+        "name": "Maple Seed",
+        "item_id": 17034
+      },
+      {
+        "qty": 1,
+        "name": "Empty Vial",
+        "item_id": 3371
+      }
+    ]
+  },
+  {
+    "name": "Minor Mana Oil",
+    "profession": "Enchanting",
+    "category": "Weapon Oil",
+    "skill": 150,
+    "item_id": 20745,
+    "yield_qty": 1,
+    "role_note": "Lv 20\u201345 Healer/Caster Oil (84/d, 46% Rate)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Soul Dust",
+        "item_id": 11083
+      },
+      {
+        "qty": 1,
+        "name": "Maple Seed",
+        "item_id": 17034
+      },
+      {
+        "qty": 1,
+        "name": "Empty Vial",
+        "item_id": 3371
+      }
+    ]
+  },
+  {
+    "name": "Lesser Mystic Wand",
+    "profession": "Enchanting",
+    "category": "BoE Wand",
+    "skill": 155,
+    "item_id": 11289,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 25 Caster Wand (15/d, 43% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Star Wood",
+        "item_id": 11291
+      },
+      {
+        "qty": 1,
+        "name": "Lesser Mystic Essence",
+        "item_id": 11134
+      }
+    ]
+  },
+  {
+    "name": "Greater Mystic Wand",
+    "profession": "Enchanting",
+    "category": "BoE Wand",
+    "skill": 175,
+    "item_id": 217287,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Lv 30 Priest/Mage/Lock Wand (19/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Star Wood",
+        "item_id": 11291
+      },
+      {
+        "qty": 1,
+        "name": "Greater Mystic Essence",
+        "item_id": 11135
+      }
+    ]
+  },
+  {
+    "name": "Lesser Wizard Oil",
+    "profession": "Enchanting",
+    "category": "Weapon Oil",
+    "skill": 200,
+    "item_id": 20746,
+    "yield_qty": 1,
+    "role_note": "Leveling / Alts \u2014 Mid-Level Casters",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Vision Dust",
+        "item_id": 11137
+      },
+      {
+        "qty": 2,
+        "name": "Stranglekelp",
+        "item_id": 3820
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Enchanted Leather",
+    "profession": "Enchanting",
+    "category": "Reagent",
+    "skill": 250,
+    "item_id": 12810,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Reagent \u2014 BiS LW Epics",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 1,
+        "name": "Lesser Eternal Essence",
+        "item_id": 16202
+      }
+    ]
+  },
+  {
+    "name": "Enchanted Thorium Bar",
+    "profession": "Enchanting",
+    "category": "Reagent",
+    "skill": 250,
+    "item_id": 12655,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Reagent \u2014 BiS Tank/Melee Plate",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 3,
+        "name": "Dream Dust",
+        "item_id": 11176
+      }
+    ]
+  },
+  {
+    "name": "Lesser Mana Oil",
+    "profession": "Enchanting",
+    "category": "Weapon Oil",
+    "skill": 250,
+    "item_id": 20747,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Budget Oil \u2014 Dungeon Healers",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Dream Dust",
+        "item_id": 11176
+      },
+      {
+        "qty": 2,
+        "name": "Purple Lotus",
+        "item_id": 8831
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Wizard Oil",
+    "profession": "Enchanting",
+    "category": "Weapon Oil",
+    "skill": 275,
+    "item_id": 20750,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Budget Oil \u2014 Dungeon Casters",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Illusion Dust",
+        "item_id": 16204
+      },
+      {
+        "qty": 2,
+        "name": "Firebloom",
+        "item_id": 4625
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Brilliant Mana Oil",
+    "profession": "Enchanting",
+    "category": "Weapon Oil",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Consumable \u2014 All 4 Healers",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Large Brilliant Shard",
+        "item_id": 14344
+      },
+      {
+        "qty": 3,
+        "name": "Purple Lotus",
+        "item_id": 8831
+      },
+      {
+        "qty": 1,
+        "name": "Imbued Vial",
+        "item_id": 18256
+      }
+    ]
+  },
+  {
+    "name": "Brilliant Wizard Oil",
+    "profession": "Enchanting",
+    "category": "Weapon Oil",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Consumable \u2014 All Caster DPS",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Large Brilliant Shard",
+        "item_id": 14344
+      },
+      {
+        "qty": 3,
+        "name": "Firebloom",
+        "item_id": 4625
+      },
+      {
+        "qty": 1,
+        "name": "Imbued Vial",
+        "item_id": 18256
+      }
+    ]
+  },
+  {
+    "name": "Heavy Blasting Powder",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 125,
+    "item_id": 4377,
+    "yield_qty": 1,
+    "role_note": "\u2605 Ultra-High Vol Sub-Mat (501/d, 78% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Heavy Stone",
+        "item_id": 2838
+      }
+    ]
+  },
+  {
+    "name": "Whirring Bronze Gizmo",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 125,
+    "item_id": 4375,
+    "yield_qty": 1,
+    "role_note": "High-Vol Sub-Mat (177/d, 64% Rate)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Bronze Bar",
+        "item_id": 2841
+      },
+      {
+        "qty": 1,
+        "name": "Wool Cloth",
+        "item_id": 2592
+      }
+    ]
+  },
+  {
+    "name": "Bronze Framework",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 145,
+    "item_id": 4382,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Sub-Mat (280/d, 66% Rate)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Bronze Bar",
+        "item_id": 2841
+      },
+      {
+        "qty": 1,
+        "name": "Medium Leather",
+        "item_id": 2319
+      },
+      {
+        "qty": 1,
+        "name": "Wool Cloth",
+        "item_id": 2592
+      }
+    ]
+  },
+  {
+    "name": "Aquadynamic Fish Attractor",
+    "profession": "Engineering",
+    "category": "Fishing Lure (x3)",
+    "skill": 150,
+    "item_id": 6533,
+    "yield_qty": 3,
+    "role_note": "\u2605 #1 Fishing Lure (300/d, Cost = 1/3)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Bronze Bar",
+        "item_id": 2841
+      },
+      {
+        "qty": 1,
+        "name": "Nightcrawlers",
+        "item_id": 6530
+      },
+      {
+        "qty": 1,
+        "name": "Coarse Blasting Powder",
+        "item_id": 4364
+      }
+    ]
+  },
+  {
+    "name": "Explosive Sheep",
+    "profession": "Engineering",
+    "category": "Gadget",
+    "skill": 150,
+    "item_id": 4384,
+    "yield_qty": 1,
+    "role_note": "Quest & PvP Gadget (56/d, 50% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Bronze Framework",
+        "item_id": 4382
+      },
+      {
+        "qty": 1,
+        "name": "Whirring Bronze Gizmo",
+        "item_id": 4375
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Blasting Powder",
+        "item_id": 4377
+      },
+      {
+        "qty": 2,
+        "name": "Wool Cloth",
+        "item_id": 2592
+      }
+    ]
+  },
+  {
+    "name": "Gold Power Core",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 150,
+    "item_id": 10558,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Gadget Part (231/d, 48% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Gold Bar",
+        "item_id": 3577
+      }
+    ]
+  },
+  {
+    "name": "Iron Strut",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 160,
+    "item_id": 4387,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Sub-Mat (522/d, 73% Rate)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Iron Bar",
+        "item_id": 3575
+      }
+    ]
+  },
+  {
+    "name": "Gyrochronatom",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 170,
+    "item_id": 4389,
+    "yield_qty": 1,
+    "role_note": "Quest & Gadget Part (63/d, 44% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Iron Bar",
+        "item_id": 3575
+      },
+      {
+        "qty": 1,
+        "name": "Gold Power Core",
+        "item_id": 10558
+      }
+    ]
+  },
+  {
+    "name": "Iron Grenade",
+    "profession": "Engineering",
+    "category": "PvP / Utility (x2)",
+    "skill": 175,
+    "item_id": 4390,
+    "yield_qty": 2,
+    "role_note": "\u2605 #1 Budget PvP Stun (278/d, Cost = 1/2)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Iron Bar",
+        "item_id": 3575
+      },
+      {
+        "qty": 1,
+        "name": "Heavy Blasting Powder",
+        "item_id": 4377
+      },
+      {
+        "qty": 1,
+        "name": "Silk Cloth",
+        "item_id": 4306
+      }
+    ]
+  },
+  {
+    "name": "Solid Blasting Powder",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 175,
+    "item_id": 10505,
+    "yield_qty": 1,
+    "role_note": "\u2605 Ultra-High Vol Sub-Mat (744/d, 67% Rate)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Solid Stone",
+        "item_id": 7912
+      }
+    ]
+  },
+  {
+    "name": "Accurate Scope",
+    "profession": "Engineering",
+    "category": "Weapon Scope",
+    "skill": 180,
+    "item_id": 4407,
+    "yield_qty": 1,
+    "role_note": "Lv 20\u201339 Hunter Scope",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Bronze Tube",
+        "item_id": 4371
+      },
+      {
+        "qty": 1,
+        "name": "Jade",
+        "item_id": 1529
+      },
+      {
+        "qty": 1,
+        "name": "Citrine",
+        "item_id": 3864
+      }
+    ]
+  },
+  {
+    "name": "Big Iron Bomb",
+    "profession": "Engineering",
+    "category": "Explosive (x2)",
+    "skill": 190,
+    "item_id": 4394,
+    "yield_qty": 2,
+    "role_note": "Mid-Level PvP Bomb (78/d, Cost = 1/2)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Iron Bar",
+        "item_id": 3575
+      },
+      {
+        "qty": 3,
+        "name": "Heavy Blasting Powder",
+        "item_id": 4377
+      },
+      {
+        "qty": 1,
+        "name": "Silver Contact",
+        "item_id": 4404
+      }
+    ]
+  },
+  {
+    "name": "Mithril Tube",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 195,
+    "item_id": 10559,
+    "yield_qty": 1,
+    "role_note": "\u2605 Quest & Scope Part (123/d, 52% Rate)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Mithril Bar",
+        "item_id": 3860
+      }
+    ]
+  },
+  {
+    "name": "Unstable Trigger",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 200,
+    "item_id": 10560,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Leveling Part (173/d, 63% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mithril Bar",
+        "item_id": 3860
+      },
+      {
+        "qty": 1,
+        "name": "Mageweave Cloth",
+        "item_id": 4338
+      },
+      {
+        "qty": 1,
+        "name": "Solid Blasting Powder",
+        "item_id": 10505
+      }
+    ]
+  },
+  {
+    "name": "Goblin Sapper Charge",
+    "profession": "Engineering",
+    "category": "Explosive",
+    "skill": 205,
+    "item_id": 10646,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid AoE \u2014 All Raid Engineers",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mageweave Cloth",
+        "item_id": 4338
+      },
+      {
+        "qty": 3,
+        "name": "Solid Blasting Powder",
+        "item_id": 10505
+      },
+      {
+        "qty": 1,
+        "name": "Unstable Trigger",
+        "item_id": 10560
+      }
+    ]
+  },
+  {
+    "name": "Deadly Scope",
+    "profession": "Engineering",
+    "category": "Weapon Scope",
+    "skill": 210,
+    "item_id": 10546,
+    "yield_qty": 1,
+    "role_note": "Lv 30\u201355 Hunter Scope",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mithril Tube",
+        "item_id": 10559
+      },
+      {
+        "qty": 2,
+        "name": "Aquamarine",
+        "item_id": 7909
+      },
+      {
+        "qty": 2,
+        "name": "Thick Leather",
+        "item_id": 4304
+      }
+    ]
+  },
+  {
+    "name": "Mithril Casing",
+    "profession": "Engineering",
+    "category": "Sub-Mat",
+    "skill": 215,
+    "item_id": 10561,
+    "yield_qty": 1,
+    "role_note": "High-Vol Leveling Part (124/d, 61% Rate)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Mithril Bar",
+        "item_id": 3860
+      }
+    ]
+  },
+  {
+    "name": "Mithril Frag Bomb",
+    "profession": "Engineering",
+    "category": "Explosive",
+    "skill": 215,
+    "item_id": 10514,
+    "yield_qty": 1,
+    "role_note": "Leveling / Alts \u2014 Mid-Level PvP",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mithril Casing",
+        "item_id": 10561
+      },
+      {
+        "qty": 1,
+        "name": "Unstable Trigger",
+        "item_id": 10560
+      },
+      {
+        "qty": 1,
+        "name": "Solid Blasting Powder",
+        "item_id": 10505
+      }
+    ]
+  },
+  {
+    "name": "Sniper Scope",
+    "profession": "Engineering",
+    "category": "Scope",
+    "skill": 240,
+    "item_id": 10548,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Scope \u2014 All 3 Hunter Specs",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mithril Tube",
+        "item_id": 10559
+      },
+      {
+        "qty": 1,
+        "name": "Star Ruby",
+        "item_id": 7910
+      },
+      {
+        "qty": 2,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      }
+    ]
+  },
+  {
+    "name": "Dense Blasting Powder",
+    "profession": "Engineering",
+    "category": "Part",
+    "skill": 250,
+    "item_id": 15992,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Eng Part \u2014 All Explosives",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Dense Stone",
+        "item_id": 12365
+      }
+    ]
+  },
+  {
+    "name": "Dense Dynamite",
+    "profession": "Engineering",
+    "category": "Explosive",
+    "skill": 250,
+    "item_id": 18641,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Raid AoE \u2014 All Raid Engineers",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Dense Blasting Powder",
+        "item_id": 15992
+      },
+      {
+        "qty": 3,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Thorium Grenade",
+    "profession": "Engineering",
+    "category": "Explosive",
+    "skill": 260,
+    "item_id": 15993,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 PvP & Raid Utility \u2014 Engineers",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Thorium Widget",
+        "item_id": 15994
+      },
+      {
+        "qty": 3,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 3,
+        "name": "Dense Blasting Powder",
+        "item_id": 15992
+      },
+      {
+        "qty": 3,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Thorium Rifle",
+    "profession": "Engineering",
+    "category": "BoE Weapon",
+    "skill": 260,
+    "item_id": 15995,
+    "yield_qty": 1,
+    "role_note": "Leveling / Alts \u2014 Lv 47 Gun",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Mithril Bar",
+        "item_id": 3860
+      },
+      {
+        "qty": 2,
+        "name": "Mithril Casing",
+        "item_id": 10561
+      },
+      {
+        "qty": 2,
+        "name": "Thorium Widget",
+        "item_id": 15994
+      },
+      {
+        "qty": 2,
+        "name": "Thorium Tube",
+        "item_id": 16000
+      },
+      {
+        "qty": 2,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      }
+    ]
+  },
+  {
+    "name": "Thorium Widget",
+    "profession": "Engineering",
+    "category": "Part",
+    "skill": 260,
+    "item_id": 15994,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Eng Part \u2014 Grenades & Camp",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 1,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Truesilver Transformer",
+    "profession": "Engineering",
+    "category": "Part",
+    "skill": 260,
+    "item_id": 18631,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Eng Part \u2014 Jumper Cables",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      },
+      {
+        "qty": 2,
+        "name": "Elemental Earth",
+        "item_id": 7067
+      },
+      {
+        "qty": 1,
+        "name": "Elemental Air",
+        "item_id": 7069
+      }
+    ]
+  },
+  {
+    "name": "Goblin Jumper Cables XL",
+    "profession": "Engineering",
+    "category": "Gadget",
+    "skill": 265,
+    "item_id": 18587,
+    "yield_qty": 1,
+    "role_note": "Utility / Niche \u2014 Raid Wipe Recovery",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Thorium Widget",
+        "item_id": 15994
+      },
+      {
+        "qty": 2,
+        "name": "Truesilver Transformer",
+        "item_id": 18631
+      },
+      {
+        "qty": 2,
+        "name": "Fused Wiring",
+        "item_id": 7191
+      },
+      {
+        "qty": 2,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      },
+      {
+        "qty": 2,
+        "name": "Star Ruby",
+        "item_id": 7910
+      }
+    ]
+  },
+  {
+    "name": "Masterwork Target Dummy",
+    "profession": "Engineering",
+    "category": "Gadget",
+    "skill": 275,
+    "item_id": 16023,
+    "yield_qty": 1,
+    "role_note": "Utility / Niche \u2014 Raid/Solo Save",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mithril Casing",
+        "item_id": 10561
+      },
+      {
+        "qty": 2,
+        "name": "Thorium Tube",
+        "item_id": 16000
+      },
+      {
+        "qty": 4,
+        "name": "Thorium Widget",
+        "item_id": 15994
+      },
+      {
+        "qty": 2,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      },
+      {
+        "qty": 2,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 4,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Thorium Tube",
+    "profession": "Engineering",
+    "category": "Part",
+    "skill": 275,
+    "item_id": 16000,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Eng Part \u2014 Guns & Scopes",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      }
+    ]
+  },
+  {
+    "name": "Dark Iron Bomb",
+    "profession": "Engineering",
+    "category": "Explosive",
+    "skill": 285,
+    "item_id": 16005,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 PvP & Raid Utility \u2014 Engineers",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Thorium Widget",
+        "item_id": 15994
+      },
+      {
+        "qty": 1,
+        "name": "Dark Iron Bar",
+        "item_id": 11371
+      },
+      {
+        "qty": 3,
+        "name": "Dense Blasting Powder",
+        "item_id": 15992
+      },
+      {
+        "qty": 3,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Delicate Arcanite Converter",
+    "profession": "Engineering",
+    "category": "Part",
+    "skill": 285,
+    "item_id": 16006,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Eng Part \u2014 High-End Crafts",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 1,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Thorium Shells",
+    "profession": "Engineering",
+    "category": "Ammo",
+    "skill": 285,
+    "item_id": 15997,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1\u2013#2 Ammo \u2014 Gun Hunters",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 1,
+        "name": "Dense Blasting Powder",
+        "item_id": 15992
+      }
+    ]
+  },
+  {
+    "name": "Arcane Bomb",
+    "profession": "Engineering",
+    "category": "Explosive",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 PvP & Raid Utility \u2014 Engineers",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Delicate Arcanite Converter",
+        "item_id": 16006
+      },
+      {
+        "qty": 3,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 1,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Arcanite Dragonling",
+    "profession": "Engineering",
+    "category": "BoE Trinket",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Raid Utility \u2014 Fire Casters",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mithril Mechanical Dragonling",
+        "item_id": 10576
+      },
+      {
+        "qty": 8,
+        "name": "Delicate Arcanite Converter",
+        "item_id": 16006
+      },
+      {
+        "qty": 10,
+        "name": "Enchanted Thorium Bar",
+        "item_id": 12655
+      },
+      {
+        "qty": 6,
+        "name": "Thorium Widget",
+        "item_id": 15994
+      },
+      {
+        "qty": 4,
+        "name": "Gold Power Core",
+        "item_id": 10558
+      },
+      {
+        "qty": 6,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      }
+    ]
+  },
+  {
+    "name": "Biznicks 247x128 Accurascope",
+    "profession": "Engineering",
+    "category": "Scope",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (#1 BiS MC) \u2014 Hit Scope",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 4,
+        "name": "Delicate Arcanite Converter",
+        "item_id": 16006
+      },
+      {
+        "qty": 6,
+        "name": "Dark Iron Bar",
+        "item_id": 11371
+      },
+      {
+        "qty": 1,
+        "name": "Thorium Tube",
+        "item_id": 16000
+      }
+    ]
+  },
+  {
+    "name": "Bloodvine Goggles",
+    "profession": "Engineering",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (ZG) \u2014 Eng Casters",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bloodvine",
+        "item_id": null
+      },
+      {
+        "qty": 5,
+        "name": "Souldarite",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Delicate Arcanite Converter",
+        "item_id": 16006
+      },
+      {
+        "qty": 8,
+        "name": "Powerful Mojo",
+        "item_id": 12804
+      },
+      {
+        "qty": 4,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      }
+    ]
+  },
+  {
+    "name": "Bloodvine Lens",
+    "profession": "Engineering",
+    "category": "BoE Leather",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (ZG) \u2014 Eng Leather",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Bloodvine",
+        "item_id": null
+      },
+      {
+        "qty": 5,
+        "name": "Souldarite",
+        "item_id": null
+      },
+      {
+        "qty": 1,
+        "name": "Delicate Arcanite Converter",
+        "item_id": 16006
+      },
+      {
+        "qty": 8,
+        "name": "Powerful Mojo",
+        "item_id": 12804
+      },
+      {
+        "qty": 4,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      }
+    ]
+  },
+  {
+    "name": "Core Marksman Rifle",
+    "profession": "Engineering",
+    "category": "BoE Weapon",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC) \u2014 Hunters",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 6,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 2,
+        "name": "Delicate Arcanite Converter",
+        "item_id": 16006
+      },
+      {
+        "qty": 2,
+        "name": "Thorium Tube",
+        "item_id": 16000
+      }
+    ]
+  },
+  {
+    "name": "EZ and SAF Field Transporter: Mt. Hyjal",
+    "profession": "Engineering",
+    "category": "Forever Gadget",
+    "skill": 300,
+    "item_id": 260821,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 QoL Utility \u2014 Dec 9 Hyjal Raid!",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Dimensional Transporter - Mt. Hyjal",
+        "item_id": 260823
+      },
+      {
+        "qty": 1,
+        "name": "EZ-Thro Shell",
+        "item_id": 260815
+      },
+      {
+        "qty": 1,
+        "name": "SAF-T Tube",
+        "item_id": 260813
+      }
+    ]
+  },
+  {
+    "name": "EZ-Thro Field Transporter: Gadgetzan",
+    "profession": "Engineering",
+    "category": "Forever Gadget",
+    "skill": 300,
+    "item_id": 260819,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 QoL Utility \u2014 All Classes",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Ultrasafe Transporter: Gadgetzan",
+        "item_id": 18986
+      },
+      {
+        "qty": 1,
+        "name": "EZ-Thro Shell",
+        "item_id": 260815
+      }
+    ]
+  },
+  {
+    "name": "Field Repair Bot 74A",
+    "profession": "Engineering",
+    "category": "Gadget",
+    "skill": 300,
+    "item_id": 18232,
+    "yield_qty": 1,
+    "role_note": "Utility / Unobtainable \u2014 Raid Repairs",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      },
+      {
+        "qty": 4,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 1,
+        "name": "Fused Wiring",
+        "item_id": 7191
+      },
+      {
+        "qty": 2,
+        "name": "Elemental Earth",
+        "item_id": 7067
+      },
+      {
+        "qty": 1,
+        "name": "Elemental Fire",
+        "item_id": 7068
+      }
+    ]
+  },
+  {
+    "name": "Flawless Arcanite Rifle",
+    "profession": "Engineering",
+    "category": "BoE Weapon",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS BoE (#3) \u2014 MM/Surv Hunter",
+    "reagents": [
+      {
+        "qty": 10,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 2,
+        "name": "Thorium Tube",
+        "item_id": 16000
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Fire",
+        "item_id": 7078
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 2,
+        "name": "Azerothian Diamond",
+        "item_id": 12800
+      },
+      {
+        "qty": 2,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      }
+    ]
+  },
+  {
+    "name": "Force Reactive Disk",
+    "profession": "Engineering",
+    "category": "BoE Shield",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (#1 BiS MC) \u2014 Tank Eng",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 2,
+        "name": "Delicate Arcanite Converter",
+        "item_id": 16006
+      },
+      {
+        "qty": 8,
+        "name": "Essence of Air",
+        "item_id": 7082
+      },
+      {
+        "qty": 12,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 8,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      }
+    ]
+  },
+  {
+    "name": "SAF-T Emergency Ripper: Everlook",
+    "profession": "Engineering",
+    "category": "Forever Gadget",
+    "skill": 300,
+    "item_id": 260820,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 QoL Utility \u2014 All Classes",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Dimensional Ripper - Everlook",
+        "item_id": 18984
+      },
+      {
+        "qty": 2,
+        "name": "SAF-T Tube",
+        "item_id": 260813
+      }
+    ]
+  },
+  {
+    "name": "Ultralight Goblin Glider",
+    "profession": "Engineering",
+    "category": "Forever Gadget",
+    "skill": 300,
+    "item_id": 260825,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 QoL Utility \u2014 All Classes",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Viridian Dye",
+        "item_id": 249431
+      },
+      {
+        "qty": 2,
+        "name": "Azerothium Bar",
+        "item_id": 249726
+      },
+      {
+        "qty": 8,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 8,
+        "name": "Thorium Bar",
+        "item_id": 12359
+      }
+    ]
+  },
+  {
+    "name": "Heavy Wool Bandage",
+    "profession": "First Aid",
+    "category": "Bandage",
+    "skill": 115,
+    "item_id": 3531,
+    "yield_qty": 1,
+    "role_note": "Lv 15\u201328 Bandage (495/d)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Wool Cloth",
+        "item_id": 2592
+      }
+    ]
+  },
+  {
+    "name": "Healing Potion",
+    "profession": "First Aid",
+    "category": "Forever Potion",
+    "skill": 125,
+    "item_id": 929,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 12\u201330 Staple (477/d, 86% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Bruiseweed",
+        "item_id": 2453
+      },
+      {
+        "qty": 1,
+        "name": "Hot Spices",
+        "item_id": 2692
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Strong Anti-Venom",
+    "profession": "First Aid",
+    "category": "Curative (x3)",
+    "skill": 130,
+    "item_id": 6453,
+    "yield_qty": 3,
+    "role_note": "Mid-Level Poison Cure (Cost = 1/3)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Large Venom Sac",
+        "item_id": 1288
+      }
+    ]
+  },
+  {
+    "name": "Clever Poultice",
+    "profession": "First Aid",
+    "category": "Forever Curative (x3)",
+    "skill": 140,
+    "item_id": 255717,
+    "yield_qty": 3,
+    "role_note": "Forever Faction-Arbitrage Cure (x3)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Murloc Fin",
+        "item_id": 1468
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      },
+      {
+        "qty": 1,
+        "name": "Thunder Ale",
+        "item_id": 2686
+      }
+    ]
+  },
+  {
+    "name": "Silk Bandage",
+    "profession": "First Aid",
+    "category": "Bandage",
+    "skill": 150,
+    "item_id": 6450,
+    "yield_qty": 1,
+    "role_note": "Ultra-High Vol (1,063/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Silk Cloth",
+        "item_id": 4306
+      }
+    ]
+  },
+  {
+    "name": "Greater Healing Potion",
+    "profession": "First Aid",
+    "category": "Forever Potion",
+    "skill": 155,
+    "item_id": 1710,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 21\u201340 Staple (427/d, 81% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Liferoot",
+        "item_id": 3357
+      },
+      {
+        "qty": 3,
+        "name": "Hot Spices",
+        "item_id": 2692
+      },
+      {
+        "qty": 1,
+        "name": "Leaded Vial",
+        "item_id": 3372
+      }
+    ]
+  },
+  {
+    "name": "Heavy Silk Bandage",
+    "profession": "First Aid",
+    "category": "Bandage",
+    "skill": 180,
+    "item_id": 6451,
+    "yield_qty": 1,
+    "role_note": "High-Vol Lv 25\u201340 Bandage (430/d)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Silk Cloth",
+        "item_id": 4306
+      }
+    ]
+  },
+  {
+    "name": "Mageweave Bandage",
+    "profession": "First Aid",
+    "category": "Bandage",
+    "skill": 210,
+    "item_id": 8544,
+    "yield_qty": 1,
+    "role_note": "Lv 35\u201348 Bandage (195/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Mageweave Cloth",
+        "item_id": 4338
+      }
+    ]
+  },
+  {
+    "name": "Superior Poultice",
+    "profession": "First Aid",
+    "category": "Forever Curative (x3)",
+    "skill": 210,
+    "item_id": 255718,
+    "yield_qty": 3,
+    "role_note": "Forever Mid Disease Cure (x3)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Elemental Water",
+        "item_id": 7070
+      },
+      {
+        "qty": 1,
+        "name": "Hot Spices",
+        "item_id": 2692
+      },
+      {
+        "qty": 1,
+        "name": "Skin of Dwarven Stout",
+        "item_id": 2596
+      }
+    ]
+  },
+  {
+    "name": "Potent Anti-Venom",
+    "profession": "First Aid",
+    "category": "Forever Curative (x3)",
+    "skill": 215,
+    "item_id": 255715,
+    "yield_qty": 3,
+    "role_note": "Forever Poison Cure (Cost = 1/3)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Swollen Venom Sac",
+        "item_id": 255645
+      }
+    ]
+  },
+  {
+    "name": "Superior Healing Potion",
+    "profession": "First Aid",
+    "category": "Forever Potion",
+    "skill": 215,
+    "item_id": 3928,
+    "yield_qty": 1,
+    "role_note": "\u2605 Ultra-High Vol (944/d, 87% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Sungrass",
+        "item_id": 8838
+      },
+      {
+        "qty": 1,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Heavy Mageweave Bandage",
+    "profession": "First Aid",
+    "category": "Bandage",
+    "skill": 240,
+    "item_id": 8545,
+    "yield_qty": 1,
+    "role_note": "Mid-High Bandage (114/d)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Mageweave Cloth",
+        "item_id": 4338
+      }
+    ]
+  },
+  {
+    "name": "Runecloth Bandage",
+    "profession": "First Aid",
+    "category": "Bandage",
+    "skill": 260,
+    "item_id": 14529,
+    "yield_qty": 1,
+    "role_note": "Endgame Leveling Bandage (166/d)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Surgical Tourniquet",
+    "profession": "First Aid",
+    "category": "Forever Curative",
+    "skill": 265,
+    "item_id": 255722,
+    "yield_qty": 1,
+    "role_note": "Forever Bleed Cure",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 2,
+        "name": "Runecloth",
+        "item_id": 14047
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Major Healing Potion",
+    "profession": "First Aid",
+    "category": "Forever Potion",
+    "skill": 275,
+    "item_id": 13446,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Raid Potion (367/d, 76% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Golden Sansam",
+        "item_id": 13464
+      },
+      {
+        "qty": 3,
+        "name": "Soothing Spices",
+        "item_id": 3713
+      },
+      {
+        "qty": 1,
+        "name": "Crystal Vial",
+        "item_id": 8925
+      }
+    ]
+  },
+  {
+    "name": "Powerful Poultice",
+    "profession": "First Aid",
+    "category": "Forever Curative (x3)",
+    "skill": 280,
+    "item_id": 255719,
+    "yield_qty": 3,
+    "role_note": "\u2605 Forever Endgame Disease Cure (x3)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 1,
+        "name": "Hot Spices",
+        "item_id": 2692
+      },
+      {
+        "qty": 1,
+        "name": "Flagon of Dwarven Honeymead",
+        "item_id": 2594
+      }
+    ]
+  },
+  {
+    "name": "Heavy Runecloth Bandage",
+    "profession": "First Aid",
+    "category": "Bandage",
+    "skill": 290,
+    "item_id": 14530,
+    "yield_qty": 1,
+    "role_note": "Endgame PvP/Raid Bandage (120/d)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Runecloth",
+        "item_id": 14047
+      }
+    ]
+  },
+  {
+    "name": "Powerful Anti-Venom",
+    "profession": "First Aid",
+    "category": "Curative (x3)",
+    "skill": 300,
+    "item_id": 19440,
+    "yield_qty": 3,
+    "role_note": "\u2605 Raid Poison Cure (Cost = 1/3 mat)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Huge Venom Sac",
+        "item_id": 19441
+      }
+    ]
+  },
+  {
+    "name": "Hillman's Shoulders",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 130,
+    "item_id": 4251,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Lv 21\u201330 Shoulders (198/d, 91% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Medium Leather",
+        "item_id": 2319
+      },
+      {
+        "qty": 1,
+        "name": "Cured Medium Hide",
+        "item_id": 4233
+      },
+      {
+        "qty": 1,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Cured Heavy Hide",
+    "profession": "Leatherworking",
+    "category": "Sub-Mat",
+    "skill": 150,
+    "item_id": 4236,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Sub-Mat (296/d, 76% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Heavy Hide",
+        "item_id": 4235
+      },
+      {
+        "qty": 3,
+        "name": "Salt",
+        "item_id": 4289
+      }
+    ]
+  },
+  {
+    "name": "Heavy Armor Kit",
+    "profession": "Leatherworking",
+    "category": "Armor Kit",
+    "skill": 150,
+    "item_id": 4265,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 20\u201339 Armor Kit (176/d, 67% Rate)",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 1,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Heavy Quiver",
+    "profession": "Leatherworking",
+    "category": "Quiver (12-Slot)",
+    "skill": 150,
+    "item_id": 7371,
+    "yield_qty": 1,
+    "role_note": "Lv 20\u201340 Hunter Quiver (36/d, 52% Rate)",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 2,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Barbaric Shoulders",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 175,
+    "item_id": 5964,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Lv 30 Shoulders (69/d, 59% Rate)",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 1,
+        "name": "Cured Heavy Hide",
+        "item_id": 4236
+      },
+      {
+        "qty": 2,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Dusky Leather Armor",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 175,
+    "item_id": 7374,
+    "yield_qty": 1,
+    "role_note": "Lv 30 Leather Chest (28/d)",
+    "reagents": [
+      {
+        "qty": 10,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 1,
+        "name": "Shadow Oil",
+        "item_id": 3824
+      },
+      {
+        "qty": 2,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Guardian Cloak",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 175,
+    "item_id": 5965,
+    "yield_qty": 1,
+    "role_note": "Lv 30 Melee Cloak (29/d, 57% Rate)",
+    "reagents": [
+      {
+        "qty": 7,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 2,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Dusky Bracers",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 185,
+    "item_id": 7378,
+    "yield_qty": 1,
+    "role_note": "Lv 32 Leather Bracers (33/d, 55% Rate)",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 1,
+        "name": "Black Dye",
+        "item_id": 2325
+      },
+      {
+        "qty": 2,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Guardian Gloves",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 190,
+    "item_id": 5966,
+    "yield_qty": 1,
+    "role_note": "\u2605 Quest & Lv 33 Staple (183/d, 73% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 1,
+        "name": "Cured Heavy Hide",
+        "item_id": 4236
+      },
+      {
+        "qty": 1,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Cured Thick Hide",
+    "profession": "Leatherworking",
+    "category": "Sub-Mat",
+    "skill": 200,
+    "item_id": 8172,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Sub-Mat (243/d, 57% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Thick Hide",
+        "item_id": 8169
+      },
+      {
+        "qty": 1,
+        "name": "Deeprock Salt",
+        "item_id": 8150
+      }
+    ]
+  },
+  {
+    "name": "Thick Armor Kit",
+    "profession": "Leatherworking",
+    "category": "Armor Kit",
+    "skill": 200,
+    "item_id": 8173,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Armor Kit (135/d, 76% Rate)",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Thick Leather",
+        "item_id": 4304
+      },
+      {
+        "qty": 1,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Nightscape Headband",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 205,
+    "item_id": 8176,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Lv 36 Helm (116/d, 82% Rate)",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Thick Leather",
+        "item_id": 4304
+      },
+      {
+        "qty": 2,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Turtle Scale Gloves",
+    "profession": "Leatherworking",
+    "category": "BoE Mail",
+    "skill": 205,
+    "item_id": 8187,
+    "yield_qty": 1,
+    "role_note": "Lv 40 Mail Upgrade (22/d, 53% Rate)",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Thick Leather",
+        "item_id": 4304
+      },
+      {
+        "qty": 8,
+        "name": "Turtle Scale",
+        "item_id": 8167
+      },
+      {
+        "qty": 1,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Quickdraw Quiver",
+    "profession": "Leatherworking",
+    "category": "Quiver (14-Slot)",
+    "skill": 225,
+    "item_id": 8217,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 Leveling Hunter Quiver (33/d, 55% Rate)",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Thick Leather",
+        "item_id": 4304
+      },
+      {
+        "qty": 1,
+        "name": "Cured Thick Hide",
+        "item_id": 8172
+      },
+      {
+        "qty": 1,
+        "name": "Elixir of Agility",
+        "item_id": 8949
+      },
+      {
+        "qty": 4,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Forceful Rugged Armor Kit",
+    "profession": "Leatherworking",
+    "category": "Forever Kit",
+    "skill": 235,
+    "item_id": 252488,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Enchant \u2014 Melee & Hunter DPS",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Rugged Armor Kit",
+        "item_id": 15564
+      },
+      {
+        "qty": 2,
+        "name": "Dream Dust",
+        "item_id": 11176
+      },
+      {
+        "qty": 2,
+        "name": "Elixir of Greater Strength",
+        "item_id": null
+      },
+      {
+        "qty": 1,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 1,
+        "name": "Fel Hide",
+        "item_id": 248824
+      }
+    ]
+  },
+  {
+    "name": "Mystic Rugged Armor Kit",
+    "profession": "Leatherworking",
+    "category": "Forever Kit",
+    "skill": 235,
+    "item_id": 252487,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Enchant \u2014 All Casters & Healers",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Rugged Armor Kit",
+        "item_id": 15564
+      },
+      {
+        "qty": 2,
+        "name": "Dream Dust",
+        "item_id": 11176
+      },
+      {
+        "qty": 2,
+        "name": "Major Mana Potion",
+        "item_id": 13444
+      },
+      {
+        "qty": 1,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 1,
+        "name": "Fel Hide",
+        "item_id": 248824
+      }
+    ]
+  },
+  {
+    "name": "Nightscape Boots",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 235,
+    "item_id": 8197,
+    "yield_qty": 1,
+    "role_note": "Lv 42 Agi/Stam Boots (41/d, 55% Rate)",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Thick Leather",
+        "item_id": 4304
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Cured Rugged Hide",
+    "profession": "Leatherworking",
+    "category": "Reagent/CD",
+    "skill": 250,
+    "item_id": 15407,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core CD Reagent \u2014 All LW Epics",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Rugged Hide",
+        "item_id": 8171
+      },
+      {
+        "qty": 1,
+        "name": "Refined Deeprock Salt",
+        "item_id": 15409
+      }
+    ]
+  },
+  {
+    "name": "Helm of Fire",
+    "profession": "Leatherworking",
+    "category": "BoE Mail",
+    "skill": 250,
+    "item_id": 8348,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Lv 45 Mail / PvP",
+    "reagents": [
+      {
+        "qty": 40,
+        "name": "Thick Leather",
+        "item_id": 4304
+      },
+      {
+        "qty": 8,
+        "name": "Elemental Fire",
+        "item_id": 7068
+      },
+      {
+        "qty": 4,
+        "name": "Core of Earth",
+        "item_id": 7075
+      },
+      {
+        "qty": 2,
+        "name": "Cured Thick Hide",
+        "item_id": 8172
+      },
+      {
+        "qty": 2,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Rugged Armor Kit",
+    "profession": "Leatherworking",
+    "category": "Armor Kit",
+    "skill": 250,
+    "item_id": 15564,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Reagent \u2014 Mystic/Forceful Kits",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      }
+    ]
+  },
+  {
+    "name": "Stormshroud Pants",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 250,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BoE \u2014 Rogue, Feral DPS",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Air",
+        "item_id": 7082
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Stormshroud Armor",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 260,
+    "item_id": 15056,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BoE \u2014 Rogue, Feral DPS",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 3,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 3,
+        "name": "Essence of Air",
+        "item_id": 7082
+      },
+      {
+        "qty": 1,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Black Dragonscale Breastplate",
+    "profession": "Leatherworking",
+    "category": "BoE Mail",
+    "skill": 265,
+    "item_id": 15050,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Solo/BoE \u2014 Hunter, Enh Shaman",
+    "reagents": [
+      {
+        "qty": 40,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 60,
+        "name": "Black Dragonscale",
+        "item_id": 15416
+      },
+      {
+        "qty": 1,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Black Dragonscale Shoulders",
+    "profession": "Leatherworking",
+    "category": "BoE Mail",
+    "skill": 270,
+    "item_id": 15051,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Solo/BoE \u2014 Hunter, Enh Shaman",
+    "reagents": [
+      {
+        "qty": 44,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 45,
+        "name": "Black Dragonscale",
+        "item_id": 15416
+      },
+      {
+        "qty": 2,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 1,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Living Shoulders",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 270,
+    "item_id": 15061,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS \u2014 Resto Druid, Resto Shaman",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 4,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Stormshroud Shoulders",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 270,
+    "item_id": 15058,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BoE \u2014 Rogue, Feral DPS",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 3,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 3,
+        "name": "Essence of Air",
+        "item_id": 7082
+      },
+      {
+        "qty": 2,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Warbear Harness",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 275,
+    "item_id": 15064,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Base \u2014 Feral Tank (Dire Upgrade)",
+    "reagents": [
+      {
+        "qty": 28,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 12,
+        "name": "Warbear Leather",
+        "item_id": 15419
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Wicked Leather Belt",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 275,
+    "item_id": 15088,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter 60 Leather",
+    "reagents": [
+      {
+        "qty": 14,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 2,
+        "name": "Black Dye",
+        "item_id": 2325
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Living Leggings",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 285,
+    "item_id": 15060,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS \u2014 Resto Druid, Resto Shaman",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 6,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 1,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Warbear Woolies",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 285,
+    "item_id": 15065,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Base \u2014 Feral Tank (Dire Upgrade)",
+    "reagents": [
+      {
+        "qty": 24,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 14,
+        "name": "Warbear Leather",
+        "item_id": 15419
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Black Dragonscale Leggings",
+    "profession": "Leatherworking",
+    "category": "BoE Mail",
+    "skill": 290,
+    "item_id": 15052,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Solo/BoE \u2014 Hunter, Enh Shaman",
+    "reagents": [
+      {
+        "qty": 40,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 60,
+        "name": "Black Dragonscale",
+        "item_id": 15416
+      },
+      {
+        "qty": 4,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 1,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Devilsaur Gauntlets",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 290,
+    "item_id": 15063,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 All Hunters, Feral DPS; #2 Rogue/War",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 8,
+        "name": "Devilsaur Leather",
+        "item_id": 15417
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Devilsaur Leggings",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 290,
+    "item_id": 15062,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 All Hunters, Feral DPS; #2 Rogue/War",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 14,
+        "name": "Devilsaur Leather",
+        "item_id": 15417
+      },
+      {
+        "qty": 1,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Girdle of Insight",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 290,
+    "item_id": 18504,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter Caster",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 12,
+        "name": "Powerful Mojo",
+        "item_id": 12804
+      },
+      {
+        "qty": 2,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 4,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Helm of the Great Chief",
+    "profession": "Leatherworking",
+    "category": "BoE Mail",
+    "skill": 290,
+    "item_id": 12636,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter 60 Mail",
+    "reagents": [
+      {
+        "qty": 40,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 4,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 60,
+        "name": "Jet Black Feather",
+        "item_id": 8168
+      },
+      {
+        "qty": 6,
+        "name": "Large Opal",
+        "item_id": 12799
+      },
+      {
+        "qty": 2,
+        "name": "Huge Emerald",
+        "item_id": 12364
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Living Breastplate",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 290,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter Healer",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 8,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 2,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 1,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Corehound Boots",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 295,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (Molten Core) \u2014 Rogue/Feral",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Core Leather",
+        "item_id": null
+      },
+      {
+        "qty": 6,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Timbermaw Brawlers",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 295,
+    "item_id": 19049,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Base \u2014 Timbermaw Epic Upgrade",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 6,
+        "name": "Powerful Mojo",
+        "item_id": 12804
+      },
+      {
+        "qty": 6,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 2,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 2,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Black Dragonscale Boots",
+    "profession": "Leatherworking",
+    "category": "BoE Mail",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (Molten Core) \u2014 Hunter/Enh",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 30,
+        "name": "Black Dragonscale",
+        "item_id": 15416
+      },
+      {
+        "qty": 4,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 3,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Black Dragonscale Helm",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Mail",
+    "skill": 300,
+    "item_id": 252605,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 All Hunters; #2 Enh/Ret",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 40,
+        "name": "Black Dragonscale",
+        "item_id": 15416
+      },
+      {
+        "qty": 12,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Blue Dragonscale Helm",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Mail",
+    "skill": 300,
+    "item_id": 252604,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS (#2) \u2014 Ret Paladin; #4 Enh",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 40,
+        "name": "Blue Dragonscale",
+        "item_id": 15415
+      },
+      {
+        "qty": 12,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 6,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Core Armor Kit",
+    "profession": "Leatherworking",
+    "category": "Armor Kit",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (Molten Core) \u2014 Tank/Melee",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Core Leather",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Corehound Belt",
+    "profession": "Leatherworking",
+    "category": "BoE Leather",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (Molten Core) \u2014 Resto Druid",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 12,
+        "name": "Core Leather",
+        "item_id": null
+      },
+      {
+        "qty": 10,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 4,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Dawn Armor",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Leather",
+    "skill": 300,
+    "item_id": 252483,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 All Hunters; Top 4 Ret",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 10,
+        "name": "Guardian Stone",
+        "item_id": 12809
+      },
+      {
+        "qty": 20,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Hide of the Wild",
+    "profession": "Leatherworking",
+    "category": "BoE Cloak",
+    "skill": 300,
+    "item_id": 18510,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 All 4 Healer Classes",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 12,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 10,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 8,
+        "name": "Larval Acid",
+        "item_id": 18512
+      },
+      {
+        "qty": 3,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 8,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Ironfeather Leggings",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Leather",
+    "skill": 300,
+    "item_id": 252486,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Ret Paladin, Balance Druid",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 120,
+        "name": "Ironfeather",
+        "item_id": 15420
+      },
+      {
+        "qty": 4,
+        "name": "Jade",
+        "item_id": 1529
+      },
+      {
+        "qty": 2,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 4,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Living Crown",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Leather",
+    "skill": 300,
+    "item_id": 252561,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Resto Druid, Resto Shaman",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 20,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 20,
+        "name": "Essence of Water",
+        "item_id": 7080
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Onyxia Scale Cloak",
+    "profession": "Leatherworking",
+    "category": "BoE Cloak",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 Raid Staple \u2014 Onyxia & Future BWL",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Scale of Onyxia",
+        "item_id": null
+      },
+      {
+        "qty": 1,
+        "name": "Cindercloth Cloak",
+        "item_id": 14044
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Pristine Scorpid Leggings",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Mail",
+    "skill": 300,
+    "item_id": 252606,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Enh Shaman; Top 3 Ret Pal",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 40,
+        "name": "Heavy Scorpid Scale",
+        "item_id": 15408
+      },
+      {
+        "qty": 12,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Red Dragonscale Leggings",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Mail",
+    "skill": 300,
+    "item_id": 252603,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS \u2014 Resto/Elem Shaman, Holy Pal",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 40,
+        "name": "Red Dragonscale",
+        "item_id": 15414
+      },
+      {
+        "qty": 12,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Shifting Cloak",
+    "profession": "Leatherworking",
+    "category": "BoE Cloak",
+    "skill": 300,
+    "item_id": 18511,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS (#2) \u2014 Feral Tank, Dodge/PvP",
+    "reagents": [
+      {
+        "qty": 30,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 12,
+        "name": "Essence of Air",
+        "item_id": 7082
+      },
+      {
+        "qty": 4,
+        "name": "Skin of Shadow",
+        "item_id": null
+      },
+      {
+        "qty": 8,
+        "name": "Guardian Stone",
+        "item_id": 12809
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 8,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Timbermaw Tunic",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Leather",
+    "skill": 300,
+    "item_id": 252484,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Enh Shaman, Feral DPS; #2 Ret",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 20,
+        "name": "Powerful Mojo",
+        "item_id": 12804
+      },
+      {
+        "qty": 20,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 4,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Warbear Helm",
+    "profession": "Leatherworking",
+    "category": "Forever BoE Leather",
+    "skill": 300,
+    "item_id": 252485,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Feral Tank Druid",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 20,
+        "name": "Warbear Leather",
+        "item_id": 15419
+      },
+      {
+        "qty": 4,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 2,
+        "name": "Cured Rugged Hide",
+        "item_id": 15407
+      },
+      {
+        "qty": 10,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 20,
+        "name": "Fel Leather",
+        "item_id": 248825
+      }
+    ]
+  },
+  {
+    "name": "Bolt of Woolen Cloth",
+    "profession": "Tailoring",
+    "category": "Sub-Mat",
+    "skill": 75,
+    "item_id": 2997,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Sub-Mat (679/d, 85% Rate)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Wool Cloth",
+        "item_id": 2592
+      }
+    ]
+  },
+  {
+    "name": "Bolt of Silk Cloth",
+    "profession": "Tailoring",
+    "category": "Sub-Mat",
+    "skill": 125,
+    "item_id": 4305,
+    "yield_qty": 1,
+    "role_note": "\u2605 Ultra-High Vol Sub-Mat (908/d, 89% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Silk Cloth",
+        "item_id": 4306
+      }
+    ]
+  },
+  {
+    "name": "Gloves of Meditation",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 130,
+    "item_id": 4318,
+    "yield_qty": 1,
+    "role_note": "Lv 21 Healer/Caster Gloves (35/d, 66% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Woolen Cloth",
+        "item_id": 2997
+      },
+      {
+        "qty": 1,
+        "name": "Elixir of Wisdom",
+        "item_id": 3383
+      },
+      {
+        "qty": 3,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Azure Silk Pants",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 140,
+    "item_id": 7046,
+    "yield_qty": 1,
+    "role_note": "Lv 23 Frost Caster Legs (25/d, 48% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 2,
+        "name": "Blue Dye",
+        "item_id": 6260
+      },
+      {
+        "qty": 3,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Azure Silk Hood",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 145,
+    "item_id": 7048,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 24\u201335 Caster Helm (160/d, 81% Rate)",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 2,
+        "name": "Blue Dye",
+        "item_id": 6260
+      },
+      {
+        "qty": 1,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Small Silk Pack",
+    "profession": "Tailoring",
+    "category": "Bag (10-Slot)",
+    "skill": 150,
+    "item_id": 4245,
+    "yield_qty": 1,
+    "role_note": "\u2605 Cheapest 10-Slot Bag (213/d, 89% Rate)",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 3,
+        "name": "Fine Thread",
+        "item_id": 2321
+      }
+    ]
+  },
+  {
+    "name": "Bolt of Mageweave",
+    "profession": "Tailoring",
+    "category": "Sub-Mat",
+    "skill": 175,
+    "item_id": 4339,
+    "yield_qty": 1,
+    "role_note": "\u2605 Ultra-High Vol Sub-Mat (717/d, 88% Rate)",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Mageweave Cloth",
+        "item_id": 4338
+      }
+    ]
+  },
+  {
+    "name": "Green Silk Pack",
+    "profession": "Tailoring",
+    "category": "Bag (10-Slot)",
+    "skill": 175,
+    "item_id": 5764,
+    "yield_qty": 1,
+    "role_note": "\u2605 High-Vol Leveling Bag (245/d, 90% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 3,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 1,
+        "name": "Green Dye",
+        "item_id": 2605
+      },
+      {
+        "qty": 3,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Black Silk Pack",
+    "profession": "Tailoring",
+    "category": "Bag (10-Slot)",
+    "skill": 185,
+    "item_id": 5765,
+    "yield_qty": 1,
+    "role_note": "Steady 10-Slot Bag (86/d, 77% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 3,
+        "name": "Heavy Leather",
+        "item_id": 4234
+      },
+      {
+        "qty": 1,
+        "name": "Black Dye",
+        "item_id": 2325
+      },
+      {
+        "qty": 3,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Crimson Silk Vest",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 185,
+    "item_id": 7058,
+    "yield_qty": 1,
+    "role_note": "Lv 30 Fire Caster Chest (63/d)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 2,
+        "name": "Fine Thread",
+        "item_id": 2321
+      },
+      {
+        "qty": 2,
+        "name": "Red Dye",
+        "item_id": 2604
+      }
+    ]
+  },
+  {
+    "name": "Mageweave Bag",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 185,
+    "item_id": 10050,
+    "yield_qty": 1,
+    "role_note": "Leveling / Alts \u2014 12-Slot Bag",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 2,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Mageweave Reagent Bag",
+    "profession": "Tailoring",
+    "category": "Forever Bag",
+    "skill": 190,
+    "item_id": 254035,
+    "yield_qty": 1,
+    "role_note": "Leveling / Alts \u2014 Starter Reagent Bag",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      },
+      {
+        "qty": 1,
+        "name": "Magenta Dye",
+        "item_id": 249430
+      },
+      {
+        "qty": 1,
+        "name": "Cerulean Dye",
+        "item_id": 249409
+      }
+    ]
+  },
+  {
+    "name": "Crimson Silk Pantaloons",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 195,
+    "item_id": 7062,
+    "yield_qty": 1,
+    "role_note": "Lv 34 Fire Caster Legs (15/d)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 2,
+        "name": "Red Dye",
+        "item_id": 2604
+      },
+      {
+        "qty": 2,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Red Mageweave Bag",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 195,
+    "item_id": 10051,
+    "yield_qty": 1,
+    "role_note": "Leveling / Alts \u2014 12-Slot Bag",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 2,
+        "name": "Red Dye",
+        "item_id": 2604
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Spidersilk Boots",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 200,
+    "item_id": 4320,
+    "yield_qty": 1,
+    "role_note": "\u2605 Lv 20\u201339 Twink/Caster BiS (22/d, 59% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 2,
+        "name": "Iridescent Pearl",
+        "item_id": 5500
+      },
+      {
+        "qty": 4,
+        "name": "Thick Spider's Silk",
+        "item_id": 4337
+      },
+      {
+        "qty": 2,
+        "name": "Silken Thread",
+        "item_id": 4291
+      }
+    ]
+  },
+  {
+    "name": "Star Belt",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 200,
+    "item_id": 4329,
+    "yield_qty": 1,
+    "role_note": "Lv 35 Caster/Twink Belt (9/d, 53% Rate)",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Silk Cloth",
+        "item_id": 4305
+      },
+      {
+        "qty": 1,
+        "name": "Star Ruby",
+        "item_id": 7910
+      },
+      {
+        "qty": 1,
+        "name": "Iron Buckle",
+        "item_id": 7071
+      },
+      {
+        "qty": 1,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Runecloth Bag",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 215,
+    "item_id": 14046,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Alt Staple \u2014 14-Slot Bag",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 2,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 4,
+        "name": "Magenta Dye",
+        "item_id": 249430
+      },
+      {
+        "qty": 2,
+        "name": "Cerulean Dye",
+        "item_id": 249409
+      }
+    ]
+  },
+  {
+    "name": "Shadoweave Robe",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 215,
+    "item_id": 10004,
+    "yield_qty": 1,
+    "role_note": "Lv 38 Shadow Priest/Lock BiS",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 2,
+        "name": "Shadow Silk",
+        "item_id": 10285
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Soul Pouch",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 215,
+    "item_id": 21340,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter Warlock Bag",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 4,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 2,
+        "name": "Ichor of Undeath",
+        "item_id": 7972
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "White Bandit Mask",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 215,
+    "item_id": 10008,
+    "yield_qty": 1,
+    "role_note": "Cheap Flip / DE Target (32/d, 59% Rate)",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 1,
+        "name": "Bleach",
+        "item_id": 2324
+      },
+      {
+        "qty": 1,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Felcloth Hood",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 245,
+    "item_id": 14111,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS (#2) \u2014 Warlock, SPriest",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 4,
+        "name": "Felcloth",
+        "item_id": 14256
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Dreamweave Circlet",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 250,
+    "item_id": 10041,
+    "yield_qty": 1,
+    "role_note": "Leveling / Pre-60 \u2014 Caster/Healer",
+    "reagents": [
+      {
+        "qty": 7,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 3,
+        "name": "Wildvine",
+        "item_id": 8153
+      },
+      {
+        "qty": 1,
+        "name": "Truesilver Bar",
+        "item_id": 6037
+      },
+      {
+        "qty": 1,
+        "name": "Heart of the Wild",
+        "item_id": 10286
+      },
+      {
+        "qty": 1,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Dreamweave Gloves",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 250,
+    "item_id": 10019,
+    "yield_qty": 1,
+    "role_note": "Leveling / Pre-60 \u2014 Caster/Healer",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 4,
+        "name": "Wildvine",
+        "item_id": 8153
+      },
+      {
+        "qty": 1,
+        "name": "Heart of the Wild",
+        "item_id": 10286
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Dreamweave Vest",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 250,
+    "item_id": 10021,
+    "yield_qty": 1,
+    "role_note": "Leveling / Pre-60 \u2014 Caster/Healer",
+    "reagents": [
+      {
+        "qty": 9,
+        "name": "Bolt of Mageweave",
+        "item_id": 4339
+      },
+      {
+        "qty": 4,
+        "name": "Wildvine",
+        "item_id": 8153
+      },
+      {
+        "qty": 1,
+        "name": "Heart of the Wild",
+        "item_id": 10286
+      },
+      {
+        "qty": 2,
+        "name": "Heavy Silken Thread",
+        "item_id": 8343
+      }
+    ]
+  },
+  {
+    "name": "Mooncloth",
+    "profession": "Tailoring",
+    "category": "Reagent/CD",
+    "skill": 250,
+    "item_id": 14342,
+    "yield_qty": 1,
+    "role_note": "\u2605 Core Reagent \u2014 All Casters & Bags",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Felcloth",
+        "item_id": 14256
+      }
+    ]
+  },
+  {
+    "name": "Mooncloth Bag",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 255,
+    "item_id": 14155,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Bag (#2) \u2014 All Classes",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 1,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 10,
+        "name": "Viridian Dye",
+        "item_id": 249431
+      },
+      {
+        "qty": 2,
+        "name": "Magenta Dye",
+        "item_id": 249430
+      },
+      {
+        "qty": 4,
+        "name": "Cerulean Dye",
+        "item_id": 249409
+      }
+    ]
+  },
+  {
+    "name": "Mooncloth Reagent Bag",
+    "profession": "Tailoring",
+    "category": "Forever Bag",
+    "skill": 255,
+    "item_id": 254133,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Reagent Bag \u2014 Crafters",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 1,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 10,
+        "name": "Viridian Dye",
+        "item_id": 249431
+      },
+      {
+        "qty": 1,
+        "name": "Magenta Dye",
+        "item_id": 249430
+      },
+      {
+        "qty": 1,
+        "name": "Cerulean Dye",
+        "item_id": 249409
+      }
+    ]
+  },
+  {
+    "name": "Wisdom of the Timbermaw",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 255,
+    "item_id": 19047,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS \u2014 Caster/Healer Belt Base",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 3,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 3,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 2,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Felcloth Robe",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 260,
+    "item_id": 14106,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS (#3) \u2014 Warlock, SPriest",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 8,
+        "name": "Felcloth",
+        "item_id": 14256
+      },
+      {
+        "qty": 4,
+        "name": "Demonic Rune",
+        "item_id": null
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Ghostweave Hood",
+    "profession": "Tailoring",
+    "category": "Forever BoE Cloth",
+    "skill": 260,
+    "item_id": 254135,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter 60 Cloth",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 3,
+        "name": "Ghost Dye",
+        "item_id": 9210
+      },
+      {
+        "qty": 2,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Felcloth Shoulders",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 265,
+    "item_id": 14112,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS (#2) \u2014 Warlock, SPriest",
+    "reagents": [
+      {
+        "qty": 7,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 6,
+        "name": "Felcloth",
+        "item_id": 14256
+      },
+      {
+        "qty": 4,
+        "name": "Demonic Rune",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Rugged Leather",
+        "item_id": 8170
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Wizardweave Turban",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 275,
+    "item_id": 14130,
+    "yield_qty": 1,
+    "role_note": "Budget / Niche \u2014 Starter 60 Cloth",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 1,
+        "name": "Star Ruby",
+        "item_id": 7910
+      },
+      {
+        "qty": 4,
+        "name": "Dream Dust",
+        "item_id": 11176
+      },
+      {
+        "qty": 1,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Cloak of Warding",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 280,
+    "item_id": 18413,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 BiS \u2014 Prot Paladin, Prot War",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 4,
+        "name": "Guardian Stone",
+        "item_id": 12809
+      },
+      {
+        "qty": 1,
+        "name": "Arcanite Bar",
+        "item_id": 12360
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Felcloth Bag",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 280,
+    "item_id": 21341,
+    "yield_qty": 1,
+    "role_note": "\u2605 Top 3 Soul Bag (#2) \u2014 Warlock",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Felcloth",
+        "item_id": 14256
+      },
+      {
+        "qty": 6,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 2,
+        "name": "Dark Rune",
+        "item_id": 20520
+      },
+      {
+        "qty": 4,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Felcloth Gloves",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 280,
+    "item_id": 18407,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 Warlock, Shadow Priest",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 20,
+        "name": "Felcloth",
+        "item_id": 14256
+      },
+      {
+        "qty": 6,
+        "name": "Demonic Rune",
+        "item_id": null
+      },
+      {
+        "qty": 8,
+        "name": "Essence of Undeath",
+        "item_id": 12808
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Mantle of the Timbermaw",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 290,
+    "item_id": 19050,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS \u2014 All Caster DPS (Epic Upgrade)",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 5,
+        "name": "Essence of Earth",
+        "item_id": 7076
+      },
+      {
+        "qty": 5,
+        "name": "Living Essence",
+        "item_id": 12803
+      },
+      {
+        "qty": 2,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Bloodvine Boots",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (#1 BiS ZG) \u2014 Casters",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 3,
+        "name": "Bloodvine",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 4,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 4,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Bloodvine Leggings",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (#1 BiS ZG) \u2014 Casters",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 4,
+        "name": "Bloodvine",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Powerful Mojo",
+        "item_id": 12804
+      },
+      {
+        "qty": 4,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 2,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Bloodvine Vest",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (#1 BiS ZG) \u2014 Casters",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 5,
+        "name": "Bloodvine",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Powerful Mojo",
+        "item_id": 12804
+      },
+      {
+        "qty": 4,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 2,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Bottomless Bag",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 300,
+    "item_id": 14156,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Bag \u2014 All Classes",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 12,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 2,
+        "name": "Large Brilliant Shard",
+        "item_id": 14344
+      },
+      {
+        "qty": 5,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      },
+      {
+        "qty": 5,
+        "name": "Pristine Hide",
+        "item_id": 249428
+      },
+      {
+        "qty": 8,
+        "name": "Viridian Dye",
+        "item_id": 249431
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Bottomless Reagent Bag",
+    "profession": "Tailoring",
+    "category": "Forever Bag",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "\u2605 #1 BiS Reagent Bag \u2014 Crafters",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 12,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 2,
+        "name": "Large Brilliant Shard",
+        "item_id": 14344
+      },
+      {
+        "qty": 5,
+        "name": "Pristine Leather",
+        "item_id": 249427
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      },
+      {
+        "qty": 5,
+        "name": "Pristine Hide",
+        "item_id": 249428
+      },
+      {
+        "qty": 5,
+        "name": "Pristine Scale",
+        "item_id": 249429
+      }
+    ]
+  },
+  {
+    "name": "Core Felcloth Bag",
+    "profession": "Tailoring",
+    "category": "Bag",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC/ZG) \u2014 Warlock",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Felcloth",
+        "item_id": 14256
+      },
+      {
+        "qty": 16,
+        "name": "Core Leather",
+        "item_id": null
+      },
+      {
+        "qty": 8,
+        "name": "Bloodvine",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Essence of Fire",
+        "item_id": 7078
+      },
+      {
+        "qty": 4,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Flarecore Gloves",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC Fire Res) \u2014 Casters",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 6,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Essence of Fire",
+        "item_id": 7078
+      },
+      {
+        "qty": 2,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Flarecore Leggings",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC Fire Res) \u2014 Casters",
+    "reagents": [
+      {
+        "qty": 8,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 5,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 3,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 10,
+        "name": "Essence of Fire",
+        "item_id": 7078
+      },
+      {
+        "qty": 4,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  },
+  {
+    "name": "Flarecore Mantle",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC Fire Res) \u2014 Casters",
+    "reagents": [
+      {
+        "qty": 12,
+        "name": "Bolt of Runecloth",
+        "item_id": 14048
+      },
+      {
+        "qty": 4,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 4,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 6,
+        "name": "Enchanted Leather",
+        "item_id": 12810
+      },
+      {
+        "qty": 2,
+        "name": "Rune Thread",
+        "item_id": 14341
+      }
+    ]
+  },
+  {
+    "name": "Flarecore Robe",
+    "profession": "Tailoring",
+    "category": "BoE Cloth",
+    "skill": 300,
+    "item_id": null,
+    "yield_qty": 1,
+    "role_note": "Future Phase (MC Fire Res) \u2014 Casters",
+    "reagents": [
+      {
+        "qty": 10,
+        "name": "Mooncloth",
+        "item_id": 14342
+      },
+      {
+        "qty": 2,
+        "name": "Fiery Core",
+        "item_id": null
+      },
+      {
+        "qty": 3,
+        "name": "Lava Core",
+        "item_id": null
+      },
+      {
+        "qty": 6,
+        "name": "Essence of Fire",
+        "item_id": 7078
+      },
+      {
+        "qty": 4,
+        "name": "Ironweb Spider Silk",
+        "item_id": 14227
+      }
+    ]
+  }
+]

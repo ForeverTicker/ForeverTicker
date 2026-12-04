@@ -290,8 +290,9 @@
       <span class="live-pill">Build • Development Build (Beta)</span>
       <div class="nav-tabs">
         <button class="nav-tab active" id="tabTerminal">Market Terminal</button>
-        <button class="nav-tab" id="tabCrafts">Crafting Profits (288)</button>
+        <button class="nav-tab" id="tabCrafts">Crafting Profits</button>
         <button class="nav-tab" id="tabEnchants">Enchant Costs</button>
+        <button class="nav-tab" id="tabLeveling">Leveling Guide</button>
       </div>
     </div>
     <div class="controls">
@@ -303,12 +304,20 @@
           <option value="110">US PvP • Alliance</option>
           <option value="114">US PvE • Horde</option>
           <option value="111">US PvE • Alliance</option>
+          <option value="124">US RP-PvP • Horde</option>
+          <option value="123">US RP-PvP • Alliance</option>
+          <option value="120">US RP • Horde</option>
+          <option value="119">US RP • Alliance</option>
         </optgroup>
         <optgroup label="Europe (EU)">
           <option value="10113">EU PvP • Horde</option>
           <option value="10110">EU PvP • Alliance</option>
           <option value="10114">EU PvE • Horde</option>
           <option value="10111">EU PvE • Alliance</option>
+          <option value="10124">EU RP-PvP • Horde</option>
+          <option value="10123">EU RP-PvP • Alliance</option>
+          <option value="10120">EU RP • Horde</option>
+          <option value="10119">EU RP • Alliance</option>
         </optgroup>
         <optgroup label="Korea (KR)">
           <option value="20113">KR PvP • Horde</option>
@@ -324,6 +333,7 @@
         </optgroup>
       </select>
       <button id="btnFmt" title="Toggle Gold/Silver vs Decimal">10g 21s</button>
+      <button id="btnAddon" title="Download WoW: Forever In-Game Addon" style="background:#0e2a3d;border:1px solid #00d4ff;color:#00d4ff;font-weight:600;cursor:pointer">Addon</button>
       <button id="btnTheme" title="Toggle Dark/Light">☀ Light</button>
     </div>
   </div>
@@ -456,6 +466,105 @@
   </div>
 
   <!-- VIEW 2: ALL 288 CRAFTING PROFITS -->
+  <div id="viewLeveling" class="hidden">
+    <div class="card" style="margin-bottom:14px;">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Dynamic 1–300 Profession Leveling Calculator</div>
+          <div class="table-sub">Live WoW: Forever AH prices • Cost-per-point solver with overpay guardrails &amp; TSM export</div>
+        </div>
+        <button id="btnCopyTsm" style="background:#0e2a3d;border:1px solid #38bdf8;color:#38bdf8;padding:7px 12px;border-radius:8px;font-weight:700;cursor:pointer;">Copy TSM Shopping String</button>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:10px;">
+        <div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:4px;">Profession</div>
+          <select id="lvlProf" style="padding:7px 10px;border-radius:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);">
+            <option>Alchemy</option><option>Blacksmithing</option><option>Cooking</option>
+            <option>Enchanting</option><option>Engineering</option><option>First Aid</option>
+            <option>Leatherworking</option><option selected>Tailoring</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:4px;">Start</div>
+          <input id="lvlStart" type="number" min="1" max="299" value="1" style="width:74px;padding:7px 8px;border-radius:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        </div>
+        <div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:4px;">Target</div>
+          <input id="lvlTarget" type="number" min="2" max="300" value="300" style="width:74px;padding:7px 8px;border-radius:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        </div>
+        <div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:4px;">Baseline</div>
+          <select id="lvlBase" style="padding:7px 10px;border-radius:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);">
+            <option value="realm" selected>Realm 7D Avg</option>
+            <option value="region">Region MV</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:4px;">Route Mode</div>
+          <select id="lvlMode" style="padding:7px 10px;border-radius:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);">
+            <option value="cheapest" selected>Cheapest Mats</option>
+            <option value="smart">Smart Profit / DE</option>
+          </select>
+        </div>
+        <div style="min-width:210px;flex:1;">
+          <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--muted);margin-bottom:4px;">
+            <span>Max Overpay Tolerance</span>
+            <b id="lvlOverpayVal" style="color:var(--text);">+25%</b>
+          </div>
+          <input id="lvlOverpay" type="range" min="0" max="100" step="5" value="25" style="width:100%;accent-color:#38bdf8;cursor:pointer;">
+        </div>
+      </div>
+
+      <div id="lvlWarnings" style="display:flex;flex-direction:column;gap:8px;margin-top:12px;"></div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px;">
+        <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+          <div style="font-size:0.72rem;color:var(--muted);">EST. LIVE ROUTE COST</div>
+          <div id="lvlTotalLive" style="font-size:1.3rem;font-weight:800;margin-top:4px;">—</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+          <div style="font-size:0.72rem;color:var(--muted);">BASELINE ROUTE COST</div>
+          <div id="lvlTotalBase" style="font-size:1.3rem;font-weight:800;margin-top:4px;">—</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+          <div style="font-size:0.72rem;color:var(--muted);">VS. BASELINE</div>
+          <div id="lvlOverpayPct" style="font-size:1.3rem;font-weight:800;margin-top:4px;">—</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+          <div style="font-size:0.72rem;color:var(--muted);">SNAPSHOT AGE</div>
+          <div id="lvlSnapAge" style="font-size:1.3rem;font-weight:800;margin-top:4px;">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px;">
+      <div class="table-head">
+        <div class="table-title">Optimal Leveling Route</div>
+        <div class="table-sub" id="lvlRouteSub">Includes 15% RNG buffer on yellow/green crafts • Cooldown recipes (Mooncloth, Transmutes) excluded</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Skill</th><th>Recipe</th><th>Est. Crafts</th><th>Est. Cost</th><th>Materials</th></tr></thead>
+          <tbody id="lvlBracketsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-head">
+        <div class="table-title">Aggregated Shopping List</div>
+        <div class="table-sub">Max Buy Cap = Baseline × (1 + Max Overpay %)</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Material</th><th>Source</th><th>Qty</th><th>Live Unit</th><th>Max Buy Cap</th><th>Subtotal</th><th>Status</th></tr></thead>
+          <tbody id="lvlShopBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <div id="viewCrafts" class="hidden">
     <div class="card">
       <div class="table-head">
@@ -507,12 +616,12 @@ let currentHouseId = 113;
 
 // Read ?house= and ?item= query parameters on load
 const _urlParams = new URLSearchParams(window.location.search);
-const _validHouses = [110, 111, 113, 114, 10110, 10111, 10113, 10114, 20110, 20111, 20113, 20114, 30110, 30111, 30113, 30114];
+const _validHouses = [110, 111, 113, 114, 119, 120, 123, 124, 10110, 10111, 10113, 10114, 10119, 10120, 10123, 10124, 20110, 20111, 20113, 20114, 30110, 30111, 30113, 30114];
 const _qHouse = parseInt(_urlParams.get("house"), 10);
 const _qItem = parseInt(_urlParams.get("item"), 10);
 if (_validHouses.includes(_qHouse)) currentHouseId = _qHouse;
 if (_qItem > 0) currentItemId = _qItem;
-const _houseSel = document.querySelector("option[value=\"110\"]")?.parentElement;
+const _houseSel = document.getElementById("house");
 if (_houseSel) _houseSel.value = String(currentHouseId);
 
 function syncUrlParams() {
@@ -809,7 +918,7 @@ function renderMargins(d) {
     head.innerHTML = `<tr><th>Craft & Role</th><th class="num">Craft Cost</th><th class="num">AH Sell Price</th><th class="num">Net Profit (5% Cut)</th><th class="num">Status</th></tr>`;
     body.innerHTML = d.related_crafts.map(c => `
       <tr class="click-row" onclick="openItem(${c.item_id || 0})">
-        <td><b>${c.name}</b><div style="font-size:0.75rem;color:var(--muted)">${c.profession} • ${c.role_note || c.category || ""}</div></td>
+        <td><b>${c.name}</b>${(c.yield_qty > 1) ? ` <span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">Makes ${c.yield_qty}x</span>` : ""}<div style="font-size:0.75rem;color:var(--muted)">${(c.role_note && c.role_note.startsWith(c.profession)) ? c.role_note : `${c.profession} • ${c.role_note || c.category || ""}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
         <td class="num">${fmtGold(c.craft_cost_c)}</td>
         <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
         <td class="num" style="font-weight:800;color:${c.net_profit_c>=0?'var(--up)':'var(--down)'}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
@@ -978,6 +1087,9 @@ function showView(v) {
   document.getElementById("tabTerminal").classList.toggle("active", v === "terminal");
   document.getElementById("tabCrafts").classList.toggle("active", v === "crafts");
   document.getElementById("tabEnchants").classList.toggle("active", v === "enchants");
+  document.getElementById("viewLeveling").classList.toggle("hidden", v !== "leveling");
+  document.getElementById("tabLeveling").classList.toggle("active", v === "leveling");
+  if (v === "leveling") loadLeveling();
   if (v === "crafts") loadCrafts();
   if (v === "enchants") loadEnchants();
 }
@@ -1025,6 +1137,7 @@ function renderEnchantsTable() {
 document.getElementById("tabTerminal").addEventListener("click", () => showView("terminal"));
 document.getElementById("tabCrafts").addEventListener("click", () => showView("crafts"));
 document.getElementById("tabEnchants").addEventListener("click", () => showView("enchants"));
+document.getElementById("tabLeveling").addEventListener("click", () => showView("leveling"));
 document.getElementById("enchantFilter").addEventListener("input", renderEnchantsTable);
 document.getElementById("craftFilter").addEventListener("input", renderCraftsTable);
 
@@ -1169,6 +1282,7 @@ document.getElementById("house").addEventListener("change", (e) => {
   window._ftRenderWatchlist?.(currentItemId, "", false);
   loadTicker();
   if (!document.getElementById("viewCrafts").classList.contains("hidden")) loadCrafts();
+  if (!document.getElementById("viewLeveling").classList.contains("hidden")) loadLeveling();
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
@@ -1308,6 +1422,259 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
     setInterval(loadTrending, 300000);
   });
 })();
+</script>
+
+
+<style>
+#ftAddonModal{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(4,10,18,.78);backdrop-filter:blur(4px);padding:16px}
+#ftAddonModal.open{display:flex}
+.ft-m-card{width:100%;max-width:740px;background:#0d1624;border:1px solid #243852;border-radius:12px;color:#e6eef8;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden;font-family:inherit}
+.ft-m-hd{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #1d2d44;background:#0a121d}
+.ft-m-hd h2{margin:0;font-size:18px;color:#fff;display:flex;align-items:center;gap:10px}
+.ft-m-badge{font-size:11px;padding:2px 8px;border-radius:99px;background:#0e2a3d;border:1px solid #00d4ff55;color:#00d4ff;font-weight:600}
+.ft-m-x{background:none;border:0;color:#8fa6c2;font-size:24px;line-height:1;cursor:pointer;padding:0 4px}
+.ft-m-x:hover{color:#fff}
+.ft-m-bd{padding:20px}
+.ft-m-sub{margin:0 0 16px;color:#9bb0c9;font-size:13.5px;line-height:1.5}
+.ft-m-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.ft-m-box{background:#111d2e;border:1px solid #20334d;border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.ft-m-box.rec{border-color:#00d4ff66}
+.ft-m-box h3{margin:0;font-size:15px;color:#fff;display:flex;justify-content:space-between;align-items:center}
+.ft-m-box p,.ft-m-box ol{margin:0;font-size:12.5px;color:#9bb0c9;line-height:1.5}
+.ft-m-box ol{padding-left:18px}
+.ft-m-btn{display:inline-block;text-align:center;text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:600;font-size:13.5px;margin-top:auto}
+.ft-m-btn.pri{background:#00d4ff;color:#06131f}
+.ft-m-btn.pri:hover{background:#3be0ff}
+.ft-m-btn.sec{background:#1a2b42;color:#e6eef8;border:1px solid #2e486b}
+.ft-m-btn.sec:hover{background:#223855}
+.ft-m-btn.dis{opacity:.45;pointer-events:none}
+.ft-m-meta{font-size:11.5px;color:#7f96b2;word-break:break-all;background:#0a121d;border:1px solid #1b2a40;border-radius:6px;padding:8px}
+.ft-m-meta a{color:#00d4ff;text-decoration:none}
+.ft-m-ft{padding:12px 20px;border-top:1px solid #1d2d44;font-size:11.5px;color:#7f96b2;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#0a121d}
+</style>
+<div id="ftAddonModal" role="dialog" aria-modal="true" aria-labelledby="ftAddonTitle">
+  <div class="ft-m-card">
+    <div class="ft-m-hd">
+      <h2 id="ftAddonTitle">ForeverTicker In-Game Addon <span id="ftAddonVer" class="ft-m-badge">WoW: Forever</span></h2>
+      <button class="ft-m-x" id="ftAddonClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="ft-m-bd">
+      <p class="ft-m-sub">Shows live Auction House prices (P5 / Min &amp; posted qty), TSM Realm Market Value, TSM Region velocity, and net crafting profit directly on item tooltips inside WoW: Forever. Type <code>/ft</code> in-game anytime.</p>
+      <div class="ft-m-grid">
+        <div class="ft-m-box rec">
+          <h3>Windows Auto-Sync App <span class="ft-m-badge">Recommended</span></h3>
+          <p>Lightweight native tray app (~20 KB). Automatically installs and updates <code>ForeverTicker.toc</code>, <code>Core.lua</code>, and <code>Data.lua</code> every 5 minutes for any of the 24 servers.</p>
+          <ol>
+            <p class="ft-m-pitch" style="margin:0 0 12px;color:#cbd5e1;font-size:13px;line-height:1.45;"><strong>The math done for you. Crowdsourced for WoW: Forever.</strong> Zero ads, zero registration, community-first market &amp; crafting math—just download the app and we take care of the rest.</p>
+            <li>Run <code>ForeverTicker.exe</code> and pick your server.</li>
+            <li>Relaunch WoW: Forever once; use <code>/reload</code> for fresh ticks.</li>
+          </ol>
+          <div id="ftExeMeta" class="ft-m-meta">Checking build info...</div>
+          <a id="ftBtnExe" class="ft-m-btn pri" href="/api/addon/download/ForeverTicker.exe">Download ForeverTicker.exe</a>
+        </div>
+        <div class="ft-m-box">
+          <h3>Manual Addon ZIP <span class="ft-m-badge">Win / Mac / Linux</span></h3>
+          <p>No background app needed. Downloads a ready-to-extract snapshot pre-loaded for your currently selected server: <strong id="ftZipServer" style="color:#fff">US PvP &bull; Horde</strong>.</p>
+          <ol>
+            <li>Unzip the <code>ForeverTicker</code> folder into <code>_forever_\Interface\AddOns\</code>.</li>
+            <li>Relaunch WoW: Forever and confirm it is enabled in AddOns.</li>
+            <li>Re-download whenever you want refreshed prices.</li>
+          </ol>
+          <a id="ftBtnZip" class="ft-m-btn sec" href="/api/addon/download/ForeverTicker-113.zip">Download Addon ZIP</a>
+        </div>
+      </div>
+    </div>
+    <div class="ft-m-ft">
+      <span>Unsigned community build: if Windows SmartScreen prompts, click <b>More info &rarr; Run anyway</b> or inspect the C# source.</span>
+      <span>Pricing incorporates TradeSkillMaster (tradeskillmaster.com)</span>
+    </div>
+  </div>
+</div>
+<script data-cfasync="false">
+(function(){
+  const modal = document.getElementById("ftAddonModal");
+  const btnOpen = document.getElementById("btnAddon");
+  const btnClose = document.getElementById("ftAddonClose");
+  const zipBtn = document.getElementById("ftBtnZip");
+  const zipSrv = document.getElementById("ftZipServer");
+  const exeBtn = document.getElementById("ftBtnExe");
+  const exeMeta = document.getElementById("ftExeMeta");
+  const verBadge = document.getElementById("ftAddonVer");
+  let infoLoaded = false;
+
+  function refreshZipTarget(){
+    const sel = document.getElementById("house");
+    const hid = (sel && sel.value) ? sel.value : "113";
+    const lbl = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex].text : "US PvP • Horde";
+    zipSrv.textContent = lbl;
+    zipBtn.href = "/api/addon/download/ForeverTicker-" + encodeURIComponent(hid) + ".zip";
+    zipBtn.textContent = "Download ZIP (" + lbl + ")";
+  }
+
+  async function loadInfo(){
+    if (infoLoaded) return;
+    infoLoaded = true;
+    try {
+      const r = await fetch("/api/addon/info");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const d = await r.json();
+      verBadge.textContent = "v" + d.version + " • Interface " + d.interface;
+      if (d.exe_available) {
+        const kb = Math.max(1, Math.round(d.exe_size / 1024));
+        const srcLink = d.source_available ? ' • <a href="/api/addon/download/ForeverTickerApp.cs" target="_blank" rel="noopener">View C# Source</a>' : "";
+        exeMeta.innerHTML = "Size: <b>" + kb + " KB</b>" + srcLink + "<br>SHA-256: <code>" + d.exe_sha256 + "</code>";
+      } else {
+        exeBtn.classList.add("dis");
+        exeBtn.textContent = "ForeverTicker.exe Not Uploaded Yet";
+        exeMeta.textContent = "Use the Manual Addon ZIP while the desktop updater is offline.";
+      }
+    } catch (e) {
+      exeMeta.textContent = "Could not load build metadata.";
+    }
+  }
+
+  function openModal(){ refreshZipTarget(); loadInfo(); modal.classList.add("open"); }
+  function closeModal(){ modal.classList.remove("open"); if (location.hash === "#addon") history.replaceState(null, "", location.pathname + location.search); }
+
+  if (btnOpen) btnOpen.addEventListener("click", openModal);
+  if (btnClose) btnClose.addEventListener("click", closeModal);
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
+  if (location.hash === "#addon") openModal();
+})();
+
+let _lastTsmString = "";
+async function loadLeveling() {
+  const hid = document.getElementById("house").value;
+  const prof = document.getElementById("lvlProf").value;
+  const start = Math.max(1, Math.min(299, parseInt(document.getElementById("lvlStart").value || "1", 10)));
+  const target = Math.max(start + 1, Math.min(300, parseInt(document.getElementById("lvlTarget").value || "300", 10)));
+  const overpay = parseFloat(document.getElementById("lvlOverpay").value || "25");
+  const baseline = document.getElementById("lvlBase").value;
+  const mode = document.getElementById("lvlMode")?.value || "cheapest";
+  document.getElementById("lvlOverpayVal").textContent = `+${overpay}%`;
+
+  const url = `/api/leveling/${hid}/${encodeURIComponent(prof)}?start=${start}&target=${target}&max_overpay_pct=${overpay}&baseline=${baseline}&mode=${mode}`;
+  try {
+    const res = await fetch(url);
+    const d = await res.json();
+    _lastTsmString = d.tsm_shopping_string || "";
+
+    const totLiveEl = document.getElementById("lvlTotalLive");
+    if (d.total_live_c < 0) {
+      totLiveEl.textContent = `+${fmtGold(-d.total_live_c)} profit`;
+      totLiveEl.style.color = "#4ade80";
+    } else {
+      totLiveEl.textContent = fmtGold(d.total_live_c);
+      totLiveEl.style.color = "";
+    }
+    document.getElementById("lvlTotalBase").textContent = fmtGold(d.total_base_c);
+    const pct = d.route_overpay_pct || 0;
+    const pctEl = document.getElementById("lvlOverpayPct");
+    pctEl.textContent = `${pct >= 0 ? "+" : ""}${pct}%`;
+    pctEl.style.color = pct > overpay ? "#f87171" : (pct <= 0 ? "#4ade80" : "#fbbf24");
+    document.getElementById("lvlSnapAge").textContent = d.snapshot_age_min != null ? `${d.snapshot_age_min}m ago` : "N/A";
+
+    const wBox = document.getElementById("lvlWarnings");
+    let riskBar = document.getElementById("lvlSmartRiskBar");
+    if (!riskBar && wBox && wBox.parentNode) {
+      riskBar = document.createElement("div");
+      riskBar.id = "lvlSmartRiskBar";
+      riskBar.style.marginBottom = "10px";
+      wBox.parentNode.insertBefore(riskBar, wBox);
+    }
+    if (riskBar) {
+      if (mode === "smart") {
+        const rawC = d.total_raw_c != null ? d.total_raw_c : Math.max(0, d.total_live_c || 0);
+        const recC = d.total_recovery_c != null ? d.total_recovery_c : Math.max(0, rawC - (d.total_live_c || 0));
+        const recPct = d.recovery_pct != null ? d.recovery_pct : (rawC > 0 ? Math.round((recC / rawC) * 1000) / 10 : 0);
+        const roiPct = d.roi_pct != null ? d.roi_pct : (rawC > 0 ? Math.round(((recC - rawC) / rawC) * 1000) / 10 : 0);
+        const isProfit = (d.total_live_c || 0) < 0;
+        let riskBadge = `<span style="color:#7dd3fc;font-weight:700;">${recPct}% of buy-in recovered</span>`;
+        if (isProfit) {
+          if (roiPct < 15) {
+            riskBadge = `<span style="color:#fbbf24;font-weight:700;">+${roiPct}% ROI · Thin Margin / High Risk</span>`;
+          } else if (roiPct < 35) {
+            riskBadge = `<span style="color:#38bdf8;font-weight:700;">+${roiPct}% ROI · Moderate Margin</span>`;
+          } else {
+            riskBadge = `<span style="color:#4ade80;font-weight:700;">+${roiPct}% ROI · Strong Margin</span>`;
+          }
+        }
+        const netTxt = isProfit
+          ? `<span style="color:#4ade80;">+${fmtGold(-d.total_live_c)} profit</span>`
+          : fmtGold(d.total_live_c);
+        riskBar.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;padding:10px 14px;border-radius:10px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);">
+          <div><div style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Upfront Buy-In Needed</div><div style="font-size:1.05rem;font-weight:700;color:#fbbf24;">${fmtGold(rawC)}</div></div>
+          <div><div style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Est. Recovery (AH / DE)</div><div style="font-size:1.05rem;font-weight:700;color:#4ade80;">${fmtGold(recC)}</div></div>
+          <div><div style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Est. Net Result</div><div style="font-size:1.05rem;font-weight:700;">${netTxt}</div></div>
+          <div><div style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Capital Risk / Return</div><div style="font-size:0.9rem;margin-top:2px;">${riskBadge}</div></div>
+        </div>`;
+        riskBar.style.display = "block";
+      } else {
+        riskBar.innerHTML = "";
+        riskBar.style.display = "none";
+      }
+    }
+    wBox.innerHTML = (d.warnings || []).map(w => {
+      const bg = w.severity === "danger" ? "rgba(239,68,68,0.14)" : (w.severity === "warning" ? "rgba(245,158,11,0.14)" : "rgba(56,189,248,0.12)");
+      const bd = w.severity === "danger" ? "rgba(239,68,68,0.45)" : (w.severity === "warning" ? "rgba(245,158,11,0.45)" : "rgba(56,189,248,0.35)");
+      const col = w.severity === "danger" ? "#fca5a5" : (w.severity === "warning" ? "#fcd34d" : "#7dd3fc");
+      return `<div style="padding:8px 12px;border-radius:8px;background:${bg};border:1px solid ${bd};color:${col};font-size:0.82rem;"><b>${w.code}:</b> ${w.message}</div>`;
+    }).join("");
+
+    document.getElementById("lvlBracketsBody").innerHTML = (d.brackets || []).map(b => {
+      const mats = (b.mats || []).map(m => `${m.qty}x ${m.name}`).join(", ");
+      const badge = b.over_cap ? ' <span style="padding:1px 5px;border-radius:4px;font-size:0.7rem;background:rgba(239,68,68,0.18);color:#fca5a5;">SPIKED</span>' : "";
+      let srcBadge = ' <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(148,163,184,0.14);color:var(--muted);">Trainer</span>';
+      if (b.pattern_source === "AH") {
+        srcBadge = ` <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);">AH Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+      } else if (b.pattern_source === "Vendor") {
+        srcBadge = ` <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(56,189,248,0.14);color:#38bdf8;">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+      }
+      return `<tr>
+        <td><b>${b.from_skill} → ${b.to_skill}</b></td>
+        <td><b>${b.name}</b>${srcBadge}${badge}</td>
+        <td>~${b.est_crafts}x</td>
+        <td>${mode === "smart" && b.est_raw_c != null ? `<div style="font-size:0.74rem;color:#fbbf24;">Buy-In: ${fmtGold(b.est_raw_c)}</div>` : ""}${b.est_live_c < 0 ? `<span style="color:#4ade80;font-weight:700;">+${fmtGold(-b.est_live_c)} profit</span>` : fmtGold(b.est_live_c)}${b.est_recovery_c ? ` <span style="font-size:0.72rem;color:#4ade80;">(-${fmtGold(b.est_recovery_c)} ${b.recovery_tag || ""})</span>` : ""}</td>
+        <td style="font-size:0.8rem;color:var(--muted);">${mats}</td>
+      </tr>`;
+    }).join("") || '<tr><td colspan="5" style="color:var(--muted);">No route found for this range.</td></tr>';
+
+    document.getElementById("lvlShopBody").innerHTML = (d.shopping_list || []).map(m => {
+      let st = '<span style="color:#4ade80;font-weight:700;">OK</span>';
+      if (m.is_spiked) st = `<span style="color:#f87171;font-weight:700;">+${m.overpay_pct}% SPIKE</span>`;
+      else if (m.low_stock) st = `<span style="color:#fbbf24;font-weight:700;">LOW (${m.avail_qty} AH)</span>`;
+      return `<tr>
+        <td><b>${m.name}</b></td>
+        <td>${m.source}</td>
+        <td>${m.qty_needed}</td>
+        <td>${fmtGold(m.unit_live_c)}</td>
+        <td>${fmtGold(m.max_buy_c)}</td>
+        <td><b>${fmtGold(m.subtotal_live_c)}</b></td>
+        <td>${st}</td>
+      </tr>`;
+    }).join("");
+  } catch (e) {
+    console.error("Leveling load error:", e);
+  }
+}
+
+["lvlProf", "lvlStart", "lvlTarget", "lvlBase", "lvlMode", "lvlOverpay"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("change", loadLeveling);
+});
+document.getElementById("lvlOverpay")?.addEventListener("input", e => {
+  document.getElementById("lvlOverpayVal").textContent = `+${e.target.value}%`;
+});
+document.getElementById("btnCopyTsm")?.addEventListener("click", async () => {
+  if (!_lastTsmString) return;
+  await navigator.clipboard.writeText(_lastTsmString);
+  const btn = document.getElementById("btnCopyTsm");
+  const orig = btn.textContent;
+  btn.textContent = "Copied TSM String!";
+  setTimeout(() => { btn.textContent = orig; }, 1600);
+});
+
 </script>
 
 </body>

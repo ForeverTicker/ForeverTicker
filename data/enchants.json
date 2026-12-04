@@ -1,0 +1,386 @@
+[
+  {
+    "name": "Enchant 2H Weapon - Superior Impact",
+    "slot": "2H Weapon",
+    "skill": 275,
+    "note": "+9 Two-Handed Weapon Damage",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 2,
+        "name": "Large Glowing Shard"
+      }
+    ]
+  },
+  {
+    "name": "Enchant 2H Weapon - Major Intellect",
+    "slot": "2H Weapon",
+    "skill": 295,
+    "note": "+22 Intellect",
+    "reagents": [
+      {
+        "qty": 15,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 10,
+        "name": "Greater Eternal Essence"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Boots - Minor Speed",
+    "slot": "Boots",
+    "skill": 220,
+    "note": "+8% Run Speed",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Small Radiant Shard"
+      },
+      {
+        "qty": 1,
+        "name": "Lesser Nether Essence"
+      },
+      {
+        "qty": 2,
+        "name": "Vision Dust"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Boots - Greater Stamina",
+    "slot": "Boots",
+    "skill": 260,
+    "note": "+7 Stamina",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Illusion Dust"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Bracer - Greater Intellect",
+    "slot": "Bracer",
+    "skill": 285,
+    "note": "+7 Intellect",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Lesser Eternal Essence"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Bracer - Superior Stamina",
+    "slot": "Bracer",
+    "skill": 290,
+    "note": "+9 Stamina",
+    "reagents": [
+      {
+        "qty": 10,
+        "name": "Dream Dust"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Bracer - Healing Power",
+    "slot": "Bracer",
+    "skill": 300,
+    "note": "+24 Healing",
+    "reagents": [
+      {
+        "qty": 20,
+        "name": "Dream Dust"
+      },
+      {
+        "qty": 6,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 6,
+        "name": "Living Essence"
+      },
+      {
+        "qty": 2,
+        "name": "Golden Pearl"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Bracer - Mana Regeneration",
+    "slot": "Bracer",
+    "skill": 300,
+    "note": "+4 MP5",
+    "reagents": [
+      {
+        "qty": 16,
+        "name": "Dream Dust"
+      },
+      {
+        "qty": 4,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Water"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Chest - Greater Stats",
+    "slot": "Chest",
+    "skill": 290,
+    "note": "+4 All Stats",
+    "reagents": [
+      {
+        "qty": 15,
+        "name": "Dream Dust"
+      },
+      {
+        "qty": 10,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 1,
+        "name": "Large Brilliant Shard"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Cloak - Greater Resistance",
+    "slot": "Cloak",
+    "skill": 280,
+    "note": "+5 All Resistances",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Essence of Air"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Earth"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Fire"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Water"
+      },
+      {
+        "qty": 2,
+        "name": "Nexus Crystal"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Cloak - Subtlety",
+    "slot": "Cloak",
+    "skill": 300,
+    "note": "-2% Threat",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Nexus Crystal"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Gloves - Greater Strength",
+    "slot": "Gloves",
+    "skill": 270,
+    "note": "+7 Strength",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 4,
+        "name": "Illusion Dust"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Gloves - Greater Agility",
+    "slot": "Gloves",
+    "skill": 275,
+    "note": "+7 Agility",
+    "reagents": [
+      {
+        "qty": 3,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 3,
+        "name": "Illusion Dust"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Gloves - Minor Haste",
+    "slot": "Gloves",
+    "skill": 295,
+    "note": "+1% Attack Speed",
+    "reagents": [
+      {
+        "qty": 2,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Air"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Shield - Greater Stamina",
+    "slot": "Shield",
+    "skill": 265,
+    "note": "+7 Stamina",
+    "reagents": [
+      {
+        "qty": 5,
+        "name": "Illusion Dust"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Weapon - Fiery Weapon",
+    "slot": "Weapon",
+    "skill": 215,
+    "note": "~40 fire damage proc",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Small Radiant Shard"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Fire"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Weapon - Icy Chill",
+    "slot": "Weapon",
+    "skill": 265,
+    "note": "Chill snare & attack speed slow proc",
+    "reagents": [
+      {
+        "qty": 1,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 1,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Water"
+      },
+      {
+        "qty": 1,
+        "name": "Icecap"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Weapon - Lifestealing",
+    "slot": "Weapon",
+    "skill": 290,
+    "note": "~30 shadow damage & self-heal proc",
+    "reagents": [
+      {
+        "qty": 6,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 6,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 6,
+        "name": "Essence of Undeath"
+      },
+      {
+        "qty": 4,
+        "name": "Living Essence"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Weapon - Crusader",
+    "slot": "Weapon",
+    "skill": 300,
+    "note": "+100 Strength & heal proc",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 2,
+        "name": "Righteous Orb"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Weapon - Healing Power",
+    "slot": "Weapon",
+    "skill": 300,
+    "note": "+55 Healing Spells",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 4,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 6,
+        "name": "Living Essence"
+      },
+      {
+        "qty": 2,
+        "name": "Essence of Water"
+      }
+    ]
+  },
+  {
+    "name": "Enchant Weapon - Spell Power",
+    "slot": "Weapon",
+    "skill": 300,
+    "note": "+30 Spell Damage & Healing",
+    "reagents": [
+      {
+        "qty": 4,
+        "name": "Large Brilliant Shard"
+      },
+      {
+        "qty": 2,
+        "name": "Greater Eternal Essence"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Water"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Air"
+      },
+      {
+        "qty": 1,
+        "name": "Essence of Fire"
+      }
+    ]
+  }
+]

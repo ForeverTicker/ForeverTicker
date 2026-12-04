@@ -1,0 +1,138 @@
+[
+  {
+    "name": "Black Dye",
+    "price_copper": 1000
+  },
+  {
+    "name": "Bleach",
+    "price_copper": 25
+  },
+  {
+    "name": "Blue Dye",
+    "price_copper": 50
+  },
+  {
+    "name": "Bottle of Dalaran Noir",
+    "price_copper": 25
+  },
+  {
+    "name": "Coal",
+    "price_copper": 500
+  },
+  {
+    "name": "Coarse Thread",
+    "price_copper": 1
+  },
+  {
+    "name": "Crystal Vial",
+    "price_copper": 500
+  },
+  {
+    "name": "Empty Vial",
+    "price_copper": 4
+  },
+  {
+    "name": "Fine Thread",
+    "price_copper": 100
+  },
+  {
+    "name": "Flagon of Dwarven Honeymead",
+    "price_copper": 200
+  },
+  {
+    "name": "Gray Dye",
+    "price_copper": 350
+  },
+  {
+    "name": "Green Dye",
+    "price_copper": 100
+  },
+  {
+    "name": "Heavy Silken Thread",
+    "price_copper": 2000
+  },
+  {
+    "name": "Heavy Stock",
+    "price_copper": 200
+  },
+  {
+    "name": "Hot Spices",
+    "price_copper": 40
+  },
+  {
+    "name": "Imbued Vial",
+    "price_copper": 500
+  },
+  {
+    "name": "Leaded Vial",
+    "price_copper": 40
+  },
+  {
+    "name": "Maple Seed",
+    "price_copper": 2
+  },
+  {
+    "name": "Mild Spices",
+    "price_copper": 1
+  },
+  {
+    "name": "Nightcrawlers",
+    "price_copper": 25
+  },
+  {
+    "name": "Orange Dye",
+    "price_copper": 100
+  },
+  {
+    "name": "Pink Dye",
+    "price_copper": 250
+  },
+  {
+    "name": "Purple Dye",
+    "price_copper": 250
+  },
+  {
+    "name": "Red Dye",
+    "price_copper": 50
+  },
+  {
+    "name": "Refreshing Spring Water",
+    "price_copper": 5
+  },
+  {
+    "name": "Rune Thread",
+    "price_copper": 5000
+  },
+  {
+    "name": "Salt",
+    "price_copper": 50
+  },
+  {
+    "name": "Silken Thread",
+    "price_copper": 500
+  },
+  {
+    "name": "Simple Wood",
+    "price_copper": 38
+  },
+  {
+    "name": "Skin of Dwarven Stout",
+    "price_copper": 25
+  },
+  {
+    "name": "Strong Flux",
+    "price_copper": 200
+  },
+  {
+    "name": "Weak Flux",
+    "price_copper": 10
+  },
+  {
+    "name": "Wooden Stock",
+    "price_copper": 20
+  },
+  {
+    "name": "Yellow Dye",
+    "price_copper": 50
+  }
+]

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 import argparse
+import fcntl
 import os
 import sqlite3
 import sys
+import time
 from collections import defaultdict
 from datetime import datetime, timezone
 import requests
@@ -10,6 +12,17 @@ import requests
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "foreverticker.db")
 ENV_PATH = os.path.join(BASE_DIR, ".env")
+LOCK_PATH = "/tmp/foreverticker-collector.lock"
+
+REGION_OFFSETS = {"us": 0, "eu": 10000, "kr": 20000, "tw": 30000}
+
+# All 24 active Forever auction houses (US/EU have RP & RP-PvP; KR/TW have PvP & PvE)
+REGION_HOUSES = {
+    "us": [110, 111, 113, 114, 119, 120, 123, 124],
+    "eu": [110, 111, 113, 114, 119, 120, 123, 124],
+    "kr": [110, 111, 113, 114],
+    "tw": [110, 111, 113, 114],
+}
 
 
 def load_env(path: str):
@@ -38,6 +51,7 @@ def get_token(client_id: str, client_secret: str) -> str:
 def init_db(conn: sqlite3.Connection):
     conn.executescript("""
         PRAGMA journal_mode=WAL;
+        PRAGMA busy_timeout=30000;
         CREATE TABLE IF NOT EXISTS hourly_ticks (
             house_id    INTEGER NOT NULL,
             item_id     INTEGER NOT NULL,
@@ -49,7 +63,6 @@ def init_db(conn: sqlite3.Connection):
         );
         CREATE INDEX IF NOT EXISTS idx_ticks_lookup
             ON hourly_ticks (house_id, item_id, ts);
-
         CREATE TABLE IF NOT EXISTS daily_ohlc (
             house_id    INTEGER NOT NULL,
             item_id     INTEGER NOT NULL,
@@ -62,6 +75,13 @@ def init_db(conn: sqlite3.Connection):
             ticks       INTEGER NOT NULL,
             PRIMARY KEY (house_id, item_id, day)
         );
+        CREATE TABLE IF NOT EXISTS http_sync_state (
+            feed_key       TEXT PRIMARY KEY,
+            etag           TEXT,
+            last_modified  TEXT,
+            last_check_ts  INTEGER DEFAULT 0,
+            last_update_ts INTEGER DEFAULT 0
+        );
     """)
     conn.commit()
 
@@ -71,7 +91,6 @@ def compute_p5_price(price_qty_pairs: list[tuple[int, int]]) -> tuple[int, int, 
     min_copper = price_qty_pairs[0][0]
     total_qty = sum(q for _, q in price_qty_pairs)
     target_unit = max(1, int(total_qty * 0.05))
-
     seen = 0
     p5_copper = min_copper
     for price, qty in price_qty_pairs:
@@ -82,53 +101,87 @@ def compute_p5_price(price_qty_pairs: list[tuple[int, int]]) -> tuple[int, int, 
     return p5_copper, min_copper, total_qty
 
 
-def discover_houses(region: str, token: str):
+def get_sync_lm(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("SELECT last_modified FROM http_sync_state WHERE feed_key=?", (key,)).fetchone()
+    return row[0] if row and row[0] else None
+
+
+def save_sync_state(conn: sqlite3.Connection, key: str, lm: str | None, now_ts: int, updated: bool):
+    conn.execute("""
+        INSERT INTO http_sync_state (feed_key, last_modified, last_check_ts, last_update_ts)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(feed_key) DO UPDATE SET
+            last_modified  = COALESCE(excluded.last_modified, http_sync_state.last_modified),
+            last_check_ts  = excluded.last_check_ts,
+            last_update_ts = CASE WHEN ? THEN excluded.last_update_ts ELSE http_sync_state.last_update_ts END
+    """, (key, lm, now_ts, now_ts if updated else 0, 1 if updated else 0))
+
+
+def bnet_get(session: requests.Session, url: str, headers: dict, ims: str | None = None) -> requests.Response:
+    req_hdr = dict(headers)
+    if ims:
+        req_hdr["If-Modified-Since"] = ims
+    for attempt in range(3):
+        r = session.get(url, headers=req_hdr, timeout=45)
+        if r.status_code == 429:
+            wait = 2 * (attempt + 1)
+            time.sleep(wait)
+            continue
+        return r
+    return r
+
+
+def collect_house(
+    conn: sqlite3.Connection,
+    session: requests.Session,
+    region: str,
+    token: str,
+    house_id: int,
+    force: bool = False,
+) -> str:
+    db_house_id = REGION_OFFSETS[region] + house_id
     headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "gzip"}
     ns = f"dynamic-forever-{region}"
-    url = f"https://{region}.api.blizzard.com/data/wow/ruleset/1/auctions/index?namespace={ns}&locale=en_US"
-    r = requests.get(url, headers=headers, timeout=20)
-    r.raise_for_status()
-    houses = r.json().get("auctions", [])
+    now = datetime.now(timezone.utc)
+    ts = int(now.timestamp())
 
-    print(f"\nFound {len(houses)} auction houses in {ns}:\n")
-    print(f"{'House ID':>8} | {'Name':28} | {'Regular':>8} | {'Commodities':>11}")
-    print("-" * 66)
-
-    for h in sorted(houses, key=lambda x: x["id"]):
-        hid = h["id"]
-        name = h.get("name", "Unknown")
-        reg_url = f"https://{region}.api.blizzard.com/data/wow/ruleset/1/auctions/{hid}?namespace={ns}"
-        com_url = f"https://{region}.api.blizzard.com/data/wow/ruleset/1/auctions/{hid}/commodities?namespace={ns}"
-
-        reg_r = requests.get(reg_url, headers=headers, timeout=30)
-        reg_cnt = len(reg_r.json().get("auctions", [])) if reg_r.ok else 0
-
-        com_r = requests.get(com_url, headers=headers, timeout=30)
-        com_cnt = len(com_r.json().get("auctions", [])) if com_r.ok else 0
-
-        print(f"{hid:>8} | {name:28} | {reg_cnt:>8,} | {com_cnt:>11,}")
-
-
-REGION_OFFSETS = {"us": 0, "eu": 10000, "kr": 20000, "tw": 30000}
-
-
-def collect_house(conn: sqlite3.Connection, region: str, token: str, house_id: int):
-    db_house_id = REGION_OFFSETS.get(region, 0) + house_id
-    headers = {"Authorization": f"Bearer {token}", "Accept-Encoding": "gzip"}
-    ns = f"dynamic-forever-{region}"
-    by_item: dict[int, list[tuple[int, int]]] = defaultdict(list)
-
+    reg_key = f"bnet:{db_house_id}:reg"
+    com_key = f"bnet:{db_house_id}:com"
     reg_url = f"https://{region}.api.blizzard.com/data/wow/ruleset/1/auctions/{house_id}?namespace={ns}"
-    reg_r = requests.get(reg_url, headers=headers, timeout=45)
-    reg_r.raise_for_status()
+    com_url = f"https://{region}.api.blizzard.com/data/wow/ruleset/1/auctions/{house_id}/commodities?namespace={ns}"
+
+    reg_ims = None if force else get_sync_lm(conn, reg_key)
+    com_ims = None if force else get_sync_lm(conn, com_key)
+
+    reg_r = bnet_get(session, reg_url, headers, reg_ims)
+    if reg_r.status_code not in (200, 304):
+        reg_r.raise_for_status()
+
+    com_r = bnet_get(session, com_url, headers, com_ims)
+    if com_r.status_code not in (200, 304, 404):
+        com_r.raise_for_status()
+
+    # If neither regular nor commodities changed, skip without writing
+    if reg_r.status_code == 304 and com_r.status_code in (304, 404):
+        save_sync_state(conn, reg_key, None, ts, False)
+        save_sync_state(conn, com_key, None, ts, False)
+        conn.commit()
+        return "304"
+
+    # If only one side changed, fetch sibling unconditionally so tick is complete
+    if reg_r.status_code == 304:
+        reg_r = bnet_get(session, reg_url, headers, None)
+        reg_r.raise_for_status()
+    if com_r.status_code == 304:
+        com_r = bnet_get(session, com_url, headers, None)
+
+    by_item: dict[int, list[tuple[int, int]]] = defaultdict(list)
     for a in reg_r.json().get("auctions", []):
         buyout = a.get("buyout")
         qty = a.get("quantity", 1)
         if buyout and buyout > 0 and qty > 0:
             by_item[a["item"]["id"]].append((buyout // qty, qty))
 
-    com_url = f"https://{region}.api.blizzard.com/data/wow/ruleset/1/auctions/{house_id}/commodities?namespace={ns}"
-    com_r = requests.get(com_url, headers=headers, timeout=45)
     if com_r.ok:
         for a in com_r.json().get("auctions", []):
             unit_price = a.get("unit_price")
@@ -136,20 +189,18 @@ def collect_house(conn: sqlite3.Connection, region: str, token: str, house_id: i
             if unit_price and unit_price > 0 and qty > 0:
                 by_item[a["item"]["id"]].append((unit_price, qty))
 
-    now = datetime.now(timezone.utc)
-    ts = int(now.timestamp())
-    day_str = now.strftime("%Y-%m-%d")
+    if not by_item:
+        save_sync_state(conn, reg_key, reg_r.headers.get("Last-Modified"), ts, False)
+        conn.commit()
+        return "empty"
 
+    day_str = now.strftime("%Y-%m-%d")
     tick_rows = []
     for item_id, pairs in by_item.items():
         p5, mn, total_qty = compute_p5_price(pairs)
         tick_rows.append((db_house_id, item_id, ts, p5, mn, total_qty))
 
-    conn.executemany(
-        "INSERT OR REPLACE INTO hourly_ticks VALUES (?, ?, ?, ?, ?, ?)",
-        tick_rows,
-    )
-
+    conn.executemany("INSERT OR REPLACE INTO hourly_ticks VALUES (?, ?, ?, ?, ?, ?)", tick_rows)
     conn.execute("""
         INSERT INTO daily_ohlc (house_id, item_id, day, open_c, high_c, low_c, close_c, avg_qty, ticks)
         SELECT
@@ -180,44 +231,53 @@ def collect_house(conn: sqlite3.Connection, region: str, token: str, house_id: i
             ticks   = excluded.ticks;
     """, (day_str, day_str, day_str, db_house_id, day_str))
 
+    save_sync_state(conn, reg_key, reg_r.headers.get("Last-Modified"), ts, True)
+    if com_r.ok:
+        save_sync_state(conn, com_key, com_r.headers.get("Last-Modified"), ts, True)
     conn.commit()
-    print(f"[{now.isoformat()}] {region.upper()} House {house_id} (db={db_house_id}): saved {len(tick_rows):,} items to {DB_PATH}")
+    print(f"[{now.isoformat()}] {region.upper()} House {house_id} (db={db_house_id}): saved {len(tick_rows):,} items")
+    return "updated"
 
 
 def main():
     load_env(ENV_PATH)
     parser = argparse.ArgumentParser()
-    parser.add_argument("--discover", action="store_true", help="List all Forever AH house IDs")
+    parser.add_argument("--force", action="store_true", help="Ignore If-Modified-Since cache")
     args = parser.parse_args()
+
+    lock_f = open(LOCK_PATH, "w")
+    try:
+        fcntl.flock(lock_f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("collector already running; exiting")
+        return
 
     cid = os.environ.get("BNET_CLIENT_ID")
     csec = os.environ.get("BNET_CLIENT_SECRET")
-    region = os.environ.get("BNET_REGION", "us")
     if not cid or not csec:
         sys.exit("Missing BNET_CLIENT_ID or BNET_CLIENT_SECRET in .env")
 
     token = get_token(cid, csec)
-
-    if args.discover:
-        discover_houses(region, token)
-        return
-
-    raw_ids = os.environ.get("FOREVER_HOUSE_IDS", "").strip()
-    if not raw_ids:
-        sys.exit("Set FOREVER_HOUSE_IDS in .env first (run with --discover to find them).")
-
-    house_ids = [int(x.strip()) for x in raw_ids.split(",") if x.strip()]
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     init_db(conn)
-    raw_regions = os.environ.get("BNET_REGIONS", "us,eu,kr,tw").strip()
-    regions = [r.strip().lower() for r in raw_regions.split(",") if r.strip()]
-    for reg in regions:
-        for hid in house_ids:
+    session = requests.Session()
+
+    updated = skipped = errors = 0
+    for reg, hids in REGION_HOUSES.items():
+        for hid in hids:
             try:
-                collect_house(conn, reg, token, hid)
+                status = collect_house(conn, session, reg, token, hid, force=args.force)
+                if status == "updated":
+                    updated += 1
+                else:
+                    skipped += 1
             except Exception as e:
-                print(f"[ERROR] {reg.upper()} House {hid} failed: {e}")
+                errors += 1
+                print(f"[ERROR] {reg.upper()} House {hid}: {e}")
+            time.sleep(0.15)
+
     conn.close()
+    print(f"Collector summary: updated={updated}, unchanged_304={skipped}, errors={errors}")
 
 
 if __name__ == "__main__":

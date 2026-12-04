@@ -1,0 +1,1413 @@
+local function ftGetItemInfo(itemRef)
+  if not itemRef then return nil end
+  if C_Item and C_Item.GetItemInfo then
+    local ok, n, l, q, il, rl, cn, sc, ms, es, ic, sp = pcall(C_Item.GetItemInfo, itemRef)
+    if ok and n then return n, l, q, il, rl, cn, sc, ms, es, ic, sp end
+  end
+  if GetItemInfo then
+    local ok, n, l, q, il, rl, cn, sc, ms, es, ic, sp = pcall(GetItemInfo, itemRef)
+    if ok and n then return n, l, q, il, rl, cn, sc, ms, es, ic, sp end
+  end
+  return nil
+end
+
+local ADDON_NAME = "ForeverTicker"
+ForeverTickerDB = ForeverTickerDB or {}
+
+local PROF_ORDER = {
+  "Alchemy", "Blacksmithing", "Cooking", "Enchanting",
+  "Engineering", "First Aid", "Leatherworking", "Tailoring"
+}
+
+local METRIC_DEFS = {
+  { key = "localScan", defaultLabel = "FT Local Scan",    defaultOn = true,  shiftOnly = false, note = "Price from your own in-game AH scan saved on this PC." },
+  { key = "p5",        defaultLabel = "FT P5 Floor",      defaultOn = true,  shiftOnly = false, note = "5th-percentile price — skips 1c bait listings for a real floor." },
+  { key = "min",       defaultLabel = "FT Min Buyout",    defaultOn = true,  shiftOnly = false, note = "Lowest active buyout from the latest synced snapshot." },
+  { key = "craft",     defaultLabel = "FT Craft Cost",    defaultOn = true,  shiftOnly = false, note = "Reagent cost to craft (shows [Makes Nx] batch yield)." },
+  { key = "profit",    defaultLabel = "FT Net Profit",    defaultOn = true,  shiftOnly = false, note = "Estimated profit after the 5% AH cut and ROI %." },
+  { key = "vendor",    defaultLabel = "FT Vendor Sell",   defaultOn = true,  shiftOnly = true,  note = "Guaranteed merchant sell price — safe floor check." },
+  { key = "ahNet",     defaultLabel = "FT 5% Net",        defaultOn = false, shiftOnly = true,  note = "Take-home value after Blizzard's 5% auction house fee." },
+  { key = "market",    defaultLabel = "FT Market Value",  defaultOn = false, shiftOnly = true,  note = "Realm market baseline from synced market data." },
+  { key = "region",    defaultLabel = "FT Region Avg",    defaultOn = false, shiftOnly = true,  note = "Broader regional average sale price." },
+  { key = "saleRate",  defaultLabel = "FT Sale Rate",     defaultOn = false, shiftOnly = true,  note = "How reliably listings sell — higher means faster turnover." },
+  { key = "qty",       defaultLabel = "FT AH Supply",     defaultOn = false, shiftOnly = true,  note = "Total units currently listed on this auction house." },
+  { key = "crowd24h",  defaultLabel = "FT Crowd 24h",     defaultOn = true,  shiftOnly = false, note = "Community 24h average from opt-in anonymous ForeverTicker scans (zero ads, zero tracking)." },
+  { key = "crowd3d",   defaultLabel = "FT Crowd 3d",      defaultOn = false, shiftOnly = true,  note = "Community 3-day rolling average price." },
+  { key = "crowd7d",   defaultLabel = "FT Crowd 7d",      defaultOn = true,  shiftOnly = true,  note = "Community 7-day rolling average price (spot drops & spikes)." },
+  { key = "crowd30d",  defaultLabel = "FT Crowd 30d",     defaultOn = false, shiftOnly = true,  note = "Community 30-day rolling baseline price." },
+  { key = "crowdSold", defaultLabel = "FT Verified Sold", defaultOn = true,  shiftOnly = true,  note = "Realized 7d sales & avg sale price shared anonymously by opt-in players." },
+}
+
+local DEFAULTS = {
+  shiftExpand = true,
+  stackScale  = true,
+  failSafeEnabled = true,
+  blockBelowVendor = true,
+  blockBelowCost = true,
+  minimap = { angle = 215, hidden = false },
+  shareScans = false,
+  shareTrades = false,
+  crowdPromptSeen = false,
+  localScan = { ts = 0, items = {} },
+  scanHistory = {},
+  lastSuccessScan = { ts = 0, count = 0 },
+  crowdExport = { scanTs = 0, trades = {} },
+  lines = {},
+}
+
+for _, m in ipairs(METRIC_DEFS) do
+  DEFAULTS.lines[m.key] = { enabled = m.defaultOn, label = m.defaultLabel }
+end
+
+local function copyDefaults(dst, src)
+  for k, v in pairs(src) do
+    if type(v) == "table" then
+      if type(dst[k]) ~= "table" then dst[k] = {} end
+      copyDefaults(dst[k], v)
+    elseif dst[k] == nil then
+      dst[k] = v
+    end
+  end
+end
+
+local function fmtGold(c)
+  c = tonumber(c) or 0
+  local neg = c < 0
+  if neg then c = -c end
+  c = math.floor(c + 0.5)
+  local g = math.floor(c / 10000)
+  local s = math.floor((c % 10000) / 100)
+  local cp = c % 100
+  local parts = {}
+  if g > 0 then table.insert(parts, string.format("|cffffd100%dg|r", g)) end
+  if s > 0 or g > 0 then table.insert(parts, string.format("|cffc7d7e2%ds|r", s)) end
+  table.insert(parts, string.format("|cffeda55f%dc|r", cp))
+  local out = table.concat(parts, " ")
+  return neg and ("-" .. out) or out
+end
+
+local function ftRecordGoodScan(tsVal, itemsTbl)
+  if not itemsTbl then return end
+  local c = 0
+  for _ in pairs(itemsTbl) do c = c + 1 end
+  if c > 0 then
+    local t = tsVal or time()
+    local cur = ForeverTickerDB and ForeverTickerDB.lastSuccessScan
+    if not cur or (cur.ts or 0) <= t then
+      ForeverTickerDB.lastSuccessScan = { ts = t, count = c }
+    end
+  end
+end
+
+local function fmtAge(ts)
+  ts = tonumber(ts) or 0
+  if ts <= 0 then return "never" end
+  local diff = math.max(0, time() - ts)
+  if diff < 60 then return diff .. "s ago" end
+  if diff < 3600 then return math.floor(diff / 60) .. "m ago" end
+  if diff < 86400 then return string.format("%.1fh ago", diff / 3600) end
+  return math.floor(diff / 86400) .. "d ago"
+end
+
+local function parseItemId(link)
+  if not link then return nil end
+  local id = string.match(link, "item:(%d+)")
+  return id and tonumber(id) or nil
+end
+
+local function getTooltipStackCount(tooltip)
+  local name = tooltip and tooltip:GetName()
+  if name then
+    local textObj = _G[name .. "TextLeft1"]
+    if textObj and textObj:GetText() then
+      local n = string.match(textObj:GetText(), " x(%d+)$")
+      if n then return tonumber(n) end
+    end
+  end
+  if GetMouseFocus and GetMouseFocus() then
+    local focus = GetMouseFocus()
+    if focus.count and tonumber(focus.count) and tonumber(focus.count) > 1 then
+      return tonumber(focus.count)
+    end
+  end
+  return 1
+end
+
+local function getLineCfg(key)
+  local cfg = ForeverTickerDB.lines and ForeverTickerDB.lines[key]
+  if cfg then return cfg end
+  for _, m in ipairs(METRIC_DEFS) do
+    if m.key == key then
+      return { enabled = m.defaultOn, label = m.defaultLabel }
+    end
+  end
+  return { enabled = false, label = key }
+end
+
+local function addMetricLine(tooltip, key, valueText)
+  local cfg = getLineCfg(key)
+  if not cfg or not cfg.enabled or not valueText then return false end
+  tooltip:AddDoubleLine("|cff38bdf8" .. (cfg.label or key) .. "|r", valueText, 0.9, 0.95, 1.0)
+  return true
+end
+
+local function ensureHeader(tooltip, addedAny, stack)
+  if addedAny then return true end
+  tooltip:AddLine(" ")
+  tooltip:AddLine("|cfff59e0bForeverTicker|r" .. ((stack and stack > 1) and (" |cff94a3b8(x" .. stack .. " stack)|r") or ""))
+  return true
+end
+
+local function getItemFloorCost(itemId)
+  itemId = tonumber(itemId)
+  if not itemId then return nil, nil end
+
+  local _, _, _, _, _, _, _, _, _, _, sellPrice = ftGetItemInfo(itemId)
+  local vendorUnit = (sellPrice and sellPrice > 0) and sellPrice or 0
+
+  local craftCostUnit = nil
+  local craft = ForeverTickerData and ForeverTickerData.crafts and ForeverTickerData.crafts[itemId]
+  if craft then
+    local cost, _, _, yld = unpack(craft)
+    if cost and cost > 0 then
+      local div = (yld and yld > 1) and yld or 1
+      craftCostUnit = cost / div
+    end
+  end
+
+  local floorUnit = 0
+  local reason = nil
+  if ForeverTickerDB.blockBelowVendor and vendorUnit > floorUnit then
+    floorUnit = vendorUnit
+    reason = "Vendor"
+  end
+  if ForeverTickerDB.blockBelowCost and craftCostUnit and craftCostUnit > floorUnit then
+    floorUnit = craftCostUnit
+    reason = "Craft"
+  end
+  if floorUnit <= 0 then return nil, nil end
+  return floorUnit, reason
+end
+
+
+local function enrichTooltip(tooltip, itemId, overrideStack)
+  itemId = tonumber(itemId)
+  if not itemId or itemId <= 0 or not tooltip or not tooltip.AddDoubleLine then return end
+  if tooltip._ftBusy then return end
+  local stack = (overrideStack and overrideStack > 1 and overrideStack)
+    or (ForeverTickerDB.stackScale and getTooltipStackCount(tooltip) or 1)
+  local shiftHeld = IsShiftKeyDown() and true or false
+  local sig = tostring(itemId) .. ":" .. (shiftHeld and "1" or "0")
+  if tooltip._ftRenderedSig == sig then return end
+  tooltip._ftBusy = true
+  tooltip._ftRenderedSig = sig
+
+  if not tooltip._ftClearedHooked and tooltip.HookScript then
+    tooltip._ftClearedHooked = true
+    tooltip:HookScript("OnTooltipCleared", function(self)
+      self._ftRenderedSig = nil
+    end)
+  end
+
+  local data = ForeverTickerData
+  local addedAny = false
+
+  local row = data and data.items and data.items[itemId]
+  local locRow = ForeverTickerDB.localScan and ForeverTickerDB.localScan.items and ForeverTickerDB.localScan.items[itemId]
+  local craft = data and data.crafts and data.crafts[itemId]
+  local crow = data and data.crowd and data.crowd[itemId]
+
+  if locRow then
+    local lMin = tonumber(locRow.min) or 0
+    local lP5 = tonumber(locRow.p5) or 0
+    local lQty = tonumber(locRow.qty) or 1
+    local lPrice = (lP5 > 0 and lP5) or lMin
+    if lPrice > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      local ageStr = " |cff4ade80[" .. fmtAge(ForeverTickerDB.localScan.ts) .. ", x" .. lQty .. "]|r"
+      addMetricLine(tooltip, "localScan", fmtGold(lPrice * stack) .. ageStr)
+    end
+  end
+
+  if row then
+    local p5 = tonumber(row.p5) or 0
+    local mn = tonumber(row.min) or 0
+    local qty = tonumber(row.qty) or 0
+    local mv = tonumber(row.rm_mv) or 0
+    local regAvg = tonumber(row.rg_mv) or 0
+    local saleRate = tonumber(row.rg_rate) or 0
+    if p5 > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "p5", fmtGold(p5 * stack))
+    end
+    if mn > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "min", fmtGold(mn * stack))
+    end
+    if mv > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "market", fmtGold(mv * stack))
+    end
+    if regAvg > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "region", fmtGold(regAvg * stack))
+    end
+    if saleRate > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      local pct = saleRate <= 1 and (saleRate * 100) or saleRate
+      addMetricLine(tooltip, "saleRate", string.format("|cff4ade80%.1f%%|r", pct))
+    end
+    if qty > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "qty", "|cffe2e8f0" .. tostring(qty) .. "|r")
+    end
+
+    local bestPrice = (p5 > 0) and p5 or mn
+    if bestPrice > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "ahNet", fmtGold(bestPrice * 0.95 * stack))
+    end
+  end
+
+  local _, _, _, _, _, _, _, _, _, _, sellPrice = ftGetItemInfo(itemId)
+  if sellPrice and sellPrice > 0 then
+    addedAny = ensureHeader(tooltip, addedAny, stack)
+    addMetricLine(tooltip, "vendor", fmtGold(sellPrice * stack))
+  end
+
+  if craft then
+    addedAny = ensureHeader(tooltip, addedAny, stack)
+    local cost, profit, roi, yld, _, part = unpack(craft, 1, 6)
+    local yieldTag = (yld and yld > 1) and (" |cff4ade80[Makes " .. yld .. "x]|r") or ""
+    local partTag = (part == 1) and " |cfff87171(Partial)|r" or ""
+    local ageTag = (data.updated and data.updated > 0) and (" |cff64748b(" .. fmtAge(data.updated) .. ")|r") or ""
+    addMetricLine(tooltip, "craft", fmtGold(cost) .. yieldTag .. partTag .. ageTag)
+
+    if profit then
+      local roiTxt = roi and string.format(" |cff94a3b8(%s%d%%)|r", roi >= 0 and "+" or "", roi) or ""
+      addMetricLine(tooltip, "profit", fmtGold(profit) .. roiTxt)
+    end
+
+    if shiftHeld and data.craft_reagents and data.craft_reagents[itemId] then
+      tooltip:AddLine("  |cff94a3b8FT Reagents (as of last scan):|r")
+      for _, rInfo in ipairs(data.craft_reagents[itemId]) do
+        local rId, rQty, rCost = rInfo[1], rInfo[2], rInfo[3]
+        local rName = ftGetItemInfo(rId) or ("Item #" .. rId)
+        local lineCost = (rCost and rCost > 0) and fmtGold(rCost * rQty) or "|cff64748bN/A|r"
+        tooltip:AddDoubleLine("    • " .. rName .. " x" .. rQty, lineCost, 0.78, 0.85, 0.92, 0.9, 0.9, 0.9)
+      end
+    end
+  end
+
+  if crow then
+    local cp5, cmn, cqty, c24, c3, c7, c30, csold7, csoldAvg, cts = unpack(crow)
+    if c24 and c24 > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      local ageTag = (cts and cts > 0) and (" |cff4ade80[" .. fmtAge(cts) .. "]|r") or ""
+      addMetricLine(tooltip, "crowd24h", fmtGold(c24 * stack) .. ageTag)
+    end
+    if c3 and c3 > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "crowd3d", fmtGold(c3 * stack))
+    end
+    if c7 and c7 > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "crowd7d", fmtGold(c7 * stack))
+    end
+    if c30 and c30 > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "crowd30d", fmtGold(c30 * stack))
+    end
+    if csold7 and csold7 > 0 and csoldAvg and csoldAvg > 0 then
+      addedAny = ensureHeader(tooltip, addedAny, stack)
+      addMetricLine(tooltip, "crowdSold", fmtGold(csoldAvg * stack) .. " |cff94a3b8(" .. csold7 .. " sold / 7d)|r")
+    end
+  end
+
+  local floorUnit, floorReason = getItemFloorCost(itemId)
+  if floorUnit and ForeverTickerDB.failSafeEnabled then
+    addedAny = ensureHeader(tooltip, addedAny, stack)
+    tooltip:AddDoubleLine("|cfff87171FT Min Floor|r", fmtGold(floorUnit * stack) .. (floorReason and (" |cff94a3b8(" .. floorReason .. ")|r") or ""))
+  end
+
+  if addedAny and ForeverTickerDB.shiftExpand and not shiftHeld then
+    tooltip:AddLine("|cff64748bHold Shift for extended stats & reagent breakdown|r")
+  end
+
+  tooltip._ftBusy = false
+  if tooltip.Show then tooltip:Show() end
+end
+
+if TooltipDataProcessor and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item and not _G._ftTooltipDataHooked then
+  _G._ftTooltipDataHooked = true
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, tooltipData)
+    if not tooltip or tooltip._ftBusy then return end
+    local id = tooltipData and tooltipData.id
+    if not id and tooltip.GetItem then
+      local _, link = tooltip:GetItem()
+      id = parseItemId(link)
+    end
+    if id then enrichTooltip(tooltip, id) end
+  end)
+end
+
+local function hookTooltip(tt)
+  if not tt or tt._ftHooked then return end
+  tt._ftHooked = true
+  if tt.SetHyperlink then
+    hooksecurefunc(tt, "SetHyperlink", function(self, link)
+      local id = parseItemId(link)
+      if id then enrichTooltip(self, id) end
+    end)
+  end
+  if tt.SetBagItem and C_Container and C_Container.GetContainerItemInfo then
+    hooksecurefunc(tt, "SetBagItem", function(self, bag, slot)
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      local id = info and (info.itemID or parseItemId(info.hyperlink))
+      local stk = info and info.stackCount
+      if id then enrichTooltip(self, id, stk) end
+    end)
+  end
+  if tt.SetMerchantItem and GetMerchantItemLink then
+    hooksecurefunc(tt, "SetMerchantItem", function(self, idx)
+      local link = GetMerchantItemLink(idx)
+      local id = parseItemId(link)
+      local _, _, _, qty = GetMerchantItemInfo(idx)
+      if id then enrichTooltip(self, id, qty) end
+    end)
+  end
+  if tt.SetAction and GetActionInfo then
+    hooksecurefunc(tt, "SetAction", function(self, slot)
+      local kind, itemId = GetActionInfo(slot)
+      if kind == "item" and itemId then
+        enrichTooltip(self, itemId, GetActionCount and GetActionCount(slot))
+      end
+    end)
+  end
+end
+
+
+local _ftShiftRefreshFrame = CreateFrame("Frame")
+_ftShiftRefreshFrame:RegisterEvent("MODIFIER_STATE_CHANGED")
+_ftShiftRefreshFrame:SetScript("OnEvent", function(_, event, key)
+  if key ~= "LSHIFT" and key ~= "RSHIFT" and key ~= "SHIFT" then return end
+  if not ForeverTickerDB or not ForeverTickerDB.shiftExpand then return end
+  for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do
+    if tt and tt:IsShown() then
+      tt._ftRenderedSig = nil
+      local owner = tt:GetOwner()
+      local link = nil
+      local id = nil
+      if tt.GetItem then
+        local _, tlink = tt:GetItem()
+        link = link or tlink
+        id = parseItemId(tlink)
+      end
+      if not id and owner and owner.GetItem then
+        local _, olink = owner:GetItem()
+        link = link or olink
+        id = parseItemId(olink)
+      end
+      if tt == GameTooltip and owner and owner.GetScript and owner:GetScript("OnEnter") then
+        owner:GetScript("OnEnter")(owner)
+      elseif id then
+        enrichTooltip(tt, id)
+      end
+    end
+  end
+end)
+
+local function registerTooltipDataHook()
+  if _G._ftTooltipDataHooked then return end
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    _G._ftTooltipDataHooked = true
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+      if not tooltip or not data then return end
+      local id = tonumber(data.id)
+      if not id and data.guid and C_Item and C_Item.GetItemIDByGUID then
+        id = C_Item.GetItemIDByGUID(data.guid)
+      end
+      if not id and tooltip.GetItem then
+        local _, link = tooltip:GetItem()
+        id = parseItemId(link)
+      end
+      if id then enrichTooltip(tooltip, id) end
+    end)
+  end
+end
+
+-- Loss-prevention fail-safe on AH posting
+local function checkListingLossGuard(unitBuyoutCopper, explicitItemId)
+  if not ForeverTickerDB.failSafeEnabled then return true end
+  local itemId = tonumber(explicitItemId)
+  if not itemId and C_AuctionHouse and C_AuctionHouse.GetQuoteSellItemInfo then
+    local q = C_AuctionHouse.GetQuoteSellItemInfo()
+    itemId = q and q.itemID
+  end
+  if not itemId and GetAuctionSellItemInfo then
+    local _, _, _, _, _, _, link = GetAuctionSellItemInfo()
+    itemId = parseItemId(link)
+  end
+  if not itemId then return true end
+
+  local floorUnit, reason = getItemFloorCost(itemId)
+  if not floorUnit then return true end
+
+  local netUnitAfterCut = (tonumber(unitBuyoutCopper) or 0) * 0.95
+  if netUnitAfterCut < floorUnit then
+    print(string.format(
+      "|cfff87171ForeverTicker Loss Guard:|r Blocked listing — net after 5%% AH cut (%s) is below %s floor (%s).",
+      fmtGold(netUnitAfterCut),
+      reason or "minimum",
+      fmtGold(floorUnit)
+    ))
+    return false
+  end
+  return true
+end
+
+local function installLossGuardHooks()
+  if C_AuctionHouse and C_AuctionHouse.PostItem and not C_AuctionHouse._ftGuarded then
+    C_AuctionHouse._ftGuarded = true
+    local origPostItem = C_AuctionHouse.PostItem
+    C_AuctionHouse.PostItem = function(itemLocation, quantity, bid, buyout, ...)
+      local qty = math.max(1, tonumber(quantity) or 1)
+      local locItemId = nil
+      if itemLocation and C_Item and C_Item.GetItemID then
+        local okLoc, lid = pcall(C_Item.GetItemID, itemLocation)
+        if okLoc then locItemId = lid end
+      end
+      local unitBuyout = (tonumber(buyout) or 0) / qty
+      if unitBuyout > 0 and not checkListingLossGuard(unitBuyout, locItemId) then
+        return
+      end
+      if ForeverTickerDB.shareTrades and itemLocation and C_Item and C_Item.GetItemID and unitBuyout > 0 then
+        local okId, pid = pcall(C_Item.GetItemID, itemLocation)
+        if okId and pid and queueAnonTrade then
+          local gross = math.floor(tonumber(buyout) or 0)
+          local cut = math.floor(gross * 0.05)
+          queueAnonTrade("post", pid, qty, gross, cut, gross - cut)
+        end
+      end
+      return origPostItem(itemLocation, quantity, bid, buyout, ...)
+    end
+  end
+  if C_AuctionHouse and C_AuctionHouse.PostCommodity and not C_AuctionHouse._ftCommodityGuarded then
+    C_AuctionHouse._ftCommodityGuarded = true
+    local origPostCommodity = C_AuctionHouse.PostCommodity
+    C_AuctionHouse.PostCommodity = function(itemLocation, quantity, unitPrice, ...)
+      local qty = math.max(1, tonumber(quantity) or 1)
+      local unitBuyout = tonumber(unitPrice) or 0
+      local locItemId = nil
+      if itemLocation and C_Item and C_Item.GetItemID then
+        local okLoc, lid = pcall(C_Item.GetItemID, itemLocation)
+        if okLoc then locItemId = lid end
+      end
+      if unitBuyout > 0 and not checkListingLossGuard(unitBuyout, locItemId) then
+        return
+      end
+      if ForeverTickerDB.shareTrades and locItemId and queueAnonTrade and unitBuyout > 0 then
+        local gross = math.floor(unitBuyout * qty)
+        local cut = math.floor(gross * 0.05)
+        queueAnonTrade("post", locItemId, qty, gross, cut, gross - cut)
+      end
+      return origPostCommodity(itemLocation, quantity, unitPrice, ...)
+    end
+  end
+  if PostAuction and not _G._ftPostAuctionGuarded then
+    _G._ftPostAuctionGuarded = true
+    local origPostAuction = PostAuction
+    PostAuction = function(minBid, buyoutPrice, runTime, count, ...)
+      local qty = math.max(1, tonumber(count) or 1)
+      local unitBuyout = (tonumber(buyoutPrice) or 0) / qty
+      if unitBuyout > 0 and not checkListingLossGuard(unitBuyout) then
+        return
+      end
+      return origPostAuction(minBid, buyoutPrice, runTime, count, ...)
+    end
+  end
+end
+
+-- AH scanner
+local ahIsOpen = false
+local scanRunning = false
+local scanBuckets = {}
+
+local function isAuctionHouseOpen()
+  if ahIsOpen then return true end
+  if AuctionHouseFrame and AuctionHouseFrame:IsShown() then return true end
+  if AuctionFrame and AuctionFrame:IsShown() then return true end
+  return false
+end
+
+local function recordPrice(itemId, unitPrice, qty)
+  itemId = tonumber(itemId)
+  unitPrice = tonumber(unitPrice)
+  if not itemId or itemId <= 0 or not unitPrice or unitPrice <= 0 then return end
+  scanBuckets[itemId] = scanBuckets[itemId] or {}
+  local copies = math.max(1, math.min(tonumber(qty) or 1, 20))
+  for _ = 1, copies do
+    table.insert(scanBuckets[itemId], math.floor(unitPrice))
+  end
+end
+
+local function finishLocalScan()
+  if not scanRunning then return end
+  scanRunning = false
+  local countItems = 0
+  local outItems = {}
+  for id, prices in pairs(scanBuckets) do
+    table.sort(prices)
+    local n = #prices
+    if n > 0 then
+      local p5Idx = math.max(1, math.ceil(n * 0.05))
+      outItems[id] = { min = prices[1], p5 = prices[p5Idx], qty = n }
+      countItems = countItems + 1
+    end
+  end
+  local scanNow = time()
+  ForeverTickerDB.localScan = { ts = scanNow, items = outItems }
+  if cnt and cnt > 0 then
+    ForeverTickerDB.lastSuccessScan = { ts = scanNow, count = cnt }
+  end
+  ForeverTickerDB.scanHistory = ForeverTickerDB.scanHistory or {}
+  table.insert(ForeverTickerDB.scanHistory, 1, { ts = scanNow, items = outItems })
+  while #ForeverTickerDB.scanHistory > 5 do
+    table.remove(ForeverTickerDB.scanHistory)
+  end
+  ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
+  if ForeverTickerDB.shareScans then
+    ForeverTickerDB.crowdExport.scanTs = scanNow
+  else
+    ForeverTickerDB.crowdExport.scanTs = 0
+  end
+  if ForeverTickerDB and ForeverTickerDB.localScan then ftRecordGoodScan(ForeverTickerDB.localScan.ts, ForeverTickerDB.localScan.items) end
+  print(string.format("|cfff59e0bForeverTicker:|r Local AH scan complete — %d items indexed.", countItems))
+  if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+end
+
+local function ingestReplicateItems()
+  if not (C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems and C_AuctionHouse.GetReplicateItemInfo) then
+    return false
+  end
+  local numItems = C_AuctionHouse.GetNumReplicateItems()
+  if not numItems or numItems <= 0 then return false end
+  for i = 0, numItems - 1 do
+    local info = { C_AuctionHouse.GetReplicateItemInfo(i) }
+    local count = info[3]
+    local buyout = info[10]
+    local itemId = info[17]
+    if itemId and buyout and buyout > 0 then
+      local c = (count and count > 0) and count or 1
+      recordPrice(itemId, buyout / c, 1)
+    end
+  end
+  return true
+end
+
+local function startLocalScan()
+  if scanRunning then
+    print("|cfff59e0bForeverTicker:|r A local AH scan is already running.")
+    return
+  end
+  if not isAuctionHouseOpen() then
+    print("|cfff87171ForeverTicker:|r Open the Auction House first to run a local scan.")
+    return
+  end
+  scanBuckets = {}
+  scanRunning = true
+
+  if C_AuctionHouse and C_AuctionHouse.ReplicateItems then
+    print("|cff38bdf8ForeverTicker:|r Requesting Auction House snapshot...")
+    C_AuctionHouse.ReplicateItems()
+    C_Timer.After(6, function()
+      if scanRunning then
+        ingestReplicateItems()
+        finishLocalScan()
+      end
+    end)
+    return
+  end
+
+  if CanSendAuctionQuery then
+    local _, canBatch = CanSendAuctionQuery("list", true)
+    if not canBatch then
+      scanRunning = false
+      print("|cfff87171ForeverTicker:|r Full AH scan is on Blizzard's cooldown. Try again later.")
+      return
+    end
+  end
+  print("|cff38bdf8ForeverTicker:|r Starting full Auction House scan...")
+  QueryAuctionItems("", nil, nil, nil, nil, nil, nil, nil, nil, true)
+  C_Timer.After(10, function() if scanRunning then finishLocalScan() end end)
+end
+
+
+-- Anonymous Crowd Trade Telemetry (ZERO character, guild, BattleTag, or account info stored)
+local pendingBuy = nil
+local loggedMailInvoices = {}
+local shareScanCbRef, shareTradeCbRef
+
+function queueAnonTrade(eventType, itemId, qty, grossCopper, ahCutCopper, netCopper)
+  if not ForeverTickerDB.shareTrades then return end
+  itemId = tonumber(itemId)
+  qty = math.max(1, tonumber(qty) or 1)
+  grossCopper = math.floor(tonumber(grossCopper) or 0)
+  ahCutCopper = math.floor(tonumber(ahCutCopper) or 0)
+  netCopper = math.floor(tonumber(netCopper) or math.max(0, grossCopper - ahCutCopper))
+  if not itemId or itemId <= 0 or grossCopper <= 0 then return end
+  local unitCopper = math.floor(grossCopper / qty)
+  if unitCopper <= 0 then return end
+
+  ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
+  local list = ForeverTickerDB.crowdExport.trades
+  table.insert(list, { time(), eventType, itemId, qty, unitCopper, grossCopper, ahCutCopper, netCopper })
+  while #list > 1500 do
+    table.remove(list, 1)
+  end
+  if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+end
+
+local function logMailSaleInvoice(mailIndex)
+  if not ForeverTickerDB.shareTrades or not GetInboxInvoiceInfo then return end
+  local invType, itemName, _, bid, buyout, deposit, consignment, _, _, _, count = GetInboxInvoiceInfo(mailIndex)
+  if invType ~= "seller" or not itemName then return end
+  local gross = tonumber(buyout) or tonumber(bid) or 0
+  if gross <= 0 then return end
+  local cut = tonumber(consignment) or math.floor(gross * 0.05)
+  local net = math.max(0, gross - cut)
+  local qty = math.max(1, tonumber(count) or 1)
+
+  -- Resolve itemId cleanly; buyer/seller names are discarded and never read
+  local _, link = ftGetItemInfo(itemName)
+  local itemId = link and parseItemId(link) or nil
+  if not itemId then return end
+
+  local sig = string.format("%d:%d:%d:%d", itemId, qty, gross, cut)
+  if loggedMailInvoices[sig] and (time() - loggedMailInvoices[sig]) < 120 then return end
+  loggedMailInvoices[sig] = time()
+  queueAnonTrade("sell", itemId, qty, gross, cut, net)
+end
+
+local function installCrowdTradeHooks()
+  if _G._ftCrowdHooksInstalled then return end
+  _G._ftCrowdHooksInstalled = true
+
+  if C_AuctionHouse and C_AuctionHouse.ConfirmCommoditiesPurchase then
+    hooksecurefunc(C_AuctionHouse, "ConfirmCommoditiesPurchase", function(itemId, quantity)
+      local total = C_AuctionHouse.GetCommodityPurchaseTotalPrice and C_AuctionHouse.GetCommodityPurchaseTotalPrice() or 0
+      if itemId and quantity and total and total > 0 then
+        pendingBuy = { kind = "commodity", itemId = itemId, qty = quantity, gross = total, ts = time() }
+      end
+    end)
+  end
+
+  if C_AuctionHouse and C_AuctionHouse.PlaceBid then
+    hooksecurefunc(C_AuctionHouse, "PlaceBid", function(auctionID, bidAmount)
+      if not auctionID or not bidAmount or bidAmount <= 0 then return end
+      local info = C_AuctionHouse.GetAuctionInfoByID and C_AuctionHouse.GetAuctionInfoByID(auctionID)
+      local itemId = info and info.itemKey and info.itemKey.itemID
+      local qty = (info and info.quantity) or 1
+      if itemId then
+        pendingBuy = { kind = "item", itemId = itemId, qty = qty, gross = bidAmount, ts = time() }
+      end
+    end)
+  end
+
+  if C_AuctionHouse and C_AuctionHouse.PostCommodity then
+    hooksecurefunc(C_AuctionHouse, "PostCommodity", function(itemLocation, _, quantity, unitPrice)
+      if not ForeverTickerDB.shareTrades or not itemLocation or not C_Item or not C_Item.GetItemID then return end
+      local ok, itemId = pcall(C_Item.GetItemID, itemLocation)
+      local qty = math.max(1, tonumber(quantity) or 1)
+      local up = tonumber(unitPrice) or 0
+      if ok and itemId and up > 0 then
+        local gross = up * qty
+        local cut = math.floor(gross * 0.05)
+        queueAnonTrade("post", itemId, qty, gross, cut, gross - cut)
+      end
+    end)
+  end
+
+  if TakeInboxMoney then
+    hooksecurefunc("TakeInboxMoney", function(mailIndex)
+      logMailSaleInvoice(mailIndex)
+    end)
+  end
+  if AutoLootMailItem then
+    hooksecurefunc("AutoLootMailItem", function(mailIndex)
+      logMailSaleInvoice(mailIndex)
+    end)
+  end
+end
+
+local function showCrowdWelcomePrompt()
+  if ForeverTickerDB.crowdPromptSeen then return end
+  ForeverTickerDB.crowdPromptSeen = true
+  local wf = CreateFrame("Frame", "ForeverTickerWelcomeFrame", UIParent, "BackdropTemplate")
+  wf:SetFrameStrata("DIALOG")
+  wf:SetFrameLevel(125)
+  styleDarkFrame(wf, 490, 265, "Power Live Community Pricing")
+  tinsert(UISpecialFrames, "ForeverTickerWelcomeFrame")
+
+  local body = wf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  body:SetPoint("TOPLEFT", 16, -42)
+  body:SetWidth(458)
+  body:SetJustifyH("LEFT")
+  body:SetText(
+    "|cfff59e0b100% Free  •  No Ads  •  No Cookies  •  No Tracking  •  No Logins|r\n\n"
+    .. "ForeverTicker is built by the community, for the community — with all the market math already done for you.\n\n"
+    .. "Opt in to anonymously share your AH scans and buys/sales so everyone can see |cff4ade80what's hot right now|r, "
+    .. "|cff4ade80what's actually making gold|r, and |cfff87171what's dropping over the last 7 days|r. "
+    .. "More players sharing means faster updates (down to every 15 minutes).\n\n"
+    .. "|cff38bdf8Sent (only if opted in):|r Item ID, Price, Qty, 5% AH Cut, Timestamp.\n"
+    .. "|cfff87171Never Sent:|r Character names, guilds, BattleTags, account info, or IPs."
+  )
+
+  local yesBtn = CreateFrame("Button", nil, wf, "UIPanelButtonTemplate")
+  yesBtn:SetSize(215, 26)
+  yesBtn:SetPoint("BOTTOMLEFT", 16, 16)
+  yesBtn:SetText("Yes — Share Anonymously")
+  yesBtn:SetScript("OnClick", function()
+    ForeverTickerDB.shareScans = true
+    ForeverTickerDB.shareTrades = true
+    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
+    if ForeverTickerDB.localScan and (ForeverTickerDB.localScan.ts or 0) > 0 then
+      ForeverTickerDB.crowdExport.scanTs = ForeverTickerDB.localScan.ts
+    end
+    wf:Hide()
+    print("|cff4ade80ForeverTicker:|r Community sharing enabled (100% anonymous). Toggle anytime in /ft.")
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  end)
+
+  local noBtn = CreateFrame("Button", nil, wf, "UIPanelButtonTemplate")
+  noBtn:SetSize(205, 26)
+  noBtn:SetPoint("BOTTOMRIGHT", -16, 16)
+  noBtn:SetText("Keep Local Only")
+  noBtn:SetScript("OnClick", function()
+    ForeverTickerDB.shareScans = false
+    ForeverTickerDB.shareTrades = false
+    ForeverTickerDB.crowdExport = { scanTs = 0, trades = {} }
+    wf:Hide()
+    print("|cff94a3b8ForeverTicker:|r Staying local-only. You can opt into anonymous sharing anytime in /ft.")
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  end)
+end
+
+-- Dark UI helpers
+local function styleDarkFrame(f, w, h, title)
+  f:SetSize(w, h)
+  f:SetPoint("CENTER")
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", f.StopMovingOrSizing)
+  f:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8x8",
+    edgeFile = "Interface\\Buttons\\WHITE8x8",
+    edgeSize = 1,
+  })
+  f:SetBackdropColor(0.043, 0.071, 0.125, 0.98)
+  f:SetBackdropBorderColor(0.165, 0.235, 0.361, 1)
+
+  local hdr = CreateFrame("Frame", nil, f, "BackdropTemplate")
+  hdr:SetPoint("TOPLEFT", 1, -1)
+  hdr:SetPoint("TOPRIGHT", -1, -1)
+  hdr:SetHeight(30)
+  hdr:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+  hdr:SetBackdropColor(0.071, 0.110, 0.188, 1)
+
+  local lbl = hdr:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  lbl:SetPoint("LEFT", 12, 0)
+  lbl:SetText("|cfff59e0bForever|r|cff38bdf8Ticker|r  |cff94a3b8" .. (title or "") .. "|r")
+
+  local closeBtn = CreateFrame("Button", nil, hdr, "BackdropTemplate")
+  closeBtn:SetSize(22, 22)
+  closeBtn:SetPoint("RIGHT", -4, 0)
+  closeBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  closeBtn:SetBackdropColor(0.14, 0.19, 0.30, 1)
+  closeBtn:SetBackdropBorderColor(0.28, 0.38, 0.54, 1)
+  local xTxt = closeBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  xTxt:SetAllPoints()
+  xTxt:SetText("|cffe2e8f0X|r")
+  closeBtn:SetScript("OnEnter", function(self) self:SetBackdropColor(0.75, 0.18, 0.18, 1) end)
+  closeBtn:SetScript("OnLeave", function(self) self:SetBackdropColor(0.14, 0.19, 0.30, 1) end)
+  closeBtn:SetScript("OnClick", function() f:Hide() end)
+
+  return f
+end
+
+local settingsFrame, guideFrame
+local selectedProf = "Alchemy"
+local guideMode = "cheapest"
+
+local function buildGuideWindow()
+  if guideFrame then return guideFrame end
+  local f = CreateFrame("Frame", "ForeverTickerGuideFrame", UIParent, "BackdropTemplate")
+  f:SetFrameStrata("DIALOG")
+  f:SetFrameLevel(110)
+  styleDarkFrame(f, 680, 420, "1–300 Leveling Guide")
+  f:Hide()
+  tinsert(UISpecialFrames, "ForeverTickerGuideFrame")
+
+  local summary = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  summary:SetPoint("TOPLEFT", 14, -38)
+  summary:SetWidth(420)
+  summary:SetJustifyH("LEFT")
+
+  local modeBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  modeBtn:SetSize(165, 22)
+  modeBtn:SetPoint("TOPRIGHT", -14, -36)
+  modeBtn:SetText("Mode: Cheapest Mats")
+  modeBtn:SetScript("OnClick", function(self)
+    if guideMode == "cheapest" then
+      guideMode = "smart"
+      self:SetText("Mode: Smart Profit/DE")
+    else
+      guideMode = "cheapest"
+      self:SetText("Mode: Cheapest Mats")
+    end
+    refreshGuide()
+  end)
+
+  local profButtons = {}
+  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 14, -100)
+  scroll:SetPoint("BOTTOMRIGHT", -30, 14)
+
+  local content = CreateFrame("Frame", nil, scroll)
+  content:SetSize(620, 450)
+  scroll:SetScrollChild(content)
+
+  local rows = {}
+  local function refreshGuide()
+    for _, btn in ipairs(profButtons) do
+      local active = (btn.profName == selectedProf)
+      btn:SetBackdropColor(active and 0.14 or 0.071, active and 0.25 or 0.110, active and 0.38 or 0.188, 1)
+      btn:SetBackdropBorderColor(active and 0.961 or 0.165, active and 0.620 or 0.235, active and 0.043 or 0.361, 1)
+    end
+    for _, fs in ipairs(rows) do fs:SetText(""); fs:Hide() end
+
+    local tbl = (guideMode == "smart" and ForeverTickerData and ForeverTickerData.leveling_smart)
+  or (ForeverTickerData and ForeverTickerData.leveling)
+local lvlData = tbl and tbl[selectedProf]
+    if not lvlData then
+      summary:SetText("|cff94a3b8No leveling data for " .. selectedProf .. ". Run ForeverTicker Sync.|r")
+      content:SetHeight(100)
+      return
+    end
+    local modeTag = (guideMode == "smart") and "Smart Profit / DE" or "Cheapest Mats"
+    if guideMode == "smart" then
+      local rawC = tonumber(lvlData.raw_c) or tonumber(lvlData.total_c) or 0
+      local recC = tonumber(lvlData.rec_c) or 0
+      local netC = tonumber(lvlData.total_c) or 0
+      local roiP = tonumber(lvlData.roi_pct) or 0
+      local netStr = (netC < 0) and ("|cff4ade80+" .. fmtGold(-netC) .. " profit|r") or fmtGold(netC)
+      local riskStr = ""
+      if netC < 0 then
+        local rCol = (roiP < 15) and "|cfffbbf24" or "|cff4ade80"
+        riskStr = string.format(" %s(%+.1f%% ROI%s)|r", rCol, roiP, (roiP < 15) and " Thin" or "")
+      elseif rawC > 0 then
+        riskStr = string.format(" |cff38bdf8(%.0f%% rec)|r", (recC / rawC) * 100)
+      end
+      summary:SetText(string.format("|cfff59e0b%s|r |cff38bdf8[Smart]|r • Buy-In: %s  |  Net: %s%s\n|cff64748bEst. Recovery: %s  •  Cooldown crafts excluded|r",
+        selectedProf, fmtGold(rawC), netStr, riskStr, fmtGold(recC)))
+    else
+      summary:SetText(string.format("|cfff59e0b%s|r |cff38bdf8[%s]|r  •  Buy-In: %s\n|cff64748bPure raw mat cost  •  Cooldown crafts excluded|r",
+        selectedProf, modeTag, fmtGold(lvlData.total_c or 0)))
+    end
+
+    local y = -2
+    for idx, b in ipairs(lvlData.brackets or {}) do
+      local sFrom, sTo, rName, craftsCnt, pSrc, costC, recC, recTag, rawBC = b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9]
+      local fs = rows[idx]
+      if not fs then
+        fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetWidth(608)
+        fs:SetJustifyH("LEFT")
+        rows[idx] = fs
+      end
+      fs:ClearAllPoints()
+      fs:SetPoint("TOPLEFT", 2, y)
+      if guideMode == "smart" then
+        local bBuy = rawBC or costC or 0
+        local netDisp = (costC and costC < 0) and ("|cff4ade80+" .. fmtGold(-costC) .. "|r") or fmtGold(costC or 0)
+        local recStr = (recC and recC > 0) and string.format(" |cff4ade80(-%s %s)|r", fmtGold(recC), recTag or "") or ""
+        fs:SetText(string.format("|cff38bdf8[%3d–%3d]|r |cffffffff%s|r |cff94a3b8(%dx)|r  Buy-In: %s -> %s%s",
+          sFrom, sTo, rName, craftsCnt, fmtGold(bBuy), netDisp, recStr))
+      else
+        fs:SetText(string.format("|cff38bdf8[%3d–%3d]|r |cffffffff%s|r  |cff94a3b8(%dx • %s)|r  —  %s",
+          sFrom, sTo, rName, craftsCnt, pSrc, fmtGold(costC or 0)))
+      end
+      fs:Show()
+      y = y - 20
+    end
+    content:SetHeight(math.max(100, -y + 16))
+    scroll:SetVerticalScroll(0)
+  end
+
+  local shortLabels = { Blacksmithing = "BS", Enchanting = "Ench", Engineering = "Eng", Leatherworking = "LW" }
+  for idx, prof in ipairs(PROF_ORDER) do
+    local pBtn = CreateFrame("Button", nil, f, "BackdropTemplate")
+    pBtn:SetSize(78, 22)
+    pBtn:SetPoint("TOPLEFT", 14 + ((idx - 1) * 81), -70)
+    pBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    local tLbl = pBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    tLbl:SetAllPoints()
+    tLbl:SetText(shortLabels[prof] or prof)
+    pBtn.profName = prof
+    pBtn:SetScript("OnClick", function() selectedProf = prof; refreshGuide() end)
+    profButtons[idx] = pBtn
+  end
+
+  f.RefreshGuide = refreshGuide
+  guideFrame = f
+  return f
+end
+
+-- Clean Settings Window (/ft) with grouped sections
+local function buildSettingsFrame()
+  if settingsFrame then return settingsFrame end
+  local f = CreateFrame("Frame", "ForeverTickerSettingsFrame", UIParent, "BackdropTemplate")
+  f:SetFrameStrata("DIALOG")
+  f:SetFrameLevel(100)
+  styleDarkFrame(f, 590, 460, "Settings")
+  f:Hide()
+  tinsert(UISpecialFrames, "ForeverTickerSettingsFrame")
+
+  local guideBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  guideBtn:SetSize(115, 22)
+  guideBtn:SetPoint("TOPRIGHT", -14, -36)
+  guideBtn:SetText("Leveling Guide")
+  guideBtn:SetScript("OnClick", function()
+    local gf = buildGuideWindow()
+    gf:Show()
+    gf.RefreshGuide()
+  end)
+
+  local scanBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  scanBtn:SetSize(105, 22)
+  scanBtn:SetPoint("RIGHT", guideBtn, "LEFT", -8, 0)
+  scanBtn:SetText("Scan AH Now")
+  scanBtn:SetScript("OnClick", startLocalScan)
+
+  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 14, -66)
+  scroll:SetPoint("BOTTOMRIGHT", -30, 14)
+
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(535, 1050)
+  scroll:SetScrollChild(child)
+
+  local y = -2
+  local function addSectionHeader(title)
+    local h = child:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h:SetPoint("TOPLEFT", 2, y)
+    h:SetText("|cfff59e0b" .. title .. "|r")
+    y = y - 22
+  end
+
+  local function addCheckbox(x, rowY, labelText, getter, setter)
+    local cb = CreateFrame("CheckButton", nil, child, "UICheckButtonTemplate")
+    cb:SetPoint("TOPLEFT", x, rowY)
+    cb:SetSize(20, 20)
+    cb:SetChecked(getter())
+    local fs = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    fs:SetText(labelText)
+    cb:SetScript("OnClick", function(self) setter(self:GetChecked() and true or false) end)
+    return cb
+  end
+
+  -- Group 0: Community Crowdsourcing (Explicit Opt-In)
+  addSectionHeader("Community Crowdsourcing (Opt-In & 100% Anonymous)")
+  shareScanCbRef = addCheckbox(0, y, "Share AH Scans (live 15m prices + 24h/3d/7d/30d)", function() return ForeverTickerDB.shareScans end, function(v)
+    ForeverTickerDB.shareScans = v
+    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
+    if v and ForeverTickerDB.localScan and (ForeverTickerDB.localScan.ts or 0) > 0 then
+      ForeverTickerDB.crowdExport.scanTs = ForeverTickerDB.localScan.ts
+    elseif not v then
+      ForeverTickerDB.crowdExport.scanTs = 0
+    end
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  end)
+  shareTradeCbRef = addCheckbox(285, y, "Share Buys & Sales (5% cut + velocity)", function() return ForeverTickerDB.shareTrades end, function(v)
+    ForeverTickerDB.shareTrades = v
+    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
+    if not v then
+      ForeverTickerDB.crowdExport.trades = {}
+    end
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  end)
+  y = y - 22
+  local privNote = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  privNote:SetPoint("TOPLEFT", 4, y)
+  privNote:SetWidth(520)
+  privNote:SetJustifyH("LEFT")
+  privNote:SetText("|cff4ade80No Ads • No Cookies • No Tracking • No Logins.|r Only Item ID, Price, Qty, 5% Cut & Timestamp are queued when enabled. Unchecking clears queued data immediately.")
+  y = y - 34
+
+  -- Group 1: Loss-Prevention Fail-Safes
+  addSectionHeader("Loss-Prevention Fail-Safes")
+  addCheckbox(0, y, "Enable Loss Guard (block listings below floor)", function() return ForeverTickerDB.failSafeEnabled end, function(v) ForeverTickerDB.failSafeEnabled = v end)
+  addCheckbox(275, y, "Floor: Vendor Sell price", function() return ForeverTickerDB.blockBelowVendor end, function(v) ForeverTickerDB.blockBelowVendor = v end)
+  y = y - 22
+  addCheckbox(0, y, "Floor: Craft Cost", function() return ForeverTickerDB.blockBelowCost end, function(v) ForeverTickerDB.blockBelowCost = v end)
+  y = y - 28
+
+  -- Group 2: Tooltip Behavior & Display
+  addSectionHeader("Tooltip Behavior")
+  addCheckbox(0, y, "Hold Shift for extra lines & mats", function() return ForeverTickerDB.shiftExpand end, function(v) ForeverTickerDB.shiftExpand = v end)
+  addCheckbox(275, y, "Multiply prices by stack size", function() return ForeverTickerDB.stackScale end, function(v) ForeverTickerDB.stackScale = v end)
+  y = y - 22
+  addCheckbox(0, y, "Show minimap gavel button", function() return not (ForeverTickerDB.minimap and ForeverTickerDB.minimap.hidden) end, function(v)
+    ForeverTickerDB.minimap.hidden = not v
+    if ForeverTickerMinimapBtn then ForeverTickerMinimapBtn:SetShown(v) end
+  end)
+  y = y - 28
+
+  -- Group 3: Tooltip Lines, Custom Labels & Plain-English Notes
+  addSectionHeader("Tooltip Lines & Labels")
+  for _, m in ipairs(METRIC_DEFS) do
+    local cfg = getLineCfg(m.key)
+    local cb = CreateFrame("CheckButton", nil, child, "UICheckButtonTemplate")
+    cb:SetPoint("TOPLEFT", 0, y)
+    cb:SetSize(20, 20)
+    cb:SetChecked(cfg.enabled)
+
+    local eb = CreateFrame("EditBox", nil, child, "InputBoxTemplate")
+    eb:SetSize(125, 18)
+    eb:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    eb:SetAutoFocus(false)
+    eb:SetText(cfg.label or m.defaultLabel)
+
+    cb:SetScript("OnClick", function(self) ForeverTickerDB.lines[m.key].enabled = self:GetChecked() and true or false end)
+    eb:SetScript("OnEnterPressed", function(self)
+      local v = strtrim(self:GetText())
+      ForeverTickerDB.lines[m.key].label = (v ~= "" and v) or m.defaultLabel
+      self:ClearFocus()
+    end)
+
+    local note = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    note:SetPoint("LEFT", eb, "RIGHT", 8, 0)
+    note:SetWidth(365)
+    note:SetJustifyH("LEFT")
+    note:SetText("|cff94a3b8" .. m.note .. "|r")
+
+    y = y - 38
+  end
+
+  local statusFs = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  statusFs:SetPoint("TOPLEFT", 4, y - 6)
+  statusFs:SetWidth(520)
+  statusFs:SetJustifyH("LEFT")
+
+  ForeverTicker_RefreshUI = function()
+    if shareScanCbRef then shareScanCbRef:SetChecked(ForeverTickerDB.shareScans and true or false) end
+    if shareTradeCbRef then shareTradeCbRef:SetChecked(ForeverTickerDB.shareTrades and true or false) end
+    if ForeverTickerDB and ForeverTickerDB.localScan and ForeverTickerDB.localScan.items then
+  ftRecordGoodScan(ForeverTickerDB.localScan.ts, ForeverTickerDB.localScan.items)
+end
+if ForeverTickerDB and ForeverTickerDB.scanHistory then
+  for _, snap in ipairs(ForeverTickerDB.scanHistory) do
+    if snap and snap.items then
+      ftRecordGoodScan(snap.ts, snap.items)
+    end
+  end
+end
+    local d = ForeverTickerData
+    local ls = ForeverTickerDB.localScan or { ts = 0, items = {} }
+    local lCnt = 0
+    for _ in pairs(ls.items or {}) do lCnt = lCnt + 1 end
+        if ForeverTickerDB and ForeverTickerDB.localScan and ForeverTickerDB.localScan.items then
+  ftRecordGoodScan(ForeverTickerDB.localScan.ts, ForeverTickerDB.localScan.items)
+end
+if ForeverTickerDB and ForeverTickerDB.scanHistory then
+  for _, snap in ipairs(ForeverTickerDB.scanHistory) do
+    if snap and snap.items then
+      ftRecordGoodScan(snap.ts, snap.items)
+    end
+  end
+end
+statusFs:SetText(string.format(
+      "|cfff59e0bData & Crowd Status|r\nSynced Realm: |cffe2e8f0%s|r (%s)  •  Local Scan: |cff38bdf8%d items|r (%s)  •  Last Good Scan: |cff4ade80%s|r\nSharing: %s  •  Queued Anon Trades: |cff4ade80%d|r\nCommands: |cff38bdf8/ft|r (settings)  •  |cff38bdf8/ft guide|r (1–300 routes)  •  |cff38bdf8/ft scan|r",
+      (d and d.house_name) or "None",
+      fmtAge(d and d.updated),
+      lCnt,
+      fmtAge(ls.ts),
+      ((ForeverTickerDB.lastSuccessScan and ForeverTickerDB.lastSuccessScan.ts or 0) > 0)
+        and (fmtAge(ForeverTickerDB.lastSuccessScan.ts) .. " (" .. tostring(ForeverTickerDB.lastSuccessScan.count or 0) .. " items)")
+        or "Never",
+      (ForeverTickerDB.shareScans or ForeverTickerDB.shareTrades) and "|cff4ade80Opted In (Anonymous)|r" or "|cff94a3b8Local Only|r",
+      (ForeverTickerDB.crowdExport and ForeverTickerDB.crowdExport.trades and #ForeverTickerDB.crowdExport.trades) or 0
+    ))
+  end
+
+  ForeverTicker_RefreshUI()
+  settingsFrame = f
+  return f
+end
+
+-- Attach ForeverTicker tab into AuctionHouseFrame (Auctionator / TSM pattern)
+local ahTabBtn
+local ahHooked = false
+
+local function getLastAHTab()
+  if AuctionHouseFrame and type(AuctionHouseFrame.Tabs) == "table" and #AuctionHouseFrame.Tabs > 0 then
+    local last = nil
+    for _, t in ipairs(AuctionHouseFrame.Tabs) do
+      if t and t ~= ahTabBtn and t:IsShown() then
+        last = t
+      end
+    end
+    if last then return last end
+  end
+  local best, bestRight = nil, -999999
+  for i = 1, 15 do
+    local t = _G["AuctionHouseFrameTab" .. i]
+    if t and t ~= ahTabBtn and t:IsShown() then
+      local r = t:GetRight()
+      if r and r > bestRight then
+        bestRight = r
+        best = t
+      end
+    end
+  end
+  return best
+end
+
+local function positionAHTab()
+  if not ahTabBtn or not AuctionHouseFrame then return end
+  local anchor = getLastAHTab()
+  ahTabBtn:ClearAllPoints()
+  if anchor then
+    ahTabBtn:SetPoint("LEFT", anchor, "RIGHT", 3, 0)
+  else
+    ahTabBtn:SetPoint("TOPLEFT", AuctionHouseFrame, "BOTTOMLEFT", 15, 2)
+  end
+  if PanelTemplates_TabResize then
+    pcall(PanelTemplates_TabResize, ahTabBtn, 0)
+  end
+  if PanelTemplates_DeselectTab then
+    pcall(PanelTemplates_DeselectTab, ahTabBtn)
+  end
+  ahTabBtn:Show()
+end
+
+local function attachAuctionHouseTab()
+  if not AuctionHouseFrame then return end
+
+  if not ahTabBtn then
+    local tabIdx = (type(AuctionHouseFrame.Tabs) == "table" and (#AuctionHouseFrame.Tabs + 1)) or 5
+    local ok, tab = pcall(CreateFrame, "Button", "AuctionHouseFrameTab" .. tabIdx, AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
+    if not ok or not tab or not tab.SetText then
+      tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "PanelTabButtonTemplate")
+      if not tab or not tab.SetText then
+        tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "UIPanelButtonTemplate")
+        tab:SetSize(102, 24)
+      end
+    end
+    tab:SetID(tabIdx)
+    tab:SetText("ForeverTicker")
+    tab:SetFrameStrata("HIGH")
+    tab:SetScript("OnClick", function()
+      local sf = buildSettingsFrame()
+      if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+      if sf:IsShown() then sf:Hide() else sf:Show() end
+      positionAHTab()
+    end)
+    ahTabBtn = tab
+  end
+
+  if not ahHooked then
+    ahHooked = true
+    AuctionHouseFrame:HookScript("OnShow", function()
+      ahIsOpen = true
+      C_Timer.After(0, positionAHTab)
+      if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+    end)
+    AuctionHouseFrame:HookScript("OnHide", function()
+      ahIsOpen = false
+      if ahTabBtn then ahTabBtn:Hide() end
+      if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+    end)
+    if AuctionHouseFrame.SetDisplayMode then
+      hooksecurefunc(AuctionHouseFrame, "SetDisplayMode", function()
+        C_Timer.After(0, positionAHTab)
+      end)
+    end
+    if PanelTemplates_SetTab then
+      hooksecurefunc("PanelTemplates_SetTab", function(frame)
+        if frame == AuctionHouseFrame then
+          C_Timer.After(0, positionAHTab)
+        end
+      end)
+    end
+  end
+
+  if AuctionHouseFrame:IsShown() then
+    C_Timer.After(0, positionAHTab)
+  end
+end
+
+-- Minimap button
+local function buildMinimapButton()
+  if ForeverTickerMinimapBtn then return end
+  local btn = CreateFrame("Button", "ForeverTickerMinimapBtn", Minimap)
+  btn:SetSize(32, 32)
+  btn:SetFrameStrata("MEDIUM")
+  btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  btn:RegisterForDrag("LeftButton")
+
+  local icon = btn:CreateTexture(nil, "ARTWORK")
+  icon:SetAllPoints()
+  icon:SetTexture("Interface\\AddOns\\ForeverTicker\\icon.tga")
+
+  local border = btn:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  border:SetSize(54, 54)
+  border:SetPoint("TOPLEFT")
+
+  local function updatePos()
+    local ang = math.rad((ForeverTickerDB.minimap and ForeverTickerDB.minimap.angle) or 215)
+    btn:ClearAllPoints()
+    btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(ang) * 80, math.sin(ang) * 80)
+  end
+
+  btn:SetScript("OnDragStart", function(self) self._dragging = true end)
+  btn:SetScript("OnDragStop", function(self) self._dragging = false end)
+  btn:SetScript("OnUpdate", function(self)
+    if not self._dragging then return end
+    local mx, my = Minimap:GetCenter()
+    local cx, cy = GetCursorPosition()
+    local scale = Minimap:GetEffectiveScale()
+    cx, cy = cx / scale, cy / scale
+    ForeverTickerDB.minimap.angle = math.deg(math.atan2(cy - my, cx - mx))
+    updatePos()
+  end)
+
+  btn:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then
+      local gf = buildGuideWindow()
+      if gf:IsShown() then gf:Hide() else gf:Show(); gf.RefreshGuide() end
+    else
+      local sf = buildSettingsFrame()
+      if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+      if sf:IsShown() then sf:Hide() else sf:Show() end
+    end
+  end)
+
+  btn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("|cfff59e0bForever|r|cff38bdf8Ticker|r")
+    local d = ForeverTickerData
+    local ls = ForeverTickerDB.localScan
+    GameTooltip:AddDoubleLine("ForeverTicker Sync:", fmtAge(d and d.updated), 0.75, 0.8, 0.85, 0.3, 0.85, 1)
+    GameTooltip:AddDoubleLine("Local AH Scan:", fmtAge(ls and ls.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("|cff94a3b8Left-Click: Settings|r")
+    GameTooltip:AddLine("|cff94a3b8Right-Click: Leveling Guide|r")
+    GameTooltip:Show()
+  end)
+  btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  btn:SetShown(not (ForeverTickerDB.minimap and ForeverTickerDB.minimap.hidden))
+  updatePos()
+end
+
+SLASH_FOREVERTICKER1 = "/ft"
+SLASH_FOREVERTICKER2 = "/foreverticker"
+SlashCmdList["FOREVERTICKER"] = function(msg)
+  msg = strtrim(string.lower(msg or ""))
+  if msg == "guide" then
+    local gf = buildGuideWindow()
+    gf:Show()
+    gf.RefreshGuide()
+  elseif msg == "scan" then
+    startLocalScan()
+  else
+    local sf = buildSettingsFrame()
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+    sf:Show()
+  end
+end
+
+local evFrame = CreateFrame("Frame")
+pcall(evFrame.RegisterEvent, evFrame, "ADDON_LOADED")
+pcall(evFrame.RegisterEvent, evFrame, "AUCTION_HOUSE_SHOW")
+pcall(evFrame.RegisterEvent, evFrame, "AUCTION_HOUSE_CLOSED")
+pcall(evFrame.RegisterEvent, evFrame, "AUCTION_ITEM_LIST_UPDATE")
+pcall(evFrame.RegisterEvent, evFrame, "REPLICATE_ITEM_LIST_UPDATE")
+pcall(evFrame.RegisterEvent, evFrame, "COMMODITY_PURCHASE_SUCCEEDED")
+pcall(evFrame.RegisterEvent, evFrame, "ITEM_PURCHASED")
+pcall(evFrame.RegisterEvent, evFrame, "PLAYER_LOGIN")
+evFrame:SetScript("OnEvent", function(_, event, arg1)
+  if event == "ADDON_LOADED" and arg1 == "Blizzard_AuctionHouseUI" then
+    attachAuctionHouseTab()
+  elseif event == "ADDON_LOADED" and arg1 == ADDON_NAME then
+    if ForeverTickerGuideFrame then ForeverTickerGuideFrame:Hide() end
+    if ForeverTickerHubFrame then ForeverTickerHubFrame:Hide() end
+    copyDefaults(ForeverTickerDB, DEFAULTS)
+    hookTooltip(GameTooltip)
+    hookTooltip(ItemRefTooltip)
+    registerTooltipDataHook()
+    if ForeverTickerDB.scanHistory and #ForeverTickerDB.scanHistory > 0 then
+      local curItems = ForeverTickerDB.localScan and ForeverTickerDB.localScan.items
+      if not curItems or not next(curItems) then
+        local latestSnap = ForeverTickerDB.scanHistory[1]
+        if latestSnap and latestSnap.items then
+          ForeverTickerDB.localScan = { ts = latestSnap.ts or time(), items = latestSnap.items }
+          local snapCount = 0
+          for _ in pairs(latestSnap.items) do snapCount = snapCount + 1 end
+          if snapCount > 0 and ((ForeverTickerDB.lastSuccessScan and ForeverTickerDB.lastSuccessScan.ts) or 0) < (latestSnap.ts or 0) then
+            ForeverTickerDB.lastSuccessScan = { ts = latestSnap.ts or time(), count = snapCount }
+          end
+        end
+      end
+    end
+    installLossGuardHooks()
+    installCrowdTradeHooks()
+    buildMinimapButton()
+    if AuctionHouseFrame then
+      AuctionHouseFrame:HookScript("OnShow", function()
+        ahIsOpen = true
+        attachAuctionHouseTab()
+        if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+      end)
+      AuctionHouseFrame:HookScript("OnHide", function()
+        ahIsOpen = false
+        if ahTabBtn then ahTabBtn:Hide() end
+        if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+      end)
+    end
+  elseif event == "AUCTION_HOUSE_SHOW" then
+    ahIsOpen = true
+    installLossGuardHooks()
+    attachAuctionHouseTab()
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  elseif event == "AUCTION_HOUSE_CLOSED" then
+    ahIsOpen = false
+    if ahTabBtn then ahTabBtn:Hide() end
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  elseif event == "PLAYER_LOGIN" then
+    C_Timer.After(4, showCrowdWelcomePrompt)
+  elseif (event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "ITEM_PURCHASED") and pendingBuy then
+    if (time() - (pendingBuy.ts or 0)) <= 15 then
+      queueAnonTrade("buy", pendingBuy.itemId, pendingBuy.qty, pendingBuy.gross, 0, pendingBuy.gross)
+    end
+    pendingBuy = nil
+  elseif event == "REPLICATE_ITEM_LIST_UPDATE" and scanRunning then
+    ingestReplicateItems()
+    finishLocalScan()
+  elseif event == "AUCTION_ITEM_LIST_UPDATE" and scanRunning then
+    local batch = GetNumAuctionItems and GetNumAuctionItems("list") or 0
+    for i = 1, batch do
+      local _, _, count, _, _, _, _, _, buyoutPrice, _, _, _, _, _, _, itemId = GetAuctionItemInfo("list", i)
+      if itemId and buyoutPrice and buyoutPrice > 0 then
+        local c = (count and count > 0) and count or 1
+        recordPrice(itemId, buyoutPrice / c, 1)
+      end
+    end
+    finishLocalScan()
+  end
+end)

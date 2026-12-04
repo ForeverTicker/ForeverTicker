@@ -96,3 +96,32 @@ Testers are welcome to submit bug reports, missing recipes, or feature suggestio
 * **TradeSkillMaster (TSM):** ForeverTicker is not affiliated with or endorsed by TradeSkillMaster (TSM). Live auction house data is sourced from the Blizzard Battle.net API, and regional pricing estimates incorporate public data from TradeSkillMaster (TSM).
 * **Charting:** Powered by TradingView Lightweight Charts (Apache License 2.0).
 * **Privacy & Terms:** See [Legal, Privacy & Terms](https://foreverticker.com/static/legal.html).
+
+---
+
+## Transparency, AI Usage & Build Verification
+
+### Why This Exists
+ForeverTicker is a free, ad-free, tracker-free hobby project built to give everyday World of Warcraft players and raiders fast access to real market and crafting data without paywalls, bloat, or tracking scripts.
+
+### How It Was Built & Project Governance
+AI coding tools are used extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app. Every feature is designed, tested in-game, and maintained in-house by the project owner. All client-side code (`addon/Core.lua` and `addon/ForeverTickerApp.cs`) is published openly so anyone can inspect what runs on their PC.
+
+### License & Anti-Commercial Policy
+ForeverTicker is licensed under the **PolyForm Noncommercial License 1.0.0** (see [LICENSE](LICENSE)). You are free to inspect the source and use the official tools for personal gameplay, but commercial use, paid forks, ad-supported clones, and use of the ForeverTicker name or branding on derivative projects are prohibited.
+
+### Blizzard Policy Compliance
+- 100% free with no paid tiers, locked features, ads, or in-game donation prompts.
+- Unobfuscated, readable Lua source code.
+- The optional companion app **never** reads WoW process memory, injects DLLs, hooks graphics, or automates inputs. It only reads/writes plain `.lua` files inside `SavedVariables` and `Interface\AddOns\ForeverTicker`.
+
+### Verifying `ForeverTicker.exe`
+~~powershell
+# 1. Compare SHA-256 against SHA256SUMS.txt on the Releases page
+Get-FileHash .\ForeverTicker.exe -Algorithm SHA256
+
+# 2. Verify GitHub Build Provenance Attestation (requires GitHub CLI)
+gh attestation verify .\ForeverTicker.exe -R ForeverTicker/ForeverTicker
+~~
+
+See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for full data and security details.
