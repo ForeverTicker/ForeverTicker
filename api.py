@@ -291,6 +291,49 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
     conn.commit()
     return None
 
+
+_BNET_TOKEN_CACHE = {"token": None, "expires_at": 0}
+
+def _load_dotenv_if_present():
+    env_path = Path("/root/foreverticker/.env")
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, v = s.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+def get_bnet_token():
+    import time as _t
+    now = _t.time()
+    if _BNET_TOKEN_CACHE["token"] and now < _BNET_TOKEN_CACHE["expires_at"] - 60:
+        return _BNET_TOKEN_CACHE["token"]
+    _load_dotenv_if_present()
+    cid = os.environ.get("BNET_CLIENT_ID") or os.environ.get("BLIZZARD_CLIENT_ID") or ""
+    csec = os.environ.get("BNET_CLIENT_SECRET") or os.environ.get("BLIZZARD_CLIENT_SECRET") or ""
+    if not cid or not csec:
+        return None
+    try:
+        r = requests.post(
+            "https://oauth.battle.net/token",
+            auth=(cid, csec),
+            data={"grant_type": "client_credentials"},
+            timeout=10,
+        )
+        if r.status_code == 200:
+            body = r.json()
+            tok = body.get("access_token")
+            exp = int(body.get("expires_in") or 3600)
+            if tok:
+                _BNET_TOKEN_CACHE["token"] = tok
+                _BNET_TOKEN_CACHE["expires_at"] = now + exp
+                return tok
+    except Exception:
+        pass
+    return None
+
 def get_item_details(conn, item_id: int) -> dict:
     cols = [r[1] for r in conn.execute("PRAGMA table_info(items)").fetchall()]
     if "meta_json" not in cols:
