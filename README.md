@@ -75,8 +75,12 @@ I am building ForeverTicker as an independent hobby project with a single goal: 
 
 Because trust is earned—especially when asking players to run a Windows companion executable—here is the unfiltered truth about how this project is made:
 
-#### 1. Full Disclosure on AI Usage
-I use AI coding tools extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app.
+#### 1. Full Disclosure on AI Usage (And Why I Used It)
+ForeverTicker spans **9,543 lines of active production code across 26 files and four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
+
+In real-world software engineering, a solo developer working an 8-hour day averages roughly 55–100 tested, production-ready lines of code per day once you factor in architecture, API research, debugging, and switching between four languages. Building a multi-stack platform of this size entirely by hand would take roughly **95 to 174 full 8-hour workdays (5 to 8 months of full-time coding)**—or well over a year working nights and weekends around a day job.
+
+Using AI coding tools as an engineering co-pilot is what made it possible for one player to build and ship an entire end-to-end market terminal, addon, and companion ecosystem on personal time—and keep it **100% free** without subscriptions, registration walls, or ads.
 
 There is a lot of understandable skepticism toward AI-assisted projects in the gaming community—nobody wants buggy, unmaintained "vibe-coded" abandonware or black-box executables. Here is where ForeverTicker draws the line:
 - **Human Architecture & Ownership:** I design the economic models, data pipelines, and features, test every single build on my own characters in-game, maintain the server infrastructure myself, and take 100% personal responsibility for every bug and update.

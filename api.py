@@ -1374,7 +1374,7 @@ async def transparency_page():
   </div>
   <div class="card">
     <h2>How It Was Built</h2>
-    <p>AI coding tools are used extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app. Every feature is designed, tested in-game, and maintained in-house by the project owner.</p>
+    <p>ForeverTicker spans <strong>9,543 lines of active production code across 26 files and four tech stacks</strong> (Python/FastAPI backend, JS market terminal, WoW Lua addon, and C# Windows companion). Writing and debugging a multi-language system of that size solo by hand takes roughly <strong>5 to 8 months of full-time 8-hour workdays</strong>. Using AI tools as a coding co-pilot made it possible for one player to build this entire ecosystem on personal time and keep it 100% free without ads or paywalls—while every formula, server pipeline, and in-game test is designed and owned directly by the project creator.</p>
     <p>All client-side source code (<code>addon/Core.lua</code> and <code>addon/ForeverTickerApp.cs</code>) is public on <a href="https://github.com/ForeverTicker/ForeverTicker">GitHub</a>, and official Windows releases are compiled directly on GitHub's public runners with SHA-256 checksums and cryptographic build provenance attestations.</p>
   </div>
   <div class="card">
