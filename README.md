@@ -45,6 +45,12 @@ Transparency includes being upfront about where our numbers come from today—an
 
 ---
 
+### About the Builder
+
+ForeverTicker is built and maintained by a longtime World of Warcraft player (currently leveling and gearing an Enhancement Shaman with Leatherworking/Skinning on WoW: Forever) with a background in Tier 3 network troubleshooting and Linux server administration. Tired of bouncing between outdated spreadsheets and ad-heavy AH sites just to figure out whether a craft was profitable, I built the quantitative backend and self-hosted infrastructure I always wished existed—and decided to keep it free and open for everyone else on the realm.
+
+---
+
 ### Current Status & Public Roadmap
 
 ForeverTicker is in active **alpha development**. We believe in being upfront about what is already working, what is actively being stress-tested for bugs, and where the platform is heading next.
