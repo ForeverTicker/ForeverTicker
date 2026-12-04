@@ -4,7 +4,7 @@ from fastapi.responses import RedirectResponse
 import json, os, sqlite3, time
 import requests
 from fastapi import FastAPI, Query, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from leveling import solve_leveling
 import disenchant as _disenchant
@@ -1183,10 +1183,55 @@ def _format_leveling_map(conn, house_id: int, reg: str, mode: str) -> str:
     return "{\n" + "\n".join(entries) + "\n  }"
 
 
+# --- Addon Data.lua feed: built at most once per house per _FEED_TTL_S ---
+# Every companion downloads this (~1.3 MB, ~2 s to build) on each sync. Building per request would cap the
+# server at ~0.5 feeds/s, so the built bytes (plain + gzip) are cached and rebuilt by one thread at a time.
+_FEED_TTL_S = 300          # collector runs every 5 min; companions sync every 15-60 min
+_FEED_CACHE: dict = {}     # house_id -> (built_at, raw_bytes, gzip_bytes, etag)
+_FEED_LOCKS: dict = {}
+_FEED_LOCKS_GUARD = threading.Lock()
+
+
+def _addon_feed_bytes(house_id: int):
+    import gzip as _gzip, hashlib as _h
+    now = time.time()
+    hit = _FEED_CACHE.get(house_id)
+    if hit and now - hit[0] < _FEED_TTL_S:
+        return hit
+    with _FEED_LOCKS_GUARD:
+        lock = _FEED_LOCKS.setdefault(house_id, threading.Lock())
+    with lock:
+        hit = _FEED_CACHE.get(house_id)
+        if hit and time.time() - hit[0] < _FEED_TTL_S:
+            return hit  # another request rebuilt it while we waited
+        raw = _build_addon_lua(house_id).encode("utf-8")
+        entry = (time.time(), raw, _gzip.compress(raw, 6), '"ft-' + _h.sha256(raw).hexdigest()[:20] + '"')
+        _FEED_CACHE[house_id] = entry
+        return entry
+
+
 @app.get("/api/addon/{house_id}.lua")
-def api_addon_lua(house_id: int):
+def api_addon_lua(house_id: int, request: Request):
     if house_id not in HOUSES:
         raise HTTPException(status_code=404, detail="Unknown house_id")
+    _built, raw, gz, etag = _addon_feed_bytes(house_id)
+    conn = get_db()
+    try:
+        _cache_write(conn, """
+            INSERT INTO addon_downloads (day, kind, house_id, count) VALUES (?, 'data_lua', ?, 1)
+            ON CONFLICT(day, kind, house_id) DO UPDATE SET count = count + 1
+        """, (time.strftime("%Y-%m-%d", time.gmtime()), house_id))
+    finally:
+        conn.close()
+    hdrs = {"ETag": etag, "Vary": "Accept-Encoding"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=hdrs)
+    if "gzip" in (request.headers.get("accept-encoding") or "").lower():
+        return Response(content=gz, media_type="text/plain; charset=utf-8", headers={**hdrs, "Content-Encoding": "gzip"})
+    return Response(content=raw, media_type="text/plain; charset=utf-8", headers=hdrs)
+
+
+def _build_addon_lua(house_id: int) -> str:
     conn = get_db()
     try:
         cur = conn.cursor()
@@ -1215,17 +1260,6 @@ def api_addon_lua(house_id: int):
             (reg,),
         ).fetchall()
         reg_map = {r["item_id"]: r for r in reg_rows}
-
-        day_str = time.strftime("%Y-%m-%d", time.gmtime())
-        cur.execute(
-            """
-            INSERT INTO addon_downloads (day, kind, house_id, count)
-            VALUES (?, 'data_lua', ?, 1)
-            ON CONFLICT(day, kind, house_id) DO UPDATE SET count = count + 1
-            """,
-            (day_str, house_id),
-        )
-        conn.commit()
 
         now_ts = int(time.time())
         lines = [
@@ -1362,8 +1396,7 @@ def api_addon_lua(house_id: int):
         lines.append("  leveling = " + _format_leveling_map(conn, house_id, reg, "cheapest") + ",")
         lines.append("  leveling_smart = " + _format_leveling_map(conn, house_id, reg, "smart") + ",")
         lines.append("}")
-        from fastapi.responses import PlainTextResponse
-        return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; charset=utf-8")
+        return "\n".join(lines) + "\n"
     finally:
         conn.close()
 
