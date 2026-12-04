@@ -258,3 +258,28 @@ def test_addon_lua_gzip():
     r = api.api_addon_lua(HOUSE, req)
     assert r.headers["Content-Encoding"] == "gzip"
     assert gzip.decompress(r.body).startswith(b"-- ForeverTicker market data")
+def test_csp_has_no_unsafe_inline_and_html_pages_are_split():
+    import re
+    from pathlib import Path
+    import api
+
+    assert "'unsafe-inline'" not in api.CSP
+    assert "script-src 'self'" in api.CSP
+    assert "style-src 'self'" in api.CSP
+
+    static_dir = Path(api.STATIC_DIR)
+    for asset in ("styles.css", "app.js", "legal.css", "transparency.css"):
+        assert (static_dir / asset).is_file(), f"Missing static/{asset}"
+
+    for page in ("index.html", "legal.html"):
+        txt = (static_dir / page).read_text(encoding="utf-8")
+        assert not re.search(r"<style\b", txt, re.I), f"Inline <style> in {page}"
+        assert not re.search(r'\bstyle\s*=', txt, re.I), f"Inline style= in {page}"
+        assert not re.search(r'\bon[a-z]+\s*=', txt, re.I), f"Inline on*= in {page}"
+        for m in re.finditer(r"<script\b([^>]*)>(.*?)</script>", txt, re.I | re.S):
+            assert re.search(r'\bsrc\s*=', m.group(1), re.I), f"Inline <script> in {page}"
+            assert not m.group(2).strip(), f"Non-empty <script> body in {page}"
+
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    assert not re.search(r'\bstyle\s*=', app_js, re.I), "Inline style= template in app.js"
+    assert not re.search(r'(?<!\.)\bon[a-z]+\s*=\s*["\']', app_js, re.I), "Inline HTML event in app.js"

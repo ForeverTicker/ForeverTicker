@@ -20,3 +20,6 @@ addon/ForeverTicker.exe
 addon/Data.lua
 addon/bin/
 addon/obj/
+static/admin_local.css
+static/admin_local.js
+addon/ForeverTicker.exe.version
