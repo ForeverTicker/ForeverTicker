@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+import os
+import os as _os_here
+_HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import sqlite3
 from pathlib import Path
 import api
@@ -7,7 +10,7 @@ def main():
     conn = api.get_db()
     conn.row_factory = sqlite3.Row
 
-    baks = sorted(Path("/root/foreverticker/backups").glob("foreverticker_pre_blizz_sync_*.db"))
+    baks = sorted(Path(os.path.join(_HERE, "backups")).glob("foreverticker_pre_blizz_sync_*.db"))
     skill_map = {}
 
     if baks:

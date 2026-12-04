@@ -11,7 +11,8 @@ def client_ip(request) -> str:
     same host) can reach it, so `cf-connecting-ip` is trusted ONLY when the TCP
     peer is loopback. A request that reaches the port directly from another
     machine is identified by its socket address; any header it sends is ignored.
-    `X-Forwarded-For` is never trusted.
+    `X-Forwarded-For` is never trusted. Run uvicorn with --no-proxy-headers
+    (see deploy/foreverticker-web.service) so the peer stays 127.0.0.1.
     """
     peer = request.client.host if request.client else ""
     try:

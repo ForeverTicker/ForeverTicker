@@ -1,11 +1,13 @@
+import os as _os_here
+_HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import gzip
 import os
 import shutil
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-SRC_DB = "/root/foreverticker/foreverticker.db"
-BACKUP_DIR = "/root/foreverticker/backups"
+SRC_DB = os.path.join(_HERE, "foreverticker.db")
+BACKUP_DIR = os.path.join(_HERE, "backups")
 RETENTION_DAYS = 14
 
 def main():

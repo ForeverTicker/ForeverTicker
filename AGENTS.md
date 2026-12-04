@@ -2,26 +2,23 @@
 
 ## Overview
 ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitative market terminal, crafting/leveling solver, WoW Lua addon, and Windows system-tray companion for *World of Warcraft: Forever*.
-- **Host:** `dbhomeserver` (bare-metal Ubuntu 24.04 LTS, user `bhhurdler1`, project path `/root/foreverticker`, Python venv at `/root/foreverticker/venv`).
-- **Services:** `foreverticker-web.service` (`uvicorn api:app --host 0.0.0.0 --port 8484 --no-access-log`) behind `cloudflared-foreverticker.service`.
-- **Database:** `/root/foreverticker/foreverticker.db` (SQLite with WAL mode). Active populated data is on `house_id = 110` (`US PvP • Alliance`), not `113`.
+- **Hosting:** self-hosted Linux server; FastAPI app served by uvicorn on `127.0.0.1:8484` behind a Cloudflare Tunnel. See `docs/DEPLOY.md`. Host names, usernames and IPs belong in the private `.env`, never in this repo.
+- **Database:** `foreverticker.db` next to `api.py` (SQLite, WAL mode).
 
 ## Tech Stack & Key Files
-- **Backend / API / Solvers (Python):** `api.py`, `collector.py`, `addon_feed.py`, `crowd.py`, `leveling.py` (plus data/recipe sync scripts).
-- **Frontend (HTML/CSS/JS):** `static/index.html` (Market Terminal, Crafting Profits, Enchant Costs, Leveling Guide, `/transparency`).
-- **WoW Addon (Lua):** `addon/Core.lua` (SavedVariables, tooltips, AH loss-prevention guard, Blizzard UI policy compliant—no memory reading or automation).
-- **Windows Companion (C# / .NET Framework 4.8):** `addon/ForeverTickerApp.cs`, built via GitHub Actions (`.github/workflows/release.yml`) with SLSA build provenance.
+- **API:** `api.py` (routes, caching, analytics, addon feed), `pricing.py` (the ONE price lookup + recipe cost function used by the website and `Data.lua`), `crowd.py` (opt-in crowd uploads, median rollups, outlier clamp), `leveling.py` (leveling solver), `netutil.py` (client IP; trusts `cf-connecting-ip` only from loopback).
+- **Data jobs:** `collector.py` (Blizzard AH snapshots → `hourly_ticks`, `latest_ticks`, `daily_ohlc`; prunes raw ticks after `TICK_RETENTION_DAYS`), `sync_tsm_direct.py`, `sync_forever_recipes.py`, `fetch_release.py` (mirrors the signed GitHub exe for old companions).
+- **Frontend:** `static/index.html`. Escape every API string with `esc()` before writing it to `innerHTML`.
+- **WoW Addon (Lua):** `addon/Core.lua`. Blizzard UI policy compliant — no memory reading or automation.
+- **Windows Companion (C# / .NET Framework 4.8):** `addon/ForeverTickerApp.cs`. Built only by `.github/workflows/release.yml`; self-updates only from GitHub Releases after verifying the signed `SHA256SUMS.txt` (see `docs/RELEASING.md`).
 
-## Operational Rules & Gotchas
-1. Always compile-check Python changes with `/root/foreverticker/venv/bin/python -m py_compile <file>.py` before restarting `foreverticker-web.service`.
-2. Restart the live API after backend/UI edits using `systemctl restart foreverticker-web.service` (not `foreverticker.service`).
-3. Keep `addon/ForeverTickerApp.cs` helpers (`AllowedHosts`, `EnsureAllowedHttpsUrl`, `EnsureSafeAddonFile`) inside the enclosing companion class scope—not nested inside `LuaSavedVarsParser`—and escape C# strings/regexes carefully.
-4. Respect Blizzard UI Add-On Policy and keep licensing/privacy guarantees intact (zero PII, zero login, noncommercial backend protection).
+## Rules
+1. Run `python -m pytest -q tests` before pushing. CI runs it plus a companion compile check on every PR.
+2. Craft costs: change `pricing.py`, never re-implement cost math in a route or in the `Data.lua` builder. `Core.lua` reads keyed item rows (`row.p5`, `row.rm_mv`) and positional `crafts` / `crowd` rows; keep those layouts in sync.
+3. Never build or serve a locally compiled `ForeverTicker.exe`. Never fetch addon code from the data server.
+4. Keep `addon/ForeverTickerApp.cs` helpers (`AllowedHosts`, `EnsureAllowedHttpsUrl`, `EnsureSafeAddonFile`) inside `MainForm`, and `ReleaseVerifier` at namespace level.
+5. Respect Blizzard UI Add-On Policy and keep licensing/privacy guarantees intact (zero PII, zero login, noncommercial).
 
-## Current State & Open Tasks
-- Fixed `NameError` in `api.py` (`get_bnet_token()` and `Path` import in `_load_dotenv_if_present()`); `/api/ticker/110/9885?days=2` returns `HTTP 200` with live tick data.
-- **Pending:**
-  1. Default `currentHouseId` to `110` in `static/index.html` and ensure items with no rows on a house clear stale panels cleanly.
-  2. Make Leveling Guide bracket recipes, materials, and shopping-list rows clickable via `openItem(id)` (with name lookup fallback via `/api/items?q=`).
-  3. Add a Disenchant (DE) Shuffle Expected Value & Safe Profit calculator using live AH prices (after 5% AH cut) and configurable batch size (default `25` items).
-  4. Fix `ForeverTickerApp.cs` scoping and re-push tag `v0.1.0-alpha.58` so `release.yml` builds cleanly.
+## Open Tasks
+- Split `static/index.html` into `app.js` + `styles.css` so the CSP can drop `'unsafe-inline'`.
+- `Data.lua` is still executable Lua served by foreverticker.com; consider signing it or moving the addon to a pure-data format.

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import os as _os_here
+_HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import csv, io, os, sqlite3, urllib.parse, requests
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
@@ -9,7 +11,7 @@ try:
 except Exception:
     EST = timezone(timedelta(hours=-5))
 
-DB = "/root/foreverticker/foreverticker.db"
+DB = os.path.join(_HERE, "foreverticker.db")
 HOUSE = 113
 SID = os.environ.get("MASTER_SHEET_ID", "1T55FcVg0vNNgVVzKPWw0hfmlV3heyacuFXjQZ_HNb_E").strip()
 

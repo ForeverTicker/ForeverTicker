@@ -7,7 +7,7 @@ ForeverTicker collects as little data as possible. There are no ads, no third-pa
 - **Opt-In Community Crowd Data:** When players explicitly enable sharing, anonymized AH scan snapshots and realized buy/sold trade prices supplement those scheduled dumps to provide fresher market data between external intervals.
 
 ## 2. Website (`foreverticker.com`)
-- **Stored:** Standard web server access logs (rotated routinely) for uptime and abuse prevention. Cloudflare sits in front of the site for DDoS protection and caching.
+- **Stored:** First-party request logs for visitor counts, the "Trending" bar, and abuse prevention: time, page path and query, house/item viewed, and browser user agent. Instead of your IP address, each row stores a hash of your IP mixed with a secret salt and the current date, so the same visitor can't be linked across days and the IP can't be recovered from the logs. These logs are deleted after 30 days. Cloudflare sits in front of the site for DDoS protection and caching.
 - **Not collected:** No advertising cookies, cross-site tracking, registration profiles, or data selling.
 
 ## 3. WoW AddOn (`ForeverTicker`)
@@ -20,4 +20,4 @@ ForeverTicker collects as little data as possible. There are no ads, no third-pa
 - **NEVER sent:** BattleTags, account names, character names, guild names, chat logs, inventory, gold balances, or Windows usernames/paths.
 
 ## 5. Abuse Prevention
-To prevent spam or price poisoning, crowd uploads are rate-limited using a short-lived, daily-salted one-way hash of the connecting IP. Raw IP addresses are not tied to market rows.
+To prevent spam or price poisoning, crowd uploads are rate-limited using a one-way hash of the connecting IP mixed with a random secret that exists only in server memory and is replaced every day, so stored hashes can't be reversed. Raw IP addresses are never stored with market rows. Crowd prices shown to players are medians across at least two contributors, and uploads far from the official Blizzard AH price are discarded.

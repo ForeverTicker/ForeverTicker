@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+import os
+import os as _os_here
+_HERE = _os_here.path.dirname(_os_here.path.abspath(__file__))
 import argparse
 import json
 import sqlite3
@@ -6,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, "/root/foreverticker")
+sys.path.insert(0, _HERE)
 import api
 
 
@@ -41,7 +44,7 @@ def main():
     conn.row_factory = sqlite3.Row
 
     if not args.no_backup:
-        bak = backup_db(conn, Path("/root/foreverticker/backups"))
+        bak = backup_db(conn, Path(os.path.join(_HERE, "backups")))
         print(f"Created backup: {bak}")
 
     item_cols = {r["name"] for r in conn.execute("PRAGMA table_info(items)").fetchall()}
