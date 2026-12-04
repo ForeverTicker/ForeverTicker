@@ -1383,7 +1383,7 @@ async def transparency_page():
       <li><strong>No ads, no trackers, no accounts:</strong> No Google Analytics, ad pixels, or third-party tracking cookies.</li>
       <li><strong>Crowd sharing is OFF by default:</strong> Nothing leaves your PC unless you explicitly opt in inside <code>/ft</code> and run the companion app.</li>
       <li><strong>Zero PII sent:</strong> BattleTags, character names, account names, gold balances, and Windows paths are never transmitted.</li>
-      <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\AddOns\ForeverTicker</code>.</li>
+      <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\\AddOns\\ForeverTicker</code>.</li>
     </ul>
   </div>
   <div class="card">
