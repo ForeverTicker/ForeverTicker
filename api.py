@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import queue
 import re
@@ -1117,8 +1118,31 @@ def download_companion_exe():
 # ---------------------------------------------------------------------------
 def _lua_str(val) -> str:
     s = "" if val is None else str(val)
-    s = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", "").replace("\0", "")
-    return f'"{s}"'
+    out = ['"']
+    for ch in s:
+        code = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "[":
+            out.append("\\x5b")
+        elif ch == "]":
+            out.append("\\x5d")
+        elif ch == "\n" or ch == "\r" or code < 0x20 or code == 0x7F:
+            out.append(" ")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def _finite_float(val, default: float = 0.0) -> float:
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return default
+    return f if math.isfinite(f) else default
 
 
 def _format_leveling_map(conn, house_id: int, reg: str, mode: str) -> str:
@@ -1133,7 +1157,7 @@ def _format_leveling_map(conn, house_id: int, reg: str, mode: str) -> str:
         raw_c = int(res.get("total_raw_c") or 0)
         rec_c = int(res.get("total_recovery_c") or 0) if mode == "smart" else 0
         net_c = int((res.get("total_live_c") or 0) if mode == "smart" else raw_c)
-        roi_pct = float(res.get("roi_pct") or 0.0) if mode == "smart" else 0.0
+        roi_pct = _finite_float(res.get("roi_pct"), 0.0) if mode == "smart" else 0.0
         b_lines = []
         for b in res.get("brackets") or []:
             r_name = b.get("recipe_name") or b.get("name") or b.get("pattern_name") or ""
@@ -1234,7 +1258,10 @@ def _build_data_lua(conn, house_id: int) -> str:
     lines.append("  leveling = " + _format_leveling_map(conn, house_id, reg, "cheapest") + ",")
     lines.append("  leveling_smart = " + _format_leveling_map(conn, house_id, reg, "smart") + ",")
     lines.append("}")
-    return "\n".join(lines) + "\n"
+    payload = "\n".join(lines) + "\n"
+    if not payload.startswith("-- ForeverTicker market data for house ") or "ForeverTickerData = {" not in payload:
+        raise ValueError("Generated Data.lua failed structural header check")
+    return payload
 
 
 def _data_lua(conn, house_id: int) -> tuple[str, str, bytes]:
@@ -1281,7 +1308,7 @@ def api_addon_lua(house_id: int, request: Request):
         txt, etag, gz = _data_lua(conn, house_id)
     finally:
         conn.close()
-    headers = {"ETag": etag, "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    headers = {"ETag": etag, "Cache-Control": "no-cache", "Vary": "Accept-Encoding", "X-Content-Type-Options": "nosniff"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     _count_download("data_lua", house_id)
