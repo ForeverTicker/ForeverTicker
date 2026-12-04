@@ -27,6 +27,9 @@ class FastAPI:
     def post(self, path, **kw):
         return self._reg("POST", path)
 
+    def on_event(self, kind):
+        return lambda fn: fn
+
     def middleware(self, kind):
         return lambda fn: fn
 

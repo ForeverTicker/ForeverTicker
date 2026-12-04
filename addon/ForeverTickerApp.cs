@@ -11,7 +11,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using System.IO.Compression;
 
 namespace ForeverTickerSync {
     class HouseItem {
@@ -181,6 +183,160 @@ namespace ForeverTickerSync {
         }
     }
 
+    // Downloads official builds from GitHub Releases and verifies them.
+    // SHA256SUMS.txt is signed in CI with a private key that only GitHub Actions
+    // holds; the matching public key is compiled in below (stamped by release.yml).
+    // A file is trusted only if its hash is listed in a correctly signed SHA256SUMS.txt.
+    static class ReleaseVerifier {
+        public const string Repo = "ForeverTicker/ForeverTicker";
+        public const string PublicModulusHex = "__UPDATE_PUBLIC_MODULUS__";
+        public const string PublicExponentHex = "010001";
+
+        public class Release {
+            public string Tag = "";
+            public Dictionary<string, string> AssetUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, string> Sums = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        public static bool KeyConfigured {
+            get { return PublicModulusHex.Length > 64 && !PublicModulusHex.StartsWith("__"); }
+        }
+
+        static WebClient NewClient() {
+            var wc = new WebClient();
+            wc.Headers.Add("User-Agent", "ForeverTicker-Companion/" + MainForm.CompanionVersion);
+            return wc;
+        }
+
+        public static byte[] HexToBytes(string hex) {
+            hex = (hex ?? "").Trim();
+            if (hex.Length % 2 == 1) hex = "0" + hex;
+            var bytes = new byte[hex.Length / 2];
+            for (int i = 0; i < bytes.Length; i++)
+                bytes[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+            return bytes;
+        }
+
+        public static bool VerifySignature(byte[] data, byte[] signature) {
+            if (!KeyConfigured) return false;
+            var p = new RSAParameters {
+                Modulus = HexToBytes(PublicModulusHex),
+                Exponent = HexToBytes(PublicExponentHex)
+            };
+            using (var rsa = new RSACng()) {
+                rsa.ImportParameters(p);
+                return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            }
+        }
+
+        public static string Sha256Hex(byte[] data) {
+            using (var sha = SHA256.Create()) {
+                var sb = new StringBuilder(64);
+                foreach (byte b in sha.ComputeHash(data)) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        // Fetches the latest release and its verified checksum list. Throws on any failure.
+        public static Release FetchLatestVerified() {
+            if (!KeyConfigured)
+                throw new InvalidOperationException("this build has no update signing key; download updates manually from GitHub Releases");
+            var rel = new Release();
+            string apiUrl = "https://api.github.com/repos/" + Repo + "/releases/latest";
+            string json;
+            using (var wc = NewClient()) {
+                wc.Headers.Add("Accept", "application/vnd.github+json");
+                MainForm.EnsureAllowedHttpsUrl(apiUrl);
+                json = wc.DownloadString(apiUrl);
+            }
+            var root = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
+            object tagObj;
+            if (root.TryGetValue("tag_name", out tagObj) && tagObj != null) rel.Tag = tagObj.ToString();
+            object assetsObj;
+            if (root.TryGetValue("assets", out assetsObj) && assetsObj is System.Collections.IEnumerable) {
+                foreach (object a in (System.Collections.IEnumerable)assetsObj) {
+                    var asset = a as Dictionary<string, object>;
+                    if (asset == null) continue;
+                    object n, u;
+                    if (asset.TryGetValue("name", out n) && asset.TryGetValue("browser_download_url", out u) && n != null && u != null)
+                        rel.AssetUrls[n.ToString()] = u.ToString();
+                }
+            }
+
+            byte[] sumsBytes = Download(rel, "SHA256SUMS.txt");
+            byte[] sigBytes = Convert.FromBase64String(Encoding.ASCII.GetString(Download(rel, "SHA256SUMS.txt.sig")).Trim());
+            if (!VerifySignature(sumsBytes, sigBytes))
+                throw new InvalidOperationException("SHA256SUMS.txt signature is invalid; refusing to update");
+
+            foreach (string raw in Encoding.UTF8.GetString(sumsBytes).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
+                string line = raw.Trim().TrimStart('﻿');
+                var m = Regex.Match(line, "^([0-9a-fA-F]{64})\\s+\\*?(.+)$");
+                if (m.Success) rel.Sums[m.Groups[2].Value.Trim()] = m.Groups[1].Value.ToLowerInvariant();
+            }
+            return rel;
+        }
+
+        static byte[] Download(Release rel, string assetName) {
+            string url;
+            if (!rel.AssetUrls.TryGetValue(assetName, out url))
+                throw new InvalidOperationException("release " + rel.Tag + " has no " + assetName);
+            MainForm.EnsureAllowedHttpsUrl(url);
+            using (var wc = NewClient()) return wc.DownloadData(url);
+        }
+
+        // Downloads an asset and returns it only if its hash matches the signed list.
+        public static byte[] DownloadVerified(Release rel, string assetName) {
+            string expected;
+            if (!rel.Sums.TryGetValue(assetName, out expected))
+                throw new InvalidOperationException(assetName + " is not listed in the signed SHA256SUMS.txt");
+            byte[] data = Download(rel, assetName);
+            if (!string.Equals(Sha256Hex(data), expected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(assetName + " failed SHA-256 verification");
+            return data;
+        }
+
+        // Addon files (Core.lua, ForeverTicker.toc, icon.tga) from the verified release zip,
+        // re-checked at most every 6 hours to stay well under GitHub's API rate limit.
+        static Dictionary<string, byte[]> cachedAddonFiles;
+        static DateTime cachedAddonAt = DateTime.MinValue;
+        static DateTime lastAddonFailureAt = DateTime.MinValue;
+        static readonly object addonLock = new object();
+
+        public static Dictionary<string, byte[]> GetVerifiedAddonFiles() {
+            lock (addonLock) {
+                if (cachedAddonFiles != null && (DateTime.UtcNow - cachedAddonAt).TotalHours < 6)
+                    return cachedAddonFiles;
+                if ((DateTime.UtcNow - lastAddonFailureAt).TotalMinutes < 30)
+                    throw new InvalidOperationException("waiting before retrying GitHub");
+                try {
+                    var rel = FetchLatestVerified();
+                    byte[] zipBytes = DownloadVerified(rel, "ForeverTicker-Addon.zip");
+                    var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+                    using (var ms = new MemoryStream(zipBytes))
+                    using (var zip = new ZipArchive(ms, ZipArchiveMode.Read)) {
+                        foreach (string name in new[] { "ForeverTicker.toc", "Core.lua", "icon.tga" }) {
+                            var entry = zip.GetEntry("ForeverTicker/" + name);
+                            if (entry == null) continue;
+                            using (var es = entry.Open())
+                            using (var outMs = new MemoryStream()) {
+                                es.CopyTo(outMs);
+                                files[name] = outMs.ToArray();
+                            }
+                        }
+                    }
+                    if (!files.ContainsKey("Core.lua") || !files.ContainsKey("ForeverTicker.toc"))
+                        throw new InvalidOperationException("release zip is missing addon files");
+                    cachedAddonFiles = files;
+                    cachedAddonAt = DateTime.UtcNow;
+                    return files;
+                } catch {
+                    lastAddonFailureAt = DateTime.UtcNow;
+                    throw;
+                }
+            }
+        }
+    }
+
     class RoundedButton : Control {
         public Color FillColor { get; set; }
         public Color HoverColor { get; set; }
@@ -226,14 +382,16 @@ namespace ForeverTickerSync {
     }
 
     class MainForm : Form {
-private static readonly string[] AllowedHosts = new string[] {
+        private static readonly string[] AllowedHosts = new string[] {
             "foreverticker.com",
             "www.foreverticker.com",
             "github.com",
-            "objects.githubusercontent.com"
+            "api.github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com"
         };
 
-        private static void EnsureAllowedHttpsUrl(string rawUrl) {
+        internal static void EnsureAllowedHttpsUrl(string rawUrl) {
             Uri uri = new Uri(rawUrl);
             if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Blocked non-HTTPS URL: " + rawUrl);
@@ -561,7 +719,7 @@ private static readonly string[] AllowedHosts = new string[] {
             };
             btnWeb.Click += (s, e) => {
                 var h = cmbHouse.SelectedItem as HouseItem;
-                Process.Start(new ProcessStartInfo("https://foreverticker.com/?house=" + (h != null ? h.Id : 113)) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo("https://foreverticker.com/?house=" + (h != null ? h.Id : 110)) { UseShellExecute = true });
             };
             Controls.AddRange(new Control[] { btnSync, btnWeb });
 
@@ -580,7 +738,7 @@ private static readonly string[] AllowedHosts = new string[] {
         btnCheckUpdate.Click += (s, e) => {
             btnCheckUpdate.Enabled = false;
             string statusMsg;
-            bool swapping = TrySelfUpdate("https://foreverticker.com", out statusMsg);
+            bool swapping = TrySelfUpdate(out statusMsg);
             if (lblStatus != null) lblStatus.Text = statusMsg;
             if (lblLastSync != null) lblLastSync.Text = "Update check: " + DateTime.Now.ToString("HH:mm:ss") + "  •  Log: %TEMP%\\ForeverTicker-update.log";
             if (swapping) {
@@ -641,11 +799,11 @@ private static readonly string[] AllowedHosts = new string[] {
             }
         }
 
-        static bool TrySelfUpdate(string baseUrl, out string statusMsg) {
+        static bool TrySelfUpdate(out string statusMsg) {
             statusMsg = "";
             try {
                 string exePath = Application.ExecutablePath;
-                AppendUpdateLog("Manual update check started. exePath=" + (exePath ?? "<null>"));
+                AppendUpdateLog("Update check started. exePath=" + (exePath ?? "<null>"));
                 if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) {
                     statusMsg = "Self-update skipped: executable path not found";
                     AppendUpdateLog(statusMsg);
@@ -654,34 +812,28 @@ private static readonly string[] AllowedHosts = new string[] {
                 string localHash = ComputeFileSha256(exePath);
                 AppendUpdateLog("Local SHA-256: " + localHash);
 
-                string cleanBase = (baseUrl ?? "https://foreverticker.com").TrimEnd(new char[] { '/' });
-                string metaJson;
-                using (var wc = new System.Net.WebClient()) {
-                    EnsureAllowedHttpsUrl(cleanBase + "/api/companion/version"); metaJson = wc.DownloadString(cleanBase + "/api/companion/version");
-                }
-                var mHash = System.Text.RegularExpressions.Regex.Match(metaJson, "\"sha256\"\\s*:\\s*\"([0-9a-fA-F]{64})\"");
-                if (!mHash.Success) {
-                    statusMsg = "Update check failed: invalid version manifest";
-                    AppendUpdateLog(statusMsg + " | payload=" + metaJson);
+                // Official builds only: GitHub Releases + signed SHA256SUMS.txt
+                var rel = ReleaseVerifier.FetchLatestVerified();
+                string remoteHash;
+                if (!rel.Sums.TryGetValue("ForeverTicker.exe", out remoteHash)) {
+                    statusMsg = "Update check failed: release " + rel.Tag + " lists no ForeverTicker.exe";
+                    AppendUpdateLog(statusMsg);
                     return false;
                 }
-                string remoteHash = mHash.Groups[1].Value.ToLowerInvariant();
-                AppendUpdateLog("Remote SHA-256: " + remoteHash);
+                AppendUpdateLog("Release " + rel.Tag + " signed SHA-256: " + remoteHash);
 
                 if (string.Equals(localHash, remoteHash, StringComparison.OrdinalIgnoreCase)) {
-                    statusMsg = "You're on the latest ForeverTicker build — no ads, no accounts, we handle the rest";
+                    statusMsg = "You're on the latest ForeverTicker build (" + rel.Tag + ")";
                     AppendUpdateLog(statusMsg);
                     return false;
                 }
 
                 string stagedPath = exePath + ".new";
-                AppendUpdateLog("Downloading new binary to " + stagedPath);
-                using (var wc = new System.Net.WebClient()) {
-                    EnsureAllowedHttpsUrl(cleanBase + "/api/companion/exe"); wc.DownloadFile(cleanBase + "/api/companion/exe", stagedPath);
-                }
+                AppendUpdateLog("Downloading " + rel.Tag + " to " + stagedPath);
+                byte[] newExe = ReleaseVerifier.DownloadVerified(rel, "ForeverTicker.exe");
+                File.WriteAllBytes(stagedPath, newExe);
                 string stagedHash = ComputeFileSha256(stagedPath);
                 AppendUpdateLog("Staged SHA-256: " + stagedHash);
-
                 if (!string.Equals(stagedHash, remoteHash, StringComparison.OrdinalIgnoreCase)) {
                     try { File.Delete(stagedPath); } catch { }
                     statusMsg = "Update aborted: SHA-256 hash mismatch";
@@ -889,7 +1041,7 @@ private static readonly string[] AllowedHosts = new string[] {
             try {
                 var h = cmbHouse.SelectedItem as HouseItem;
                 File.WriteAllLines(ConfigPath, new[] {
-                    "house_id=" + (h != null ? h.Id : 113),
+                    "house_id=" + (h != null ? h.Id : 110),
                     "addons_path=" + txtPath.Text.Trim(),
                     "interval_idx=" + cmbInterval.SelectedIndex,
                     "auto_addon=" + (chkAutoAddon.Checked ? "1" : "0"),
@@ -998,23 +1150,30 @@ private static readonly string[] AllowedHosts = new string[] {
                         }
 
                         if (manageAddon) {
-                            string tocFile = Path.Combine(addonDir, "ForeverTicker.toc");
-                            string coreFile = Path.Combine(addonDir, "Core.lua");
-                            string iconFile = Path.Combine(addonDir, "icon.tga");
-                            string remoteToc = wc.DownloadString("https://foreverticker.com/api/addon/file/ForeverTicker.toc");
-                            string localToc = File.Exists(tocFile) ? File.ReadAllText(tocFile, Encoding.UTF8) : "";
-                            wasMissing = !File.Exists(coreFile) || !File.Exists(tocFile);
-                            addonChanged = wasMissing || (localToc != remoteToc);
-                            foreach (var ln in remoteToc.Split(new[] { (char)13, (char)10 }, StringSplitOptions.RemoveEmptyEntries)) {
-                                if (ln.StartsWith("## Version:")) { addonVer = ln.Substring(11).Trim(); break; }
-                            }
-                            if (addonChanged) {
-                                string remoteCore = wc.DownloadString("https://foreverticker.com/api/addon/file/Core.lua");
-                                EnsureSafeAddonFile(coreFile); File.WriteAllText(coreFile, remoteCore, Encoding.UTF8);
-                                EnsureSafeAddonFile(tocFile); File.WriteAllText(tocFile, remoteToc, Encoding.UTF8);
-                            }
-                            if (!File.Exists(iconFile)) {
-                                try { wc.DownloadFile("https://foreverticker.com/api/addon/file/icon.tga", iconFile); } catch { }
+                            // AddOn code comes only from the signed GitHub release, never from the data server.
+                            try {
+                                var files = ReleaseVerifier.GetVerifiedAddonFiles();
+                                string tocFile = Path.Combine(addonDir, "ForeverTicker.toc");
+                                string coreFile = Path.Combine(addonDir, "Core.lua");
+                                string iconFile = Path.Combine(addonDir, "icon.tga");
+                                byte[] remoteToc = files["ForeverTicker.toc"];
+                                byte[] localToc = File.Exists(tocFile) ? File.ReadAllBytes(tocFile) : new byte[0];
+                                wasMissing = !File.Exists(coreFile) || !File.Exists(tocFile);
+                                addonChanged = wasMissing || ReleaseVerifier.Sha256Hex(localToc) != ReleaseVerifier.Sha256Hex(remoteToc);
+                                foreach (var ln in Encoding.UTF8.GetString(remoteToc).Split(new[] { (char)13, (char)10 }, StringSplitOptions.RemoveEmptyEntries)) {
+                                    if (ln.StartsWith("## Version:")) { addonVer = ln.Substring(11).Trim(); break; }
+                                }
+                                if (addonChanged) {
+                                    EnsureSafeAddonFile(coreFile); File.WriteAllBytes(coreFile, files["Core.lua"]);
+                                    EnsureSafeAddonFile(tocFile); File.WriteAllBytes(tocFile, remoteToc);
+                                }
+                                byte[] iconBytes;
+                                if (!File.Exists(iconFile) && files.TryGetValue("icon.tga", out iconBytes)) {
+                                    EnsureSafeAddonFile(iconFile); File.WriteAllBytes(iconFile, iconBytes);
+                                }
+                            } catch (Exception aex) {
+                                addonChanged = false;
+                                AppendUpdateLog("AddOn file update skipped: " + aex.Message);
                             }
                         }
 

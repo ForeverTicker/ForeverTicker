@@ -7,6 +7,17 @@ import pytest
 from conftest import HOUSE, NOW
 
 
+def _route(path, method="POST"):
+    import api
+    routes = api.app.routes
+    if isinstance(routes, dict):  # test stub
+        return routes[(method, path)]
+    for r in routes:
+        if getattr(r, "path", None) == path and method in getattr(r, "methods", set()):
+            return r.endpoint
+    raise KeyError(path)
+
+
 def _req(host="127.0.0.1", headers=None):
     return SimpleNamespace(client=SimpleNamespace(host=host), headers=headers or {}, method="GET")
 
@@ -56,11 +67,8 @@ def test_client_ip_ignores_spoofed_headers_from_remote_peer():
 
 # ---------------------------------------------------------------- crowd
 def test_crowd_upload_accepts_companion_8_field_trades(db):
-    import api
     import crowd
-    upload = api.app.routes[("POST", "/api/crowd/upload")] if hasattr(api.app, "routes") and isinstance(api.app.routes, dict) else None
-    if upload is None:
-        pytest.skip("real FastAPI installed; covered by test_api_http")
+    upload = _route("/api/crowd/upload")
     payload = crowd.CrowdUploadPayload(
         house_id=HOUSE, scan_ts=NOW,
         scans=[[1, 95, 100, 40]],
@@ -72,12 +80,9 @@ def test_crowd_upload_accepts_companion_8_field_trades(db):
 
 
 def test_crowd_rejects_unknown_house():
-    import api
     import crowd
     from fastapi import HTTPException
-    upload = api.app.routes.get(("POST", "/api/crowd/upload")) if isinstance(getattr(api.app, "routes", None), dict) else None
-    if upload is None:
-        pytest.skip("real FastAPI installed")
+    upload = _route("/api/crowd/upload")
     with pytest.raises(HTTPException) as e:
         upload(crowd.CrowdUploadPayload(house_id=999), _req())
     assert e.value.status_code == 400

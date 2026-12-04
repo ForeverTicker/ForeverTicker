@@ -190,7 +190,13 @@ def _visit_flusher() -> None:
             print(f"[foreverticker] analytics flush failed: {exc}")
 
 
-threading.Thread(target=_visit_flusher, name="visit-flusher", daemon=True).start()
+
+
+@app.on_event("startup")
+def _start_background_jobs() -> None:
+    # Only when serving, so scripts that `import api` don't start threads.
+    threading.Thread(target=_visit_flusher, name="visit-flusher", daemon=True).start()
+    threading.Thread(target=crowd.initial_rollup, args=(get_db, HOUSES), name="crowd-rollup", daemon=True).start()
 
 
 def _record_visit(request: Request, path: str) -> None:

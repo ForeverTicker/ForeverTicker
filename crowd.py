@@ -274,27 +274,25 @@ def recompute_crowd_rollups(
     return updated
 
 
+def initial_rollup(get_db, houses) -> None:
+    """Build crowd_item_stats for scans uploaded before rollups were wired in."""
+    try:
+        conn = get_db()
+        try:
+            for hid in houses:
+                recompute_crowd_rollups(conn, hid, None)
+        finally:
+            conn.close()
+    except Exception as exc:
+        print(f"[crowd] initial rollup failed: {exc}")
+
+
 def register_crowd_routes(app, get_db, houses) -> None:
     conn = get_db()
     try:
         init_crowd_schema(conn)
     finally:
         conn.close()
-
-    def _initial_rollup() -> None:
-        # Builds crowd_item_stats for scans uploaded before rollups were wired in.
-        try:
-            c = get_db()
-            try:
-                for hid in houses:
-                    recompute_crowd_rollups(c, hid, None)
-            finally:
-                c.close()
-        except Exception as exc:
-            print(f"[crowd] initial rollup failed: {exc}")
-
-    import threading
-    threading.Thread(target=_initial_rollup, name="crowd-rollup", daemon=True).start()
 
     @app.post("/api/crowd/upload")
     def upload_crowd_data(payload: CrowdUploadPayload, request: Request):

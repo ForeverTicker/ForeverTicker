@@ -4,8 +4,11 @@ import json
 import sqlite3
 import sys
 
-sys.path.insert(0, "/root/foreverticker")
+import os
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api
+import pricing
 
 
 def format_copper(copper):
@@ -22,7 +25,7 @@ def format_copper(copper):
 def main():
     parser = argparse.ArgumentParser(description="Inspect a recipe's reagents, yield, and evaluated craft cost.")
     parser.add_argument("query", help="Recipe name (substring) or numeric output item_id")
-    parser.add_argument("--house", type=int, default=113, help="Auction house ID (default: 113)")
+    parser.add_argument("--house", type=int, default=110, help="Auction house ID (default: 110)")
     args = parser.parse_args()
 
     conn = api.get_db()
@@ -44,16 +47,7 @@ def main():
         conn.close()
         return
 
-    prices = api.latest_price_map(conn, args.house)
-    vendors = {
-        r["name"].strip().lower(): r["price_copper"]
-        for r in conn.execute("SELECT name, price_copper FROM vendor_prices")
-    }
-    name_to_id = {
-        r["name"].strip().lower(): int(r["item_id"])
-        for r in conn.execute("SELECT item_id, name FROM items")
-        if r["name"]
-    }
+    book = pricing.load_price_book(conn, args.house)
 
     for rec in rows:
         d = dict(rec)
@@ -81,7 +75,7 @@ def main():
 
         print(f"\nEvaluated craft breakdown (house={args.house}):")
         try:
-            ev = api.eval_recipe(rec, prices, vendors, name_to_id)
+            ev = pricing.cost_recipe(rec, book)
             if isinstance(ev, dict):
                 for k in ("status", "craft_cost_c", "sell_price_c", "net_profit_c", "roi_pct"):
                     if k in ev:
@@ -104,7 +98,7 @@ def main():
             else:
                 print(" ", ev)
         except Exception as exc:
-            print(f"  eval_recipe error: {repr(exc)}")
+            print(f"  cost_recipe error: {repr(exc)}")
 
     conn.close()
 
