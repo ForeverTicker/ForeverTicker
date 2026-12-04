@@ -655,6 +655,11 @@ if (_qItem > 0) currentItemId = _qItem;
 const _houseSel = document.getElementById("house");
 if (_houseSel) _houseSel.value = String(currentHouseId);
 
+// Escape API strings before putting them into innerHTML
+function esc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
 function syncUrlParams() {
   const url = new URL(window.location);
   url.searchParams.set("house", currentHouseId);
@@ -949,7 +954,7 @@ function renderMargins(d) {
     head.innerHTML = `<tr><th>Craft & Role</th><th class="num">Craft Cost</th><th class="num">AH Sell Price</th><th class="num">Net Profit (5% Cut)</th><th class="num">Status</th></tr>`;
     body.innerHTML = d.related_crafts.map(c => `
       <tr class="click-row" onclick="openItem(${c.item_id || 0})">
-        <td><b>${c.name}</b>${(c.yield_qty > 1) ? ` <span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">Makes ${c.yield_qty}x</span>` : ""}<div style="font-size:0.75rem;color:var(--muted)">${(c.role_note && c.role_note.startsWith(c.profession)) ? c.role_note : `${c.profession} • ${c.role_note || c.category || ""}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
+        <td><b>${esc(c.name)}</b>${(c.yield_qty > 1) ? ` <span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-size:0.7rem;font-weight:600;background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">Makes ${c.yield_qty}x</span>` : ""}<div style="font-size:0.75rem;color:var(--muted)">${(c.role_note && c.role_note.startsWith(c.profession)) ? esc(c.role_note) : `${esc(c.profession)} • ${esc(c.role_note || c.category || "")}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
         <td class="num">${fmtGold(c.craft_cost_c)}</td>
         <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
         <td class="num" style="font-weight:800;color:${c.net_profit_c>=0?'var(--up)':'var(--down)'}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
@@ -963,8 +968,8 @@ function renderMargins(d) {
     head.innerHTML = `<tr><th>Reagent</th><th>Source</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Subtotal</th></tr>`;
     body.innerHTML = r.breakdown.map(b => `
       <tr class="${b.item_id ? 'click-row' : ''}" onclick="${b.item_id ? `openItem(${b.item_id})` : ''}">
-        <td><b>${b.name}</b></td>
-        <td style="color:var(--muted)">${b.source}</td>
+        <td><b>${esc(b.name)}</b></td>
+        <td style="color:var(--muted)">${esc(b.source)}</td>
         <td class="num">${b.qty}×</td>
         <td class="num">${fmtGold(b.unit_copper)}</td>
         <td class="num"><b>${fmtGold(b.subtotal_copper)}</b></td>
@@ -992,7 +997,7 @@ async function loadTicker() {
 
   const iconWrap = document.getElementById("iconWrap");
   iconWrap.innerHTML = d.icon_url
-    ? `<img src="${d.icon_url}" alt="${d.name}" />`
+    ? `<img src="${esc(d.icon_url)}" alt="${esc(d.name)}" />`
     : `<span style="font-size:24px;color:var(--accent)">✦</span>`;
 
   document.getElementById("itemName").textContent = d.name;
@@ -1039,14 +1044,15 @@ async function loadCrafts() {
   allCrafts = await r.json();
   const profs = ["All", ...new Set(allCrafts.map(c => c.profession))];
   document.getElementById("profFilters").innerHTML = profs.map(p =>
-    `<button class="${p===selectedProf?'active':''}" onclick="setProf('${p}')">${p}</button>`
+    `<button class="${p===selectedProf?'active':''}" data-prof="${esc(p)}" aria-pressed="${p===selectedProf}">${esc(p)}</button>`
   ).join("");
+  document.querySelectorAll("#profFilters button[data-prof]").forEach(b => { b.onclick = () => setProf(b.dataset.prof); });
   renderCraftsTable();
 }
 
 function setProf(p) {
   selectedProf = p;
-  document.querySelectorAll("#profFilters button").forEach(b => b.classList.toggle("active", b.textContent === p));
+  document.querySelectorAll("#profFilters button").forEach(b => { const on = b.dataset.prof === p; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
   renderCraftsTable();
 }
 
@@ -1071,11 +1077,11 @@ function renderCraftsTable() {
     <tr class="click-row" onclick="openItem(${c.item_id || 0})">
       <td>
         <div style="display:flex;align-items:center;gap:8px">
-          ${c.icon_url ? `<img class="res-icon" src="${c.icon_url}"/>` : ""}
-          <div><b>${c.name}</b><div style="font-size:0.74rem;color:var(--muted)">Skill ${c.skill} • ${c.category || ""}</div></div>
+          ${c.icon_url ? `<img class="res-icon" src="${esc(c.icon_url)}" alt=""/>` : ""}
+          <div><b>${esc(c.name)}</b><div style="font-size:0.74rem;color:var(--muted)">Skill ${esc(c.skill)} • ${esc(c.category || "")}</div></div>
         </div>
       </td>
-      <td style="color:var(--muted)">${c.profession}</td>
+      <td style="color:var(--muted)">${esc(c.profession)}</td>
       <td class="num">${fmtGold(c.craft_cost_c)}</td>
       <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
       <td class="num" style="font-weight:800;color:${c.net_profit_c>=0?'var(--up)':'var(--down)'}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
@@ -1132,7 +1138,7 @@ function openItem(id) {
     let wl = getWL();
     if (syncSavedName && activeName && !activeName.startsWith("#")) { wl = wl.map(x => String(x.id) === String(activeId) ? { id: x.id, name: activeName } : x); setWL(wl); }
     const pinned = wl.some(x => String(x.id) === String(activeId));
-    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${x.id}">${x.name || window._ftItemNames[x.id] || ("#" + x.id)}</button>`).join("");
+    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${esc(x.id)}">${esc(x.name || window._ftItemNames[x.id] || ("#" + x.id))}</button>`).join("");
     barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
     barEl.querySelectorAll("[data-wl-id]").forEach(btn => { btn.onclick = () => openItem(Number(btn.dataset.wlId)); });
     const pinBtn = document.getElementById("wlPinBtn");
@@ -1185,22 +1191,23 @@ function renderEnchantsTable() {
   if (!body) return;
   body.innerHTML = list.map(e => {
     const isOpen = expandedEnchantName === e.name;
-    const summary = e.breakdown.map(b => `${b.qty}x ${b.name}`).join(", ");
+    const summary = e.breakdown.map(b => `${b.qty}x ${esc(b.name)}`).join(", ");
     const rows = e.breakdown.map(b => `
       <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border)">
-        <span><b>${b.qty}x</b> ${b.name} <small style="color:var(--muted)">(${b.source} • ${fmtGold(b.unit_copper)} ea)</small></span>
+        <span><b>${b.qty}x</b> ${esc(b.name)} <small style="color:var(--muted)">(${esc(b.source)} • ${fmtGold(b.unit_copper)} ea)</small></span>
         <b>${b.unit_copper ? fmtGold(b.subtotal_copper) : "Missing"}</b>
       </div>`).join("");
     return `
-      <tr class="click-row" onclick="toggleEnchantRow(${JSON.stringify(e.name)})">
-        <td><b>${e.name}</b><div style="font-size:0.75rem;color:var(--muted)">${e.note || ""}</div></td>
-        <td><span class="id-tag">${e.slot}</span></td>
+      <tr class="click-row" data-enchant-name="${esc(e.name)}">
+        <td><b>${esc(e.name)}</b><div style="font-size:0.75rem;color:var(--muted)">${esc(e.note || "")}</div></td>
+        <td><span class="id-tag">${esc(e.slot)}</span></td>
         <td class="num">${e.skill || "--"}</td>
         <td class="num" style="font-weight:800;color:var(--accent)">${e.total_cost_c ? fmtGold(e.total_cost_c) : "--"}</td>
         <td class="num" style="font-size:0.78rem;color:var(--muted)">${summary}</td>
       </tr>
       ${isOpen ? `<tr style="background:var(--surface2)"><td colspan="5" style="padding:10px 14px">${rows}</td></tr>` : ""}`;
   }).join("");
+  body.querySelectorAll("tr[data-enchant-name]").forEach(tr => { tr.onclick = () => toggleEnchantRow(tr.dataset.enchantName); });
 }
 
 document.getElementById("tabTerminal").addEventListener("click", () => showView("terminal"));
@@ -1235,7 +1242,7 @@ function renderSearchList() {
         <div class="res-item ${idx === searchIdx ? "kb-active" : ""}" data-enchant="${encodeURIComponent(i.name)}">
           <div class="res-left">
             <span class="id-tag" style="color:var(--accent);border-color:var(--accent)">Enchant</span>
-            <span>${i.name}</span>
+            <span>${esc(i.name)}</span>
           </div>
           <span style="color:var(--up);font-weight:700">${i.total_cost_c ? fmtGold(i.total_cost_c) : "--"}</span>
         </div>`;
@@ -1243,8 +1250,8 @@ function renderSearchList() {
     return `
       <div class="res-item ${idx === searchIdx ? "kb-active" : ""}" data-id="${i.item_id}">
         <div class="res-left">
-          ${i.icon_url ? `<img class="res-icon" src="${i.icon_url}"/>` : ""}
-          <span>${i.name}</span>
+          ${i.icon_url ? `<img class="res-icon" src="${esc(i.icon_url)}" alt=""/>` : ""}
+          <span>${esc(i.name)}</span>
         </div>
         <span style="color:var(--accent);font-weight:700">${fmtGold(i.p5_copper)}</span>
       </div>`;
@@ -1404,9 +1411,9 @@ function showTooltip(e) {
   const d = lastData, t = d.tsm || {};
   const sub = [d.quality, d.item_class, d.subclass].filter(Boolean).join(" • ");
   tooltipEl.innerHTML = `
-    <div class="tt-head"><span class="tt-title">${d.name}</span><span class="tt-id">#${d.item_id}</span></div>
-    <div class="tt-type">${sub || "WoW: Forever Item"}</div>
-    <div class="tt-row"><span>Live AH (${d.house_name})</span><b>${fmtGold(d.latest.p5_copper)}</b></div>
+    <div class="tt-head"><span class="tt-title">${esc(d.name)}</span><span class="tt-id">#${d.item_id}</span></div>
+    <div class="tt-type">${esc(sub || "WoW: Forever Item")}</div>
+    <div class="tt-row"><span>Live AH (${esc(d.house_name)})</span><b>${fmtGold(d.latest.p5_copper)}</b></div>
     <div class="tt-row"><span>Available on AH</span><b>${d.latest.total_qty.toLocaleString()}</b></div>
     <div class="tt-row"><span>Avg Server Price (7D)</span><b style="color:#facc15">${fmtGold(d.avg_7d_copper)}</b></div>
     <div class="tt-row"><span>US Realm Avg (All Realms)</span><b style="color:#c084fc">${t.avg_sale_price ? fmtGold(t.avg_sale_price) : "--"}</b></div>
@@ -1431,7 +1438,7 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
     let wl = getWL();
     if (syncSavedName && activeName && !activeName.startsWith("#")) { wl = wl.map(x => String(x.id) === String(activeId) ? { id: x.id, name: activeName } : x); setWL(wl); }
     const pinned = wl.some(x => String(x.id) === String(activeId));
-    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${x.id}">${x.name || window._ftItemNames[x.id] || ("#" + x.id)}</button>`).join("");
+    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${esc(x.id)}">${esc(x.name || window._ftItemNames[x.id] || ("#" + x.id))}</button>`).join("");
     barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
     barEl.querySelectorAll("[data-wl-id]").forEach(btn => { btn.onclick = () => openItem(Number(btn.dataset.wlId)); });
     const pinBtn = document.getElementById("wlPinBtn");
@@ -1471,7 +1478,7 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
       }
 
       const chips = items.map((it, idx) =>
-        `<button type="button" class="trending-chip" data-trend-id="${it.item_id}" title="${it.unique_ips} players • ${it.views} views (24h)"><span class="trending-rank">#${idx + 1}</span>${it.name}</button>`
+        `<button type="button" class="trending-chip" data-trend-id="${it.item_id}" title="${it.unique_ips} players • ${it.views} views (24h)"><span class="trending-rank">#${idx + 1}</span>${esc(it.name)}</button>`
       ).join("");
 
       bar.innerHTML = `<span class="trending-label">🔥 Trending (24h)</span>${chips}`;
@@ -1543,18 +1550,18 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
         </div>
         <div class="ft-m-box">
           <h3>Manual Addon ZIP <span class="ft-m-badge">Win / Mac / Linux</span></h3>
-          <p>No background app needed. Downloads a ready-to-extract snapshot pre-loaded for your currently selected server: <strong id="ftZipServer" style="color:#fff">US PvP &bull; Horde</strong>.</p>
+          <p>No background app needed. Downloads a ready-to-extract snapshot pre-loaded for your currently selected server: <strong id="ftZipServer" style="color:#fff">US PvP &bull; Alliance</strong>.</p>
           <ol>
             <li>Unzip the <code>ForeverTicker</code> folder into <code>_forever_\Interface\AddOns\</code>.</li>
             <li>Relaunch WoW: Forever and confirm it is enabled in AddOns.</li>
             <li>Re-download whenever you want refreshed prices.</li>
           </ol>
-          <a id="ftBtnZip" class="ft-m-btn sec" href="/api/addon/download/ForeverTicker-113.zip">Download Addon ZIP</a>
+          <a id="ftBtnZip" class="ft-m-btn sec" href="/api/addon/download/ForeverTicker-110.zip">Download Addon ZIP</a>
         </div>
       </div>
     </div>
     <div class="ft-m-ft">
-      <span>Unsigned community build: if Windows SmartScreen prompts, click <b>More info &rarr; Run anyway</b> or inspect the C# source.</span>
+      <span>Downloads come straight from <a href="https://github.com/ForeverTicker/ForeverTicker/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>, built by GitHub Actions from public source. Check the SHA-256 and build attestation before running: <a href="/transparency">how to verify</a>.</span>
       <span>Pricing incorporates TradeSkillMaster (tradeskillmaster.com)</span>
     </div>
   </div>
@@ -1573,8 +1580,8 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
 
   function refreshZipTarget(){
     const sel = document.getElementById("house");
-    const hid = (sel && sel.value) ? sel.value : "113";
-    const lbl = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex].text : "US PvP • Horde";
+    const hid = (sel && sel.value) ? sel.value : "110";
+    const lbl = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex].text : "US PvP • Alliance";
     zipSrv.textContent = lbl;
     zipBtn.href = "/api/addon/download/ForeverTicker-" + encodeURIComponent(hid) + ".zip";
     zipBtn.textContent = "Download ZIP (" + lbl + ")";
@@ -1590,8 +1597,9 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
       verBadge.textContent = "v" + d.version + " • Interface " + d.interface;
       if (d.exe_available) {
         const kb = Math.max(1, Math.round(d.exe_size / 1024));
-        const srcLink = d.source_available ? ' • <a href="/api/addon/download/ForeverTickerApp.cs" target="_blank" rel="noopener">View C# Source</a>' : "";
-        exeMeta.innerHTML = "Size: <b>" + kb + " KB</b>" + srcLink + "<br>SHA-256: <code>" + d.exe_sha256 + "</code>";
+        const srcLink = ' • <a href="' + esc(d.source_url || "/api/addon/download/ForeverTickerApp.cs") + '" target="_blank" rel="noopener">View C# Source</a>';
+        const relLink = ' • <a href="' + esc(d.release_url || "https://github.com/ForeverTicker/ForeverTicker/releases/latest") + '" target="_blank" rel="noopener">Release page</a>';
+        exeMeta.innerHTML = (d.companion_version ? "Version: <b>" + esc(d.companion_version) + "</b> • " : "") + (kb > 1 ? "Size: <b>" + kb + " KB</b>" : "") + srcLink + relLink + (d.exe_sha256 ? "<br>SHA-256: <code>" + esc(d.exe_sha256) + "</code>" : "");
       } else {
         exeBtn.classList.add("dis");
         exeBtn.textContent = "ForeverTicker.exe Not Uploaded Yet";
@@ -1688,7 +1696,7 @@ async function loadLeveling() {
       const bg = w.severity === "danger" ? "rgba(239,68,68,0.14)" : (w.severity === "warning" ? "rgba(245,158,11,0.14)" : "rgba(56,189,248,0.12)");
       const bd = w.severity === "danger" ? "rgba(239,68,68,0.45)" : (w.severity === "warning" ? "rgba(245,158,11,0.45)" : "rgba(56,189,248,0.35)");
       const col = w.severity === "danger" ? "#fca5a5" : (w.severity === "warning" ? "#fcd34d" : "#7dd3fc");
-      return `<div style="padding:8px 12px;border-radius:8px;background:${bg};border:1px solid ${bd};color:${col};font-size:0.82rem;"><b>${w.code}:</b> ${w.message}</div>`;
+      return `<div style="padding:8px 12px;border-radius:8px;background:${bg};border:1px solid ${bd};color:${col};font-size:0.82rem;"><b>${esc(w.code)}:</b> ${esc(w.message)}</div>`;
     }).join("");
 
     const lvlBracketsEl = document.getElementById("lvlBracketsBody");
@@ -1698,7 +1706,7 @@ async function loadLeveling() {
       const mats = (b.mats || []).map(m => {
         const mid = _ftResolveItemId(m);
         if (mid) _ftRegisterItemName(m.name, mid);
-        const label = `${m.qty}x ${m.name}`;
+        const label = `${m.qty}x ${esc(m.name)}`;
         return `<a href="javascript:void(0)" data-mat-name="${encodeURIComponent(m.name || "")}" data-item-id="${mid}" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${label}</a>`;
       }).join(", ");
       const badge = b.over_cap ? ' <span style="padding:1px 5px;border-radius:4px;font-size:0.7rem;background:rgba(239,68,68,0.18);color:#fca5a5;">SPIKED</span>' : "";
@@ -1710,9 +1718,9 @@ async function loadLeveling() {
       }
       return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>
-        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${b.name}</b>${srcBadge}${badge}</td>
+        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${esc(b.name)}</b>${srcBadge}${badge}</td>
         <td>~${b.est_crafts}x</td>
-        <td>${mode === "smart" && b.est_raw_c != null ? `<div style="font-size:0.74rem;color:#fbbf24;">Buy-In: ${fmtGold(b.est_raw_c)}</div>` : ""}${b.est_live_c < 0 ? `<span style="color:#4ade80;font-weight:700;">+${fmtGold(-b.est_live_c)} profit</span>` : fmtGold(b.est_live_c)}${b.est_recovery_c ? ` <span style="font-size:0.72rem;color:#4ade80;">(-${fmtGold(b.est_recovery_c)} ${b.recovery_tag || ""})</span>` : ""}</td>
+        <td>${mode === "smart" && b.est_raw_c != null ? `<div style="font-size:0.74rem;color:#fbbf24;">Buy-In: ${fmtGold(b.est_raw_c)}</div>` : ""}${b.est_live_c < 0 ? `<span style="color:#4ade80;font-weight:700;">+${fmtGold(-b.est_live_c)} profit</span>` : fmtGold(b.est_live_c)}${b.est_recovery_c ? ` <span style="font-size:0.72rem;color:#4ade80;">(-${fmtGold(b.est_recovery_c)} ${esc(b.recovery_tag || "")})</span>` : ""}</td>
         <td style="font-size:0.8rem;color:var(--muted);">${mats}</td>
       </tr>`;
     }).join("") || '<tr><td colspan="5" style="color:var(--muted);">No route found for this range.</td></tr>';
@@ -1744,8 +1752,8 @@ async function loadLeveling() {
       if (m.is_spiked) st = `<span style="color:#f87171;font-weight:700;">+${m.overpay_pct}% SPIKE</span>`;
       else if (m.low_stock) st = `<span style="color:#fbbf24;font-weight:700;">LOW (${m.avail_qty} AH)</span>`;
       return `<tr class="click-row" data-item-id="${matId}" data-item-name="${encodeURIComponent(m.name || "")}">
-        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${m.name}</b></td>
-        <td>${m.source}</td>
+        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${esc(m.name)}</b></td>
+        <td>${esc(m.source)}</td>
         <td>${m.qty_needed}</td>
         <td>${fmtGold(m.unit_live_c)}</td>
         <td>${fmtGold(m.max_buy_c)}</td>
@@ -1856,7 +1864,7 @@ async function recalcDeShuffle() {
     const batchEvC = evPerCraftC * batchQty;
     renderedRows.push(`
       <tr class="${matId ? "click-row" : ""}" ${matId ? `onclick="openItem(${matId})"` : ""}>
-        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${r.name}</b></td>
+        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${esc(r.name)}</b></td>
         <td>${(r.prob * 100).toFixed(1)}%</td>
         <td>${r.avgQty.toFixed(1)}×</td>
         <td>${liveUnitC ? fmtGold(liveUnitC) : '<span style="color:var(--muted);">No AH price</span>'}</td>
