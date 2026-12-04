@@ -43,6 +43,26 @@ Transparency includes being upfront about where our numbers come from today—an
 
 ---
 
+---
+
+### Current Status & Public Roadmap
+
+ForeverTicker is in active **alpha development**. We believe in being upfront about what is already working, what is actively being stress-tested for bugs, and where the platform is heading next.
+
+#### In Active Testing (Feedback & Bug Reports Welcome)
+- **Live-Priced Profession Leveling:** The backend solver and groundwork are complete—calculating the cheapest real-time leveling path using live Auction House material prices rather than static, outdated guide lists. We are currently testing edge cases across professions to catch recipe-rank, vendor-item, and skill-up bracket bugs before calling it done.
+- **Crowd Scan & Trade Aggregation:** Opt-in upload and backend median/outlier filtering are live and currently being tuned as more realm snapshots come in.
+- **Multi-Yield Crafting & Tooltip Loss-Guard:** Live in both the web terminal and standalone addon, with ongoing refinements to sub-component craft-vs-buy trees.
+
+#### Planned Roadmap (Built Around What WoW Players Actually Ask For)
+1. **Near-Live Crowdsourced Market Ticker:** As more players opt in to sharing anonymized AH scans and realized buy/sold trades, shift from periodic Blizzard API / TSM intervals to a continuous, community-powered live feed.
+2. **Real Sales Velocity & Liquidity Ratings:** Use opt-in realized trade data to show how fast an item actually sells per day—so you know whether a "500% profit" craft is a genuine gold-maker or a dead item that will expire ten times in your mailbox.
+3. **One-Click Raid Consumable & Gear Prep Calculator:** Select your class/role or paste a raid prep list to see the exact gold cost for a full raid night—automatically comparing raw material craft cost vs. finished AH buyouts.
+4. **Disenchanting, Milling & Prospecting Shuffle EV:** Real-time expected value math for breaking down raw ore, herbs, and crafted greens/blues into enchanting materials or gems.
+5. **Personal Gold & Trade Ledger (In-Game + Web):** Track your own realized profit, AH cuts, deposits, and per-item margins across alts—stored locally by default, with optional sync to your personal terminal view.
+6. **Smart Watchlists & Deal Alerts:** Flag abnormal market dips, vendor-floor arbitrage, and raid-night price spikes without needing complex TSM operation strings.
+7. **Multi-Version & Multi-Realm Expansion:** Expand the same zero-config, ad-free quantitative terminal across Classic, Burning Crusade, and Retail realms as the crowdsourced pipeline matures.
+
 ### Radical Transparency: How & Why This Was Built
 
 I am building ForeverTicker as an independent hobby project with a single goal: to give everyday players and raiders a genuinely free, ad-free, all-in-one economy tool that rivals paid or ad-heavy platforms.

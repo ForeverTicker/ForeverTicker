@@ -1363,6 +1363,16 @@ async def transparency_page():
     <p><strong>The End Goal (Opt-In Crowdsourced Live Feed):</strong> As more players opt in to sharing anonymized AH scan and buy/sold trade data, ForeverTicker bridges the gap between periodic dumps to deliver a near-live market tool—completely free, with zero tracking, zero ads, and no account registration.</p>
   </div>
   <div class="card">
+    <h2>Current Status &amp; Public Roadmap (Alpha)</h2>
+    <p><strong>In Active Testing:</strong> Live-priced <strong>Profession Leveling</strong> groundwork is complete and currently undergoing bug testing across skill brackets and vendor recipes, alongside ongoing tuning for opt-in crowd scan aggregation and multi-yield craft trees.</p>
+    <ul>
+      <li><strong>Near-Live Crowdsourced Ticker:</strong> Bridging the gap between scheduled Blizzard API / TSM dumps as more players opt in.</li>
+      <li><strong>Sales Velocity &amp; Liquidity Ratings:</strong> Measuring daily sell-through speed from opt-in realized trade data so you avoid dead markets.</li>
+      <li><strong>Raid Prep &amp; Shuffle EV Calculators:</strong> One-click raid consumable cost breakdowns plus disenchanting/milling/prospecting expected value math.</li>
+      <li><strong>Personal Profit Ledger &amp; Watchlists:</strong> Zero-config margin tracking and deal alerts without complex operation strings.</li>
+    </ul>
+  </div>
+  <div class="card">
     <h2>How It Was Built</h2>
     <p>AI coding tools are used extensively to help write, refactor, and debug parts of the Python backend, Lua addon, and C# companion app. Every feature is designed, tested in-game, and maintained in-house by the project owner.</p>
     <p>All client-side source code (<code>addon/Core.lua</code> and <code>addon/ForeverTickerApp.cs</code>) is public on <a href="https://github.com/ForeverTicker/ForeverTicker">GitHub</a>, and official Windows releases are compiled directly on GitHub's public runners with SHA-256 checksums and cryptographic build provenance attestations.</p>
