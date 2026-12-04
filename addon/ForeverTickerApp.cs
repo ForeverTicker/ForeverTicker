@@ -1235,6 +1235,19 @@ namespace ForeverTickerSync {
                         }
 
                         EnsureAllowedHttpsUrl(url); EnsureSafeAddonFile(tmpFile); wc.DownloadFile(url, tmpFile);
+                        FileInfo tmpInfo = new FileInfo(tmpFile);
+                        if (!tmpInfo.Exists || tmpInfo.Length < 64) {
+                            throw new InvalidDataException("Downloaded Data.lua is unexpectedly small or missing.");
+                        }
+                        string headSample;
+                        using (var sr = new StreamReader(tmpFile, Encoding.UTF8)) {
+                            char[] buf = new char[256];
+                            int nRead = sr.ReadBlock(buf, 0, buf.Length);
+                            headSample = new string(buf, 0, Math.Max(0, nRead));
+                        }
+                        if (!headSample.Contains("ForeverTickerData")) {
+                            throw new InvalidDataException("Downloaded Data.lua missing ForeverTickerData table.");
+                        }
                     }
 
                     if (File.Exists(dataFile)) File.Delete(dataFile);
@@ -1248,6 +1261,7 @@ namespace ForeverTickerSync {
                     SetStatus(statusTop, AccentGreen,
                         "Last sync: " + DateTime.Now.ToString("h:mm:ss tt") + "  •  Type /reload in WoW");
                 } catch (Exception ex) {
+                    try { if (File.Exists(tmpFile)) File.Delete(tmpFile); } catch { }
                     SetStatus("Sync failed: " + ex.Message, AccentRed);
                 } finally {
                     isSyncing = false;

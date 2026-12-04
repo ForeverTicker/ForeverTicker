@@ -368,3 +368,14 @@ def test_sod_exclusion_and_placeholder_skills_cleanup():
     assert "Rough Sharpening Stone" in names
     assert "Placeholder Blade" not in names
     conn.close()
+def test_lua_str_escapes_brackets_quotes_and_control_chars():
+    import api
+
+    escaped = api._lua_str('[[evil]] "quoted" \\ slash\nline1\r\x07bell')
+    assert escaped.startswith('"') and escaped.endswith('"')
+    assert "[[" not in escaped and "]]" not in escaped
+    assert "\n" not in escaped and "\r" not in escaped and "\x07" not in escaped
+    assert '\\"' in escaped and '\\\\' in escaped
+    assert api._finite_float(float("nan"), 0.0) == 0.0
+    assert api._finite_float(float("inf"), 0.0) == 0.0
+    assert api._finite_float(12.345, 0.0) == 12.345
