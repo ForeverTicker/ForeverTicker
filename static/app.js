@@ -436,7 +436,7 @@ function renderCraftsTable() {
       <td>
         <div class="ft-s-51">
           ${c.icon_url ? `<img class="res-icon" src="${esc(c.icon_url)}" alt=""/>` : ""}
-          <div><b>${esc(c.name)}</b><div class="ft-s-52">Skill ${esc(c.skill)} • ${esc(c.category || "")}</div></div>
+          <div><b>${esc(c.name)}</b><div class="ft-s-52">${c.skill ? `Skill ${esc(c.skill)}${c.category ? " • " : ""}` : ""}${esc(c.category || "")}</div></div>
         </div>
       </td>
       <td class="ft-s-49">${esc(c.profession)}</td>

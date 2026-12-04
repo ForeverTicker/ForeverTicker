@@ -269,8 +269,10 @@ def solve_leveling(
                green_skill, gray_skill, output_item_id, yield_qty, reagents_json
         FROM master_recipes
         WHERE lower(profession) = lower(?)
+          AND gray_skill > 1
           AND gray_skill > ?
           AND learn_skill < ?
+          AND UPPER(COALESCE(category, '')) != 'SEASON OF DISCOVERY'
         ORDER BY learn_skill ASC
         """,
         (profession, start, target),

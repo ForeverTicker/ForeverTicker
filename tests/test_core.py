@@ -283,3 +283,87 @@ def test_csp_has_no_unsafe_inline_and_html_pages_are_split():
     app_js = (static_dir / "app.js").read_text(encoding="utf-8")
     assert not re.search(r'\bstyle\s*=', app_js, re.I), "Inline style= template in app.js"
     assert not re.search(r'(?<!\.)\bon[a-z]+\s*=\s*["\']', app_js, re.I), "Inline HTML event in app.js"
+def test_sod_exclusion_and_placeholder_skills_cleanup():
+    import json
+    import sqlite3
+    from forever_data import forever_recipe_filter
+    from sync_forever_catalog import rebuild_recipes_from_master, sync_enchant_reagents
+    import leveling
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE items (item_id INTEGER PRIMARY KEY, name TEXT, meta_json TEXT);
+        CREATE TABLE vendor_prices (name TEXT PRIMARY KEY, price_copper INTEGER);
+        CREATE TABLE latest_ticks (house_id INTEGER, item_id INTEGER, min_buyout INTEGER, market_price INTEGER, quantity INTEGER, ts INTEGER);
+        CREATE TABLE hourly_ticks (house_id INTEGER, item_id INTEGER, min_buyout INTEGER, market_price INTEGER, quantity INTEGER, ts INTEGER);
+        CREATE TABLE tsm_realm (house_id INTEGER, item_id INTEGER, market_value INTEGER, min_buyout INTEGER, historical INTEGER, num_auctions INTEGER, updated_at INTEGER);
+        CREATE TABLE tsm_region (region TEXT, item_id INTEGER, market_value INTEGER, historical INTEGER, avg_sale_price INTEGER, sale_rate REAL, sold_per_day REAL, updated_at INTEGER);
+        CREATE TABLE master_recipes (
+            recipe_id INTEGER PRIMARY KEY, name TEXT NOT NULL, profession TEXT NOT NULL,
+            category TEXT DEFAULT 'Craft', learn_skill INTEGER NOT NULL DEFAULT 1,
+            yellow_skill INTEGER NOT NULL DEFAULT 1, green_skill INTEGER NOT NULL DEFAULT 1,
+            gray_skill INTEGER NOT NULL DEFAULT 1, output_item_id INTEGER,
+            yield_qty INTEGER NOT NULL DEFAULT 1, source_type TEXT DEFAULT 'blizz_api',
+            patch_tag TEXT DEFAULT 'static-forever-us', reagents_json TEXT NOT NULL
+        );
+        CREATE TABLE recipes (
+            name TEXT NOT NULL, profession TEXT NOT NULL, category TEXT, skill INTEGER,
+            item_id INTEGER, yield_qty INTEGER DEFAULT 1, reagents_json TEXT NOT NULL,
+            role_note TEXT, PRIMARY KEY (name, profession)
+        );
+        CREATE TABLE enchants (name TEXT PRIMARY KEY, slot TEXT, skill INTEGER, reagents_json TEXT, note TEXT);
+    """)
+
+    classic_elixir_regs = json.dumps([{"qty": 4, "name": "Kingsblood", "item_id": 3356}])
+    sod_elixir_regs = json.dumps([{"qty": 1, "name": "Goldthorn", "item_id": 3821}])
+    classic_ench_regs = json.dumps([{"qty": 1, "name": "Vision Dust", "item_id": 11137}])
+    sod_ench_regs = json.dumps([{"qty": 2, "name": "Nexus Crystal", "item_id": 20725}])
+    legit_lvl1_regs = json.dumps([{"qty": 1, "name": "Rough Stone", "item_id": 2835}])
+
+    conn.executemany(
+        """INSERT INTO master_recipes (recipe_id, name, profession, category, learn_skill, yellow_skill,
+               green_skill, gray_skill, output_item_id, yield_qty, reagents_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""",
+        [
+            (50023, "Lesser Arcane Elixir", "Alchemy", "SEASON OF DISCOVERY", 1, 1, 1, 1, 217398, sod_elixir_regs),
+            (54549, "Lesser Arcane Elixir", "Alchemy", "Elixirs", 1, 1, 1, 1, 250342, classic_elixir_regs),
+            (49969, "Greater Mystic Wand", "Enchanting", "SEASON OF DISCOVERY", 175, 190, 200, 215, 217287, sod_ench_regs),
+            (8002, "Greater Mystic Wand", "Enchanting", "Wands", 175, 190, 200, 215, 217287, classic_ench_regs),
+            (51763, "Enchant Bracer - Agility", "Enchanting", "SEASON OF DISCOVERY", 1, 1, 1, 1, None, sod_ench_regs),
+            (54414, "Enchant Bracer - Agility", "Enchanting", "Bracer Enchants", 1, 1, 1, 1, None, classic_ench_regs),
+            (1631, "Rough Sharpening Stone", "Blacksmithing", "Weapon Stones", 1, 20, 35, 50, 2862, legit_lvl1_regs),
+            (99999, "Placeholder Blade", "Blacksmithing", "Swords", 1, 1, 1, 1, 9999, legit_lvl1_regs),
+        ],
+    )
+    conn.execute("INSERT INTO enchants VALUES ('Enchant Bracer - Agility', 'Bracer', 200, ?, '')", (sod_ench_regs,))
+    conn.execute("INSERT INTO items VALUES (2835, 'Rough Stone', NULL), (2862, 'Rough Sharpening Stone', NULL)")
+    conn.execute("INSERT INTO vendor_prices VALUES ('Rough Stone', 5)")
+
+    keep = forever_recipe_filter(conn)
+    assert not keep({"category": "SEASON OF DISCOVERY", "output_item_id": 217287, "reagents_json": "[]"})
+    assert keep({"category": "Wands", "output_item_id": 217287, "reagents_json": "[]"})
+
+    kept, _ = rebuild_recipes_from_master(conn)
+    assert kept == 5
+    by_name = {r["name"]: dict(r) for r in conn.execute("SELECT * FROM recipes")}
+    assert by_name["Lesser Arcane Elixir"]["category"] == "Elixirs"
+    assert by_name["Lesser Arcane Elixir"]["item_id"] == 250342
+    assert by_name["Lesser Arcane Elixir"]["skill"] is None
+    assert by_name["Greater Mystic Wand"]["category"] == "Wands"
+    assert by_name["Greater Mystic Wand"]["skill"] == 175
+    assert by_name["Enchant Bracer - Agility"]["category"] == "Bracer Enchants"
+    assert by_name["Rough Sharpening Stone"]["skill"] == 1
+    assert by_name["Placeholder Blade"]["skill"] is None
+    sod_wand = conn.execute("SELECT learn_skill, gray_skill FROM master_recipes WHERE recipe_id=49969").fetchone()
+    assert (sod_wand["learn_skill"], sod_wand["gray_skill"]) == (1, 1)
+
+    sync_enchant_reagents(conn)
+    ench_rj = conn.execute("SELECT reagents_json FROM enchants WHERE name='Enchant Bracer - Agility'").fetchone()[0]
+    assert json.loads(ench_rj)[0]["name"] == "Vision Dust"
+
+    res = leveling.solve_leveling(conn, 110, "US", "Blacksmithing", start=0, target=10)
+    names = [b["recipe"] for b in res.get("brackets", [])]
+    assert "Rough Sharpening Stone" in names
+    assert "Placeholder Blade" not in names
+    conn.close()

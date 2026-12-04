@@ -27,6 +27,7 @@ import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api  # noqa: E402  (token, DB connection, single-item fetch)
+from forever_data import is_sod_category, SOD_CATEGORY  # noqa: E402
 
 REGION = os.environ.get("BNET_REGION", "us")
 NS = f"static-forever-{REGION}"
@@ -209,8 +210,6 @@ def sync_recipes(conn):
         print(f"[recipes] dry run: would upsert {len(rows):,}")
         return
 
-    # Skill levels are NOT from Blizzard: keep whatever master_recipes already has.
-    skill = {r[0]: r[1] for r in conn.execute("SELECT recipe_id, learn_skill FROM master_recipes")}
     with conn:  # one transaction (a few ms per thousand rows), so pages never see a half-updated recipe set
         conn.execute("CREATE TEMP TABLE IF NOT EXISTS _live_recipes (recipe_id INTEGER PRIMARY KEY)")
         conn.execute("DELETE FROM _live_recipes")
@@ -231,23 +230,61 @@ def sync_recipes(conn):
         gone = conn.execute("SELECT COUNT(*) FROM master_recipes WHERE recipe_id NOT IN (SELECT recipe_id FROM _live_recipes)").fetchone()[0]
         conn.execute("DELETE FROM recipe_reagents WHERE recipe_id NOT IN (SELECT recipe_id FROM _live_recipes)")
         conn.execute("DELETE FROM master_recipes WHERE recipe_id NOT IN (SELECT recipe_id FROM _live_recipes)")
+        kept, stale_cnt = rebuild_recipes_from_master(conn, commit=False)
+    print(f"[recipes] upserted {len(rows):,}; derived {kept:,} Forever sheet rows; removed {gone} master and {stale_cnt} sheet rows")
 
-        # `recipes` (Crafting Profits / addon craft costs) is derived from master_recipes, keyed by (name, profession)
+
+def rebuild_recipes_from_master(conn, *, commit: bool = True) -> tuple[int, int]:
+    """Derive `recipes` (Crafting Profits / addon craft costs) from `master_recipes`.
+
+    Skips Blizzard's Season of Discovery tier so SoD duplicates never overwrite Classic recipes,
+    and writes NULL for `skill` when `master_recipes` only has the default 1/1 placeholder bracket.
+    """
+    mrows = conn.execute(
+        """SELECT recipe_id, name, profession, category, learn_skill, gray_skill,
+                  output_item_id, yield_qty, reagents_json
+           FROM master_recipes
+           WHERE UPPER(COALESCE(category, '')) != ?""",
+        (SOD_CATEGORY,),
+    ).fetchall()
+
+    def _run():
+        conn.execute(
+            """UPDATE master_recipes
+               SET learn_skill = 1, yellow_skill = 1, green_skill = 1, gray_skill = 1
+               WHERE UPPER(COALESCE(category, '')) = ? AND (learn_skill != 1 OR gray_skill != 1)""",
+            (SOD_CATEGORY,),
+        )
         seen = set()
-        for rid, name, prof, cat, out_id, yq, regs, out_name in sorted(rows, key=lambda r: (r[4] is None, r[0])):
+        ordered = sorted(
+            mrows,
+            key=lambda r: (r[6] is None, int(r[5] or 0) <= 1, int(r[0])),
+        )
+        for rid, name, prof, cat, learn_sk, gray_sk, out_id, yq, regs_json in ordered:
+            if is_sod_category(cat):
+                continue
             key = (name, prof)
             if key in seen:
                 continue
             seen.add(key)
+            known_skill = int(learn_sk) if int(gray_sk or 0) > 1 else None
             conn.execute(
                 """INSERT INTO recipes (name, profession, category, skill, item_id, yield_qty, reagents_json, role_note)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(name, profession) DO UPDATE SET category=excluded.category, item_id=excluded.item_id,
-                       yield_qty=excluded.yield_qty, reagents_json=excluded.reagents_json, role_note=excluded.role_note""",
-                (name, prof, cat, skill.get(rid, 1), out_id, yq, json.dumps(regs), f"{prof} • {cat}"))
+                   ON CONFLICT(name, profession) DO UPDATE SET category=excluded.category, skill=excluded.skill,
+                       item_id=excluded.item_id, yield_qty=excluded.yield_qty,
+                       reagents_json=excluded.reagents_json, role_note=excluded.role_note""",
+                (name, prof, cat, known_skill, out_id, max(1, int(yq or 1)), regs_json, f"{prof} • {cat}"),
+            )
         stale = [(n, p) for n, p in conn.execute("SELECT name, profession FROM recipes") if (n, p) not in seen]
-        conn.executemany("DELETE FROM recipes WHERE name=? AND profession=?", stale)
-    print(f"[recipes] upserted {len(rows):,}; removed {gone} recipes and {len(stale)} sheet rows no longer in Forever")
+        if stale:
+            conn.executemany("DELETE FROM recipes WHERE name=? AND profession=?", stale)
+        return len(seen), len(stale)
+
+    if commit:
+        with conn:
+            return _run()
+    return _run()
 
 
 # ---------------------------------------------------------------- vendor prices + enchant reagents
@@ -278,8 +315,14 @@ def sync_vendor_prices(conn, items: dict):
 
 def sync_enchant_reagents(conn):
     """Enchant Costs keeps its curated list, slot and effect note; reagents come from the Blizzard recipe."""
-    bliz = {r[0].lower(): r[1] for r in conn.execute(
-        "SELECT name, reagents_json FROM master_recipes WHERE profession='Enchanting'")}
+    bliz = {}
+    for name, rj in conn.execute(
+        "SELECT name, reagents_json FROM master_recipes "
+        "WHERE profession='Enchanting' AND UPPER(COALESCE(category,'')) != ? "
+        "ORDER BY recipe_id ASC",
+        (SOD_CATEGORY,),
+    ):
+        bliz.setdefault(name.lower(), rj)
     fixed, missing = [], []
     for name, rj in conn.execute("SELECT name, reagents_json FROM enchants").fetchall():
         b = bliz.get(name.lower())
@@ -300,6 +343,12 @@ def main():
     t0 = time.time()
     conn = api.get_db()
     conn.execute("PRAGMA busy_timeout=30000")
+    if "--rebuild-local" in sys.argv:
+        kept, stale = rebuild_recipes_from_master(conn, commit=not DRY)
+        print(f"[rebuild-local] derived {kept:,} Forever recipes (removed {stale} stale/SoD rows){' [DRY]' if DRY else ''}")
+        sync_enchant_reagents(conn)
+        conn.close()
+        return
     items, failed = None, []
     for phase, fn in (("items", lambda: sync_items(conn)),
                       ("recipes", lambda: sync_recipes(conn)),
