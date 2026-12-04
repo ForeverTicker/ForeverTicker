@@ -1144,7 +1144,7 @@ namespace ForeverTickerSync {
                     string addonDir = Path.Combine(addonsRoot, "ForeverTicker");
                     Directory.CreateDirectory(addonDir);
                     string dataFile = Path.Combine(addonDir, "Data.lua");
-                    string tmpFile = Path.Combine(addonDir, "Data.lua.tmp");
+                    string tmpFile = null;
                     string url = string.Format("https://foreverticker.com/api/addon/{0}.lua", houseId);
 
                     bool addonChanged = false;
@@ -1234,6 +1234,7 @@ namespace ForeverTickerSync {
                             }
                         }
 
+                        tmpFile = Path.Combine(addonDir, "Data.lua.tmp");
                         EnsureAllowedHttpsUrl(url); EnsureSafeAddonFile(tmpFile); wc.DownloadFile(url, tmpFile);
                         FileInfo tmpInfo = new FileInfo(tmpFile);
                         if (!tmpInfo.Exists || tmpInfo.Length < 64) {
@@ -1261,7 +1262,7 @@ namespace ForeverTickerSync {
                     SetStatus(statusTop, AccentGreen,
                         "Last sync: " + DateTime.Now.ToString("h:mm:ss tt") + "  •  Type /reload in WoW");
                 } catch (Exception ex) {
-                    try { if (File.Exists(tmpFile)) File.Delete(tmpFile); } catch { }
+                    try { if (!string.IsNullOrEmpty(tmpFile) && File.Exists(tmpFile)) File.Delete(tmpFile); } catch { }
                     SetStatus("Sync failed: " + ex.Message, AccentRed);
                 } finally {
                     isSyncing = false;
