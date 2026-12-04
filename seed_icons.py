@@ -16,7 +16,10 @@ HDR = {"Authorization": f"Bearer {tok}"}
 NS = (f"static-forever-{REG}",)  # WoW Forever only
 
 conn = sqlite3.connect(DB, timeout=30)
-missing = [r[0] for r in conn.execute("SELECT item_id FROM items WHERE icon_url IS NULL OR icon_url = ''")]
+# Missing icons, plus any cached from a non-Forever render path (classic1x-us / retail us) -> refetch from Forever
+missing = [r[0] for r in conn.execute(
+    "SELECT item_id FROM items WHERE icon_url IS NULL OR icon_url = '' "
+    "OR (icon_url LIKE 'http%' AND icon_url NOT LIKE '%/forever-%')")]
 prio = set()
 for iid, rjson in conn.execute("SELECT item_id, reagents_json FROM recipes"):
     if iid: prio.add(iid)
@@ -55,7 +58,7 @@ with ThreadPoolExecutor(max_workers=16) as ex:
         if icon is None: continue          # transient failure: leave NULL so the next run retries it
         batch.append((icon, iid))
         if icon != "NONE": found += 1
-        if len(batch) >= 100:
+        if len(batch) >= 25:  # short write transactions so the live API never waits on the lock
             conn.executemany("UPDATE items SET icon_url = ? WHERE item_id = ?", batch)
             conn.commit(); batch.clear()
             if done % 500 == 0: print(f"  Progress: {done}/{len(missing)} ({found} cached)")

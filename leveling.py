@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 import disenchant
+from forever_data import forever_recipe_filter
 
 PATTERN_PREFIXES = {
     "Alchemy": "Recipe: ",
@@ -274,6 +275,8 @@ def solve_leveling(
         """,
         (profession, start, target),
     ).fetchall()
+    _in_forever = forever_recipe_filter(conn)  # e.g. Season of Discovery: output/reagent doesn't exist in WoW Forever
+    recs = [r for r in recs if _in_forever(r)]
 
     overpay_mult = 1.0 + (max_overpay_pct / 100.0)
     rng_mult = 1.0 + (rng_buffer_pct / 100.0)

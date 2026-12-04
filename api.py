@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from leveling import solve_leveling
 import disenchant as _disenchant
+from forever_data import not_in_forever_ids, forever_recipe_filter
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "foreverticker.db")
@@ -270,14 +271,16 @@ def _cache_write(conn, sql: str, params: tuple) -> None:
 
 def get_or_fetch_icon(conn, item_id: int) -> str | None:
     row = conn.execute("SELECT icon_url FROM items WHERE item_id = ?", (item_id,)).fetchone()
-    if row and row["icon_url"]:
-        return None if row["icon_url"] == "NONE" else row["icon_url"]
+    cached = row["icon_url"] if row else None
+    stale = bool(cached) and cached.startswith("http") and "/forever-" not in cached  # non-Forever render path
+    if cached and not stale:
+        return None if cached == "NONE" else cached
     if _bnet_backoff_active(("icon", item_id)):
-        return None
+        return cached if stale else None
 
     token = get_bnet_token()
     if not token:
-        return None
+        return cached if stale else None
 
     region = os.environ.get("BNET_REGION", "us")
     url = f"https://{region}.api.blizzard.com/data/wow/media/item/{item_id}?namespace=static-forever-{region}&locale=en_US"
@@ -286,7 +289,7 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
         assets = (r.json() or {}).get("assets", []) if r.status_code == 200 else None
     except (requests.RequestException, ValueError, AttributeError):
         _bnet_backoff(("icon", item_id))
-        return None
+        return cached if stale else None
     if r.status_code == 200 and isinstance(assets, list):
         for a in assets:
             if isinstance(a, dict) and a.get("key") == "icon" and a.get("value"):
@@ -298,6 +301,7 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
         _cache_write(conn, "UPDATE items SET icon_url = 'NONE' WHERE item_id = ?", (item_id,))
     else:
         _bnet_backoff(("icon", item_id))  # 429/5xx/odd body: transient, retry later — never persist 'NONE'
+        return cached if stale else None
     return None
 
 
@@ -581,7 +585,8 @@ def get_ticker(house_id: int, item_id: int, days: int = 14):
         vendors = {r["name"].lower(): r["price_copper"] for r in conn.execute("SELECT name, price_copper FROM vendor_prices").fetchall()}
         name_to_id = {r["name"].strip().lower(): r["item_id"] for r in conn.execute("SELECT name, item_id FROM items").fetchall()}
 
-        all_recs = conn.execute("SELECT * FROM recipes").fetchall()
+        _in_forever = forever_recipe_filter(conn)
+        all_recs = [r for r in conn.execute("SELECT * FROM recipes").fetchall() if _in_forever(r)]
         for rec in all_recs:
             if rec["item_id"] == item_id or rec["name"].lower() == name.lower():
                 this_recipe = eval_recipe(rec, prices, vendors, name_to_id)
@@ -664,6 +669,8 @@ def list_crafts(house_id: int, profession: str = "All"):
         recs = conn.execute("SELECT * FROM recipes WHERE profession = ?", (profession,)).fetchall()
     else:
         recs = conn.execute("SELECT * FROM recipes").fetchall()
+    _in_forever = forever_recipe_filter(conn)  # not craftable in WoW Forever (e.g. Season of Discovery)
+    recs = [r for r in recs if _in_forever(r)]
 
     results = []
     for rec in recs:
@@ -1273,7 +1280,8 @@ def api_addon_lua(house_id: int):
 
         crafts_lines = []
         reag_lines = []
-        seen_craft_out = set()
+        _gone = not_in_forever_ids(cur.connection)
+        seen_craft_out = set(_gone)  # pre-seeded: skip outputs not in WoW Forever
         for rec in cur.execute(
             "SELECT recipe_id, output_item_id, yield_qty FROM master_recipes WHERE output_item_id > 0"
         ).fetchall():
@@ -1283,6 +1291,8 @@ def api_addon_lua(house_id: int):
             rlist = reag_by_rec.get(rec["recipe_id"])
             if not rlist:
                 continue
+            if any(int(rr["reagent_item_id"] or 0) in _gone for rr in rlist):
+                continue  # needs a reagent that doesn't exist in WoW Forever
             seen_craft_out.add(out_id)
             yld = max(1, int(rec["yield_qty"] or 1))
             total_cost = 0

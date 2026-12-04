@@ -84,7 +84,11 @@ def _build_data_lua(conn, house_id, houses, reg, max_ts, rm_upd, rg_upd, eval_re
         prices = latest_price_map(conn, house_id)
         vendors = {r["name"].strip().lower(): r["price_copper"] for r in conn.execute("SELECT name, price_copper FROM vendor_prices")}
         name_to_id = {r["name"].strip().lower(): int(r["item_id"]) for r in conn.execute("SELECT item_id, name FROM items") if r["name"]}
+        from forever_data import forever_recipe_filter
+        _in_forever = forever_recipe_filter(conn)
         for rec in conn.execute("SELECT * FROM recipes"):
+            if not _in_forever(rec):
+                continue  # output or a reagent doesn't exist in WoW Forever
             ev = eval_recipe(rec, prices, vendors, name_to_id)
             if not isinstance(ev, dict):
                 continue
