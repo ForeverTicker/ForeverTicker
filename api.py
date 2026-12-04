@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 
 import crowd
+import disenchant as _disenchant
 import pricing
 from leveling import solve_leveling
 from netutil import client_ip
@@ -426,11 +427,40 @@ def lookup_items(q: str = Query(..., min_length=2, max_length=80)):
 
 _BNET_TOKEN_CACHE = {"token": None, "expires_at": 0.0}
 
+# Short in-memory negative cache so a Blizzard outage doesn't add network timeouts to every page load.
+_BNET_BACKOFF_S = 600
+_BNET_BACKOFF: dict = {}
+
+
+def _bnet_backoff(key) -> None:
+    _BNET_BACKOFF[key] = time.time() + _BNET_BACKOFF_S
+
+
+def _bnet_backoff_active(key) -> bool:
+    until = _BNET_BACKOFF.get(key)
+    if until is None:
+        return False
+    if time.time() >= until:
+        _BNET_BACKOFF.pop(key, None)
+        return False
+    return True
+
+
+def _cache_write(conn, sql: str, params: tuple) -> None:
+    """Best-effort cache write: a busy DB (collector/backfill holding the lock) must never break a page."""
+    try:
+        conn.execute(sql, params)
+        conn.commit()
+    except sqlite3.OperationalError:
+        conn.rollback()
+
 
 def get_bnet_token():
     now = time.time()
     if _BNET_TOKEN_CACHE["token"] and now < _BNET_TOKEN_CACHE["expires_at"] - 60:
         return _BNET_TOKEN_CACHE["token"]
+    if _bnet_backoff_active("token"):
+        return None
     cid = os.environ.get("BNET_CLIENT_ID") or os.environ.get("BLIZZARD_CLIENT_ID") or ""
     csec = os.environ.get("BNET_CLIENT_SECRET") or os.environ.get("BLIZZARD_CLIENT_SECRET") or ""
     if not cid or not csec:
@@ -451,6 +481,7 @@ def get_bnet_token():
                 return tok
     except Exception:
         pass
+    _bnet_backoff("token")  # credentials present but OAuth failed: don't retry on every request
     return None
 
 
@@ -458,26 +489,76 @@ def get_or_fetch_icon(conn, item_id: int) -> str | None:
     row = conn.execute("SELECT icon_url FROM items WHERE item_id = ?", (item_id,)).fetchone()
     if row and row["icon_url"]:
         return None if row["icon_url"] == "NONE" else row["icon_url"]
+    if _bnet_backoff_active(("icon", item_id)):
+        return None
+    token = get_bnet_token()
+    if not token:
+        return None
+    region = os.environ.get("BNET_REGION", "us")
+    url = f"https://{region}.api.blizzard.com/data/wow/media/item/{item_id}?namespace=static-forever-{region}&locale=en_US"
+    try:
+        r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=6)
+        assets = (r.json() or {}).get("assets", []) if r.status_code == 200 else None
+    except (requests.RequestException, ValueError, AttributeError):
+        _bnet_backoff(("icon", item_id))
+        return None
+    if r.status_code == 200 and isinstance(assets, list):
+        for a in assets:
+            if isinstance(a, dict) and a.get("key") == "icon" and a.get("value"):
+                _cache_write(conn, "UPDATE items SET icon_url = ? WHERE item_id = ?", (a["value"], item_id))
+                return a["value"]
+        # 200 with no icon asset: a definitive "no icon"
+        _cache_write(conn, "UPDATE items SET icon_url = 'NONE' WHERE item_id = ?", (item_id,))
+    elif r.status_code == 404:
+        _cache_write(conn, "UPDATE items SET icon_url = 'NONE' WHERE item_id = ?", (item_id,))
+    else:
+        _bnet_backoff(("icon", item_id))  # 429/5xx/odd body: transient, retry later — never persist 'NONE'
+    return None
 
+
+def fetch_bnet_item_meta(item_id: int) -> dict | None:
+    """Blizzard Game Data item lookup -> normalized meta, or None if unavailable (never cache a guess)."""
     token = get_bnet_token()
     if not token:
         return None
     region = os.environ.get("BNET_REGION", "us")
     headers = {"Authorization": f"Bearer {token}"}
-    for ns in (f"static-classic1x-{region}", f"static-{region}", f"static-forever-{region}"):
-        url = f"https://{region}.api.blizzard.com/data/wow/media/item/{item_id}?namespace={ns}&locale=en_US"
+    not_found = 0
+    # WoW Forever only. Classic (static-classic1x) differs in quality/class for some items (e.g. Bronze Axe is
+    # Common there, Uncommon in Forever) and retail (static-us) uses squished item levels.
+    namespaces = (f"static-forever-{region}",)
+    for ns in namespaces:
+        url = f"https://{region}.api.blizzard.com/data/wow/item/{item_id}?namespace={ns}&locale=en_US"
         try:
             r = requests.get(url, headers=headers, timeout=6)
-            if r.status_code == 200:
-                for a in r.json().get("assets", []):
-                    if a.get("key") == "icon" and a.get("value"):
-                        conn.execute("UPDATE items SET icon_url = ? WHERE item_id = ?", (a["value"], item_id))
-                        conn.commit()
-                        return a["value"]
         except requests.RequestException:
             continue
-    conn.execute("UPDATE items SET icon_url = 'NONE' WHERE item_id = ?", (item_id,))
-    conn.commit()
+        if r.status_code == 404:
+            not_found += 1
+            continue
+        if r.status_code != 200:
+            continue
+        try:  # a 200 with an HTML/empty/non-object body (proxy/maintenance page) is "unavailable", not a crash
+            data = r.json()
+            c_name = (data.get("item_class") or {}).get("name") or ""
+            s_name = (data.get("item_subclass") or {}).get("name") or ""
+            if s_name.lower() == c_name.lower():
+                s_name = ""
+            return {
+                "quality": (data.get("quality") or {}).get("name") or "Common",
+                "quality_type": (data.get("quality") or {}).get("type") or "",
+                "item_class": c_name,
+                "subclass": s_name,
+                "class_id": (data.get("item_class") or {}).get("id"),
+                "inventory_type": (data.get("inventory_type") or {}).get("type") or "",
+                "ilvl": int(data.get("level") or 0),
+                "required_level": int(data.get("required_level") or 0),
+                "src": "bnet_forever",
+            }
+        except (ValueError, AttributeError, TypeError):
+            continue
+    if not_found == len(namespaces):
+        return {"quality": "Common", "item_class": "Item", "subclass": "", "src": "forever_404"}
     return None
 
 
@@ -486,37 +567,26 @@ def get_item_details(conn, item_id: int) -> dict:
     name = row["name"] if row and row["name"] else f"Item #{item_id}"
     icon_url = get_or_fetch_icon(conn, item_id)
 
+    cached = {}
     if row and row["meta_json"]:
         try:
-            meta = json.loads(row["meta_json"])
-            if meta:
-                return {"name": name, "icon_url": icon_url, **meta}
+            cached = json.loads(row["meta_json"]) or {}
         except Exception:
-            pass
+            cached = {}
+        if not isinstance(cached, dict):
+            cached = {}
+    # Only meta fetched from the Forever namespace is trusted; older rows (no src, or Classic "bnet") are refetched.
+    if cached.get("src") in ("bnet_forever", "forever_404"):
+        return {"name": name, "icon_url": icon_url, **cached}
 
-    meta = {"quality": "Common", "item_class": "Item", "subclass": ""}
-    token = get_bnet_token()
-    region = os.environ.get("BNET_REGION", "us")
-    if token:
-        headers = {"Authorization": f"Bearer {token}"}
-        for ns in (f"static-classic1x-{region}", f"static-{region}", f"static-forever-{region}"):
-            url = f"https://{region}.api.blizzard.com/data/wow/item/{item_id}?namespace={ns}&locale=en_US"
-            try:
-                r = requests.get(url, headers=headers, timeout=6)
-                if r.status_code == 200:
-                    data = r.json()
-                    q_name = (data.get("quality") or {}).get("name") or "Common"
-                    c_name = (data.get("item_class") or {}).get("name") or ""
-                    s_name = (data.get("item_subclass") or {}).get("name") or ""
-                    if s_name.lower() == c_name.lower():
-                        s_name = ""
-                    meta = {"quality": q_name, "item_class": c_name, "subclass": s_name}
-                    break
-            except requests.RequestException:
-                continue
-
-    conn.execute("UPDATE items SET meta_json = ? WHERE item_id = ?", (json.dumps(meta), item_id))
-    conn.commit()
+    meta = None if _bnet_backoff_active(("meta", item_id)) else fetch_bnet_item_meta(item_id)
+    if meta is None:
+        _bnet_backoff(("meta", item_id))
+        # Blizzard unreachable / no credentials: serve the old cache or a placeholder, but don't persist it.
+        fallback = cached or {"quality": "Common", "item_class": "Item", "subclass": ""}
+        return {"name": name, "icon_url": icon_url, **fallback}
+    if row:
+        _cache_write(conn, "UPDATE items SET meta_json = ? WHERE item_id = ?", (json.dumps(meta), item_id))
     return {"name": name, "icon_url": icon_url, **meta}
 
 
@@ -608,6 +678,16 @@ def get_ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365))
 
         tsm_by_id, tsm_by_name = _tsm_region_stats(conn, house_id)
         tsm_info = tsm_by_id.get(item_id) or tsm_by_name.get(lname) or {"avg_sale_price": 0, "sold_per_day": 0.0, "sale_rate": 0.0}
+
+        try:
+            disenchant_info = item_disenchant_block(
+                conn, house_id, item_id, details, buy_c=int(latest["p5_copper"] or 0),
+                # A recipe with an unpriced reagent understates craft cost — skip it.
+                craft_c=int((this_recipe or {}).get("craft_cost_c") or 0)
+                if this_recipe and this_recipe.get("status") != "NO DATA" else 0,
+            )
+        except Exception as e:  # never let DE math break the price screen
+            disenchant_info = {"can_de": False, "reason": f"DE estimate unavailable ({type(e).__name__})"}
     finally:
         conn.close()
 
@@ -635,6 +715,8 @@ def get_ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365))
         "this_recipe": this_recipe,
         "tsm": tsm_info,
         "related_crafts": related_crafts[:12],
+        "ilvl": details.get("ilvl"),
+        "disenchant": disenchant_info,
     }
 
 
@@ -817,6 +899,87 @@ def get_leveling_route(
         ))
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Disenchanting
+# ---------------------------------------------------------------------------
+def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
+    """{mat_id: (latest clean-floor p5, 7-day average p5)} on this house; (0, 0) when no ticks."""
+    out: dict[int, tuple[int, int]] = {}
+    for iid in item_ids:
+        last = conn.execute(
+            "SELECT ts, p5_copper FROM hourly_ticks WHERE house_id = ? AND item_id = ? ORDER BY ts DESC LIMIT 1",
+            (house_id, iid),
+        ).fetchone()
+        if not last:
+            out[iid] = (0, 0)
+            continue
+        avg = conn.execute(
+            "SELECT AVG(p5_copper) FROM hourly_ticks WHERE house_id = ? AND item_id = ? AND ts >= ?",
+            (house_id, iid, last["ts"] - 7 * 86400),
+        ).fetchone()[0]
+        out[iid] = (int(last["p5_copper"] or 0), int(avg or 0))
+    return out
+
+
+def item_disenchant_block(conn, house_id: int, item_id: int, details: dict, buy_c: int,
+                          craft_c: int = 0, batch: int = _disenchant.MIN_BATCH) -> dict:
+    kind, reason = _disenchant.classify(details)
+    if not kind:
+        return {"can_de": False, "reason": reason, "ilvl": details.get("ilvl") or None}
+    band = _disenchant.find_band(kind, int(details["ilvl"]))
+    prices = de_mat_prices(conn, house_id, [o[0] for o in band[2]])
+    res = _disenchant.evaluate(kind, int(details["ilvl"]), prices, batch=batch, cost_per_item_c=buy_c)
+    res["can_de"] = True
+    res["cost_basis"] = "buy"
+    if craft_c > 0:
+        crafted = _disenchant.evaluate(kind, int(details["ilvl"]), prices, batch=batch, cost_per_item_c=craft_c)
+        res["craft"] = {k: crafted[k] for k in ("cost_per_item_c", "batch_cost_c", "batch_net_ev_c",
+                                                 "batch_net_p10_c", "batch_net_p90_c", "batch_safe_net_c", "prob_profit")}
+    return res
+
+
+@app.get("/api/disenchant/{house_id}/item/{item_id}")
+def get_item_disenchant(house_id: int, item_id: int, batch: int = Query(10, ge=10, le=1000),
+                        cost_c: int | None = Query(None, ge=0)):
+    conn = get_db()
+    try:
+        last = conn.execute(
+            "SELECT p5_copper FROM hourly_ticks WHERE house_id = ? AND item_id = ? ORDER BY ts DESC LIMIT 1",
+            (house_id, item_id),
+        ).fetchone()
+        if not last and cost_c is None:
+            raise HTTPException(status_code=404, detail="No price data for this item on this house.")
+        details = get_item_details(conn, item_id)
+        buy_c = cost_c if cost_c is not None else int(last["p5_copper"])
+        return item_disenchant_block(conn, house_id, item_id, details, buy_c, batch=batch)
+    finally:
+        conn.close()
+
+
+@app.get("/api/disenchant/{house_id}/calc")
+def get_disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Query(60, ge=1, le=88),
+                        batch: int = Query(25, ge=10, le=1000), cost_c: int = Query(0, ge=0)):
+    if kind not in _disenchant.KINDS:
+        raise HTTPException(status_code=400, detail="kind must be armor, weapon, rare or epic")
+    band = _disenchant.find_band(kind, ilvl)
+    if not band:
+        raise HTTPException(status_code=400, detail=f"No DE table row for {kind} iLvl {ilvl}")
+    conn = get_db()
+    try:
+        prices = de_mat_prices(conn, house_id, [o[0] for o in band[2]])
+    finally:
+        conn.close()
+    res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=cost_c)
+    res["can_de"] = True
+    return res
+
+
+@app.get("/api/disenchant/table")
+def get_disenchant_table():
+    """DE probability/quantity tables (provisional Classic 1.12 odds for Forever; shared with the leveling solver)."""
+    return _disenchant.table_json()
 
 
 # ---------------------------------------------------------------------------

@@ -15,7 +15,7 @@ REG = os.environ.get("BNET_REGION", "us")
 tok = requests.post(f"https://{REG}.battle.net/oauth/token", data={"grant_type": "client_credentials"},
     auth=(os.environ["BNET_CLIENT_ID"], os.environ["BNET_CLIENT_SECRET"]), timeout=15).json()["access_token"]
 HDR = {"Authorization": f"Bearer {tok}"}
-NS = (f"static-classic1x-{REG}", f"static-{REG}", f"static-forever-{REG}")
+NS = (f"static-forever-{REG}",)  # WoW Forever only
 
 conn = sqlite3.connect(DB, timeout=30)
 missing = [r[0] for r in conn.execute("SELECT item_id FROM items WHERE icon_url IS NULL OR icon_url = ''")]
@@ -28,6 +28,7 @@ missing.sort(key=lambda x: (0 if x in prio else 1, x))
 print(f"Seeding {len(missing)} icons ({sum(1 for x in missing if x in prio)} craft/reagent priority)...")
 
 def fetch_one(iid):
+    """Returns (iid, url | 'NONE' | None). 'NONE' only on a definitive 404 / 200-without-icon; None = transient, retry later."""
     for ns in NS:
         url = f"https://{REG}.api.blizzard.com/data/wow/media/item/{iid}?namespace={ns}&locale=en_US"
         for att in range(3):
@@ -38,18 +39,23 @@ def fetch_one(iid):
                     for a in assets:
                         if a.get("key") == "icon" and a.get("value"): return iid, a["value"]
                     if assets and assets[0].get("value"): return iid, assets[0]["value"]
-                elif r.status_code == 429:
+                    return iid, "NONE"
+                if r.status_code == 404:
+                    return iid, "NONE"
+                if r.status_code == 429:
                     time.sleep(1.0 + att); continue
-                break
-            except requests.RequestException:
+                time.sleep(0.5)  # 5xx: retry
+            except (requests.RequestException, ValueError):
                 time.sleep(0.5)
-    return iid, "NONE"
+    return iid, None
 
 done, found, batch = 0, 0, []
 with ThreadPoolExecutor(max_workers=16) as ex:
     for fut in as_completed(ex.submit(fetch_one, i) for i in missing):
         iid, icon = fut.result()
-        batch.append((icon, iid)); done += 1
+        done += 1
+        if icon is None: continue          # transient failure: leave NULL so the next run retries it
+        batch.append((icon, iid))
         if icon != "NONE": found += 1
         if len(batch) >= 100:
             conn.executemany("UPDATE items SET icon_url = ? WHERE item_id = ?", batch)

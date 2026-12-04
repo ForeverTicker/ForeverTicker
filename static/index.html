@@ -143,6 +143,14 @@
   .prof-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .footer { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-top: 10px; flex-wrap: wrap; gap: 8px; }
   .hidden { display: none !important; }
+  /* Disenchant value panels (item screen + leveling calculator) */
+  .de-stats { margin-bottom: 12px; }
+  .de-stats .stat-card { background: var(--surface2); }
+  .de-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .de-controls label { font-size: 0.78rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .de-controls input[type=number] { width: 84px; }
+  .de-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); border-radius: 8px; padding: 7px 12px; font-size: 0.78rem; font-weight: 600; margin-bottom: 12px; }
+  .de-name { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 
   .overlay-toggle { transition: all 0.15s ease; cursor: pointer; }
   .overlay-toggle.overlay-off { opacity: 0.48; text-decoration: line-through; }
@@ -423,6 +431,33 @@
         </table>
       </div>
     </div>
+
+    <div class="card hidden" id="deCard">
+      <div class="table-head">
+        <div>
+          <div class="table-title" id="deTitle">Disenchant Value</div>
+          <div class="table-sub" id="deSub">DE odds × live AH (Clean Floor) • 5% AH cut</div>
+        </div>
+        <div class="de-controls">
+          <div class="btn-group" id="deBasisGroup">
+            <button type="button" class="active" data-basis="buy" title="Cost = this item's current Clean Floor AH price">Buy on AH</button>
+            <button type="button" data-basis="craft" id="deBasisCraft" title="Cost = Master Sheet craft cost of this item">Craft It</button>
+          </div>
+          <label>Batch
+            <input id="deItemBatch" type="number" min="10" max="1000" step="1" value="10" title="Number of items disenchanted (10 minimum — fewer than that is mostly luck)" />
+          </label>
+        </div>
+      </div>
+      <div class="de-warn" id="deItemWarn" hidden></div>
+      <div class="stats-grid de-stats" id="deItemStats"></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>DE Outcome</th><th class="num">Chance</th><th class="num">Qty / DE</th><th class="num">Clean Floor</th><th class="num">7D Avg</th><th class="num">Net (5% Cut)</th><th class="num">EV / DE</th><th class="num">Expected in Batch</th></tr></thead>
+          <tbody id="deItemBody"></tbody>
+        </table>
+      </div>
+      <div class="table-sub" id="deItemNote" style="margin-top:8px;"></div>
+    </div>
   </div>
 
   <!-- VIEW 3: ENCHANT COSTS -->
@@ -563,38 +598,37 @@
         </table>
       </div>
     </div>
-  </div>
 
     <div class="card" style="margin-top:14px;" id="deShuffleCard">
       <div class="table-head">
         <div>
-          <div class="table-title">Disenchant (DE) Shuffle Expected Value &amp; Safe Profit</div>
-          <div class="table-sub">Calculates probabilistic DE rolls + live AH pricing (after 5% AH cut) and a conservative safe-profit baseline over a batch (default 25 items)</div>
+          <div class="table-title">Disenchant (DE) Shuffle — Expected Value &amp; Safe Profit</div>
+          <div class="table-sub">DE odds × live AH on this house (5% cut). Every item rolls independently, so results are simulated over the whole batch (10 minimum).</div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <select id="deTierSelect" onchange="recalcDeShuffle()">
-            <option value="green_armor_mid">Uncommon Armor (iLvl ~36–55 • ~75% Dust / ~20% Essence / ~5% Shard)</option>
-            <option value="green_armor_high">Uncommon Armor (iLvl ~56–65 • ~75% Dust / ~20% Essence / ~5% Shard)</option>
-            <option value="green_weap_mid">Uncommon Weapon (iLvl ~36–55 • ~20% Dust / ~75% Essence / ~5% Shard)</option>
-            <option value="blue_mid">Rare Blue Item (iLvl ~46–60 • ~99.5% Shard / ~0.5% Crystal)</option>
+        <div class="de-controls">
+          <select id="deType" aria-label="Item type">
+            <option value="armor">Uncommon Armor</option>
+            <option value="weapon">Uncommon Weapon</option>
+            <option value="rare">Rare (Blue)</option>
+            <option value="epic">Epic (Purple)</option>
           </select>
-          <label style="font-size:0.8rem;color:var(--muted);">Batch Qty:
-            <input id="deBatchQty" type="number" min="1" max="500" value="25" style="width:74px;" onchange="recalcDeShuffle()" />
-          </label>
-          <label style="font-size:0.8rem;color:var(--muted);">Item/Craft Cost (each, copper):
-            <input id="deCraftCostC" type="number" min="0" value="0" style="width:110px;" onchange="recalcDeShuffle()" />
-          </label>
-          <button type="button" onclick="useSelectedItemCraftCost()">Use Selected Item Price</button>
+          <select id="deBand" aria-label="Item level band"></select>
+          <label>Batch <input id="deBatchQty" type="number" min="10" max="1000" step="1" value="25" /></label>
+          <label>Cost / Item (g) <input id="deCostG" type="number" min="0" step="0.01" value="0" style="width:96px;" /></label>
+          <button type="button" id="deUseSelected" title="Use the terminal's selected item: its craft cost if it has a recipe, otherwise its Clean Floor AH price">Use Selected Item</button>
         </div>
       </div>
-      <div id="deShuffleSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;"></div>
+      <div class="de-warn" id="deShuffleWarn" hidden></div>
+      <div class="stats-grid de-stats" id="deShuffleSummary"></div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>DE Outcome Material</th><th>Roll Prob.</th><th>Avg Qty / DE</th><th>Live AH Unit</th><th>Net After 5% Cut</th><th>Batch EV (×Qty)</th></tr></thead>
+          <thead><tr><th>DE Outcome</th><th class="num">Chance</th><th class="num">Qty / DE</th><th class="num">Clean Floor</th><th class="num">7D Avg</th><th class="num">Net (5% Cut)</th><th class="num">EV / DE</th><th class="num">Expected in Batch</th></tr></thead>
           <tbody id="deShuffleBody"></tbody>
         </table>
       </div>
+      <div class="table-sub" id="deShuffleNote" style="margin-top:8px;"></div>
     </div>
+  </div>
 
   <div id="viewCrafts" class="hidden">
     <div class="card">
@@ -990,6 +1024,7 @@ async function loadTicker() {
     document.getElementById("priceBig").textContent = "—";
     document.getElementById("priceDelta").textContent = "—";
     document.getElementById("marginCard")?.classList.add("hidden");
+    document.getElementById("deCard")?.classList.add("hidden");
     return;
   }
   const d = await r.json();
@@ -1037,6 +1072,7 @@ async function loadTicker() {
 
   renderChart();
   renderMargins(d);
+  if (typeof renderItemDisenchant === "function") renderItemDisenchant(d);
 }
 
 async function loadCrafts() {
@@ -1108,13 +1144,15 @@ async function _ftLookupIdByName(name) {
   if (!clean) return 0;
   const k = clean.toLowerCase();
   if (window._ftNameToId[k]) return window._ftNameToId[k];
+  if (clean.length < 2) return 0;
   try {
-    const r = await fetch(`/api/items?q=${encodeURIComponent(clean)}`);
+    const r = await fetch(`/api/search?q=${encodeURIComponent(clean)}&house_id=${currentHouseId}`);
     if (r.ok) {
       const list = await r.json();
       if (Array.isArray(list) && list.length) {
-        const exact = list.find(it => String(it.name || "").trim().toLowerCase() === k) || list[0];
-        const foundId = Number(exact.item_id || exact.id || 0);
+        // Exact name only (or a single unambiguous hit) — never guess, e.g. "Linen Cloth" must not open "Bolt of Linen Cloth".
+        const exact = list.find(it => String(it.name || "").trim().toLowerCase() === k) || (list.length === 1 ? list[0] : null);
+        const foundId = Number(exact?.item_id || exact?.id || 0);
         if (foundId) {
           _ftRegisterItemName(exact.name || clean, foundId);
           return foundId;
@@ -1123,6 +1161,14 @@ async function _ftLookupIdByName(name) {
     }
   } catch {}
   return 0;
+}
+// Open an item by id, falling back to a name lookup; if that is ambiguous, hand the name to the search box.
+async function _ftOpenByIdOrName(id, name) {
+  let itemId = Number(id || 0);
+  if (!itemId && name) itemId = await _ftLookupIdByName(name);
+  if (itemId) { openItem(itemId); return; }
+  const s = document.getElementById("search");
+  if (s && name) { s.value = name; s.dispatchEvent(new Event("input", { bubbles: true })); s.focus(); }
 }
 
 function openItem(id) {
@@ -1711,10 +1757,13 @@ async function loadLeveling() {
       }).join(", ");
       const badge = b.over_cap ? ' <span style="padding:1px 5px;border-radius:4px;font-size:0.7rem;background:rgba(239,68,68,0.18);color:#fca5a5;">SPIKED</span>' : "";
       let srcBadge = ' <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(148,163,184,0.14);color:var(--muted);">Trainer</span>';
+      const patAttrs = (b.pattern_item_id || b.pattern_name)
+        ? ` data-pattern-id="${Number(b.pattern_item_id || 0)}" data-pattern-name="${encodeURIComponent(b.pattern_name || "")}" title="Open ${String(b.pattern_name || "pattern").replace(/"/g, "&quot;")} in the terminal"`
+        : "";
       if (b.pattern_source === "AH") {
-        srcBadge = ` <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);">AH Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+        srcBadge = ` <span${patAttrs} style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);">AH Pattern (${fmtGold(b.pattern_live_c)})</span>`;
       } else if (b.pattern_source === "Vendor") {
-        srcBadge = ` <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(56,189,248,0.14);color:#38bdf8;">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+        srcBadge = ` <span${patAttrs} style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(56,189,248,0.14);color:#38bdf8;">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
       }
       return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>
@@ -1726,21 +1775,22 @@ async function loadLeveling() {
     }).join("") || '<tr><td colspan="5" style="color:var(--muted);">No route found for this range.</td></tr>';
 
     lvlBracketsEl.querySelectorAll("tr[data-bracket-idx]").forEach(tr => {
-      tr.addEventListener("click", async (ev) => {
+      tr.addEventListener("click", (ev) => {
+        if (window.getSelection && String(window.getSelection()).length) return; // allow copying text without navigating
         const link = ev.target.closest("a[data-mat-name]");
         if (link) {
           ev.preventDefault();
           ev.stopPropagation();
-          let id = Number(link.dataset.itemId || 0);
-          const name = decodeURIComponent(link.dataset.matName || "");
-          if (!id && name) id = await _ftLookupIdByName(name);
-          if (id) openItem(id);
+          _ftOpenByIdOrName(link.dataset.itemId, decodeURIComponent(link.dataset.matName || ""));
           return;
         }
-        let id = Number(tr.dataset.itemId || 0);
-        const name = decodeURIComponent(tr.dataset.itemName || "");
-        if (!id && name) id = await _ftLookupIdByName(name);
-        if (id) openItem(id);
+        const pat = ev.target.closest("[data-pattern-name]");
+        if (pat) {
+          ev.stopPropagation();
+          _ftOpenByIdOrName(pat.dataset.patternId, decodeURIComponent(pat.dataset.patternName || ""));
+          return;
+        }
+        _ftOpenByIdOrName(tr.dataset.itemId, decodeURIComponent(tr.dataset.itemName || ""));
       });
     });
 
@@ -1763,13 +1813,12 @@ async function loadLeveling() {
     }).join("");
 
     lvlShopEl.querySelectorAll("tr[data-item-name]").forEach(tr => {
-      tr.addEventListener("click", async () => {
-        let id = Number(tr.dataset.itemId || 0);
-        const name = decodeURIComponent(tr.dataset.itemName || "");
-        if (!id && name) id = await _ftLookupIdByName(name);
-        if (id) openItem(id);
+      tr.addEventListener("click", () => {
+        if (window.getSelection && String(window.getSelection()).length) return;
+        _ftOpenByIdOrName(tr.dataset.itemId, decodeURIComponent(tr.dataset.itemName || ""));
       });
     });
+    if (typeof recalcDeShuffle === "function") recalcDeShuffle();
   } catch (e) {
     console.error("Leveling load error:", e);
   }
@@ -1794,111 +1843,197 @@ document.getElementById("btnCopyTsm")?.addEventListener("click", async () => {
 </script>
 
 <script>
-const DE_PROFILES = {
-  green_armor_mid: [
-    { name: "Soul Dust", prob: 0.75, avgQty: 2.2, safeMult: 0.95 },
-    { name: "Astral Essence", prob: 0.20, avgQty: 1.4, safeMult: 0.85 },
-    { name: "Small Radiant Shard", prob: 0.05, avgQty: 1.0, safeMult: 0.50 }
-  ],
-  green_armor_high: [
-    { name: "Dream Dust", prob: 0.75, avgQty: 2.4, safeMult: 0.95 },
-    { name: "Eternal Essence", prob: 0.20, avgQty: 1.4, safeMult: 0.85 },
-    { name: "Large Brilliant Shard", prob: 0.05, avgQty: 1.0, safeMult: 0.50 }
-  ],
-  green_weap_mid: [
-    { name: "Soul Dust", prob: 0.20, avgQty: 1.8, safeMult: 0.90 },
-    { name: "Astral Essence", prob: 0.75, avgQty: 1.6, safeMult: 0.90 },
-    { name: "Small Radiant Shard", prob: 0.05, avgQty: 1.0, safeMult: 0.50 }
-  ],
-  blue_mid: [
-    { name: "Large Brilliant Shard", prob: 0.995, avgQty: 1.1, safeMult: 0.95 },
-    { name: "Nexus Crystal", prob: 0.005, avgQty: 1.0, safeMult: 0.25 }
-  ]
-};
-window._ftPriceCache = window._ftPriceCache || {};
+// ---- Disenchant (DE) value: shared renderer for the item screen and the Leveling DE Shuffle calculator ----
+// All math runs server-side in disenchant.py (same code the leveling solver uses); the UI only renders it.
+const DE_MIN_BATCH = 10;
+let DE_TABLE = null;
+let _deItemSeq = 0, _deCalcSeq = 0;
 
-async function _ftGetLivePriceByName(name) {
-  const key = String(name || "").trim().toLowerCase();
-  if (!key) return 0;
-  if (window._ftPriceCache[key] != null) return window._ftPriceCache[key];
-  const id = await _ftLookupIdByName(name);
-  if (!id) return 0;
-  try {
-    const r = await fetch(`/api/ticker/${currentHouseId}/${id}?days=2`);
-    if (r.ok) {
-      const d = await r.json();
-      const c = Number(d?.latest?.min_copper || d?.latest?.p5_copper || 0);
-      window._ftPriceCache[key] = c;
-      return c;
-    }
-  } catch {}
-  return 0;
+function deClampBatch(v, dflt) {
+  const n = parseInt(v, 10);
+  return Math.max(DE_MIN_BATCH, Math.min(1000, Number.isFinite(n) ? n : dflt));
+}
+function deSigned(c) { return (c > 0 ? "+" : "") + fmtGold(c); }
+function deColor(c) { return c > 0 ? "var(--up)" : c < 0 ? "var(--down)" : "var(--muted)"; }
+
+// res = disenchant.evaluate() output. Renders stat cards + outcome table + note.
+function renderDeResult(res, els) {
+  if (els.warn) { els.warn.textContent = res.table_warning ? `⚠ Early data: ${res.table_warning}` : ""; els.warn.hidden = !res.table_warning; }
+  const n = res.batch;
+  const hasCost = res.cost_per_item_c > 0;
+  const pp = res.prob_profit;
+  const ppPct = pp == null ? null : Math.round(pp * 100);
+  const ppPill = ppPct == null ? "pill-none" : ppPct >= 80 ? "pill-profit" : ppPct >= 50 ? "pill-tight" : "pill-loss";
+  const card = (top, right, main, foot, color = "") => `
+    <div class="stat-card">
+      <div class="stat-top"><span>${top}</span><span>${right}</span></div>
+      <div class="stat-main" ${color ? `style="color:${color}"` : ""}>${main}</div>
+      <div class="stat-foot">${foot}</div>
+    </div>`;
+  els.stats.innerHTML =
+    card("Expected Net", `${n} DEs`,
+      hasCost ? deSigned(res.batch_net_ev_c) : fmtGold(res.batch_gross_ev_c),
+      `<span>${fmtGold(res.ev_per_de_c)} / DE</span><span>${hasCost ? `cost ${fmtGold(res.batch_cost_c)}` : "no cost entered"}</span>`,
+      hasCost ? deColor(res.batch_net_ev_c) : "") +
+    card("Safe Profit", "9 in 10 batches",
+      hasCost ? deSigned(res.batch_safe_net_c) : fmtGold(res.batch_safe_net_c),
+      `<span>lower of live / 7D avg</span><span>10th pct roll</span>`,
+      hasCost ? deColor(res.batch_safe_net_c) : "") +
+    card("Chance of Profit", `${n}-item batch`,
+      ppPct == null ? "—" : `<span class="pill ${ppPill}" style="font-size:0.95rem;">${ppPct}%</span>`,
+      `<span>single DE: ${res.single_de_prob_profit == null ? "—" : Math.round(res.single_de_prob_profit * 100) + "%"}</span><span>${ppPct == null ? "enter a cost" : "simulated"}</span>`) +
+    card("Likely Range", "10th – 90th pct",
+      `${hasCost ? deSigned(res.batch_net_p10_c) : fmtGold(res.batch_gross_p10_c)} <span style="color:var(--muted);font-weight:600;">to</span> ${hasCost ? deSigned(res.batch_net_p90_c) : fmtGold(res.batch_gross_p90_c)}`,
+      `<span>break-even buy ${fmtGold(res.break_even_buy_c)}</span><span>safe max ${fmtGold(res.safe_max_buy_c)}</span>`);
+
+  els.body.innerHTML = (res.outcomes || []).map(o => `
+    <tr class="click-row" onclick="openItem(${Number(o.item_id)})">
+      <td><span class="de-name">${esc(o.name)}</span></td>
+      <td class="num">${(o.prob * 100).toFixed(o.prob < 0.01 ? 1 : 0)}%</td>
+      <td class="num">${o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`}</td>
+      <td class="num">${o.live_c ? fmtGold(o.live_c) : '<span class="pill pill-none">No AH data</span>'}</td>
+      <td class="num">${o.avg7d_c ? fmtGold(o.avg7d_c) : "—"}</td>
+      <td class="num">${o.live_c ? fmtGold(o.net_c) : "—"}</td>
+      <td class="num">${fmtGold(o.ev_per_de_c)}</td>
+      <td class="num">${o.expected_qty_batch}×</td>
+    </tr>`).join("");
+
+  if (els.note) {
+    els.note.textContent = (res.missing_prices || []).length
+      ? `No AH data on this house for ${res.missing_prices.join(", ")} — valued at 0, so EV is understated.`
+      : `Each of the ${n} items rolls independently; ranges come from simulating the batch, not just averaging. Click a material to open its chart.`;
+  }
 }
 
-async function useSelectedItemCraftCost() {
-  if (!lastData) return;
-  const craftC = Number(lastData?.crafting?.craft_cost_copper || lastData?.latest?.min_copper || 0);
-  const el = document.getElementById("deCraftCostC");
-  if (el) el.value = String(Math.round(craftC));
-  recalcDeShuffle();
+// ---------- Item screen ----------
+let _deBasis = "buy";
+function renderItemDisenchant(d) {
+  const cardEl = document.getElementById("deCard");
+  if (!cardEl) return;
+  const de = d && d.disenchant;
+  if (!de || !de.can_de) { cardEl.classList.add("hidden"); return; }
+  cardEl.classList.remove("hidden");
+  // Only offer the craft basis when every reagent is priced (status "NO DATA" means some cost was counted as 0).
+  const craftC = d?.this_recipe && d.this_recipe.status !== "NO DATA" ? Number(d.this_recipe.craft_cost_c || 0) : 0;
+  const craftBtn = document.getElementById("deBasisCraft");
+  if (craftBtn) {
+    craftBtn.disabled = !craftC;
+    craftBtn.title = craftC ? "Cost = Master Sheet craft cost of this item"
+      : (d?.this_recipe ? "Craft cost unavailable: some reagents have no price on this house" : "No known recipe for this item");
+  }
+  if (!craftC && _deBasis === "craft") _deBasis = "buy";
+  document.querySelectorAll("#deBasisGroup button").forEach(b => b.classList.toggle("active", b.dataset.basis === _deBasis));
+  document.getElementById("deTitle").textContent = `Disenchant Value — ${de.kind_label}, iLvl ${de.ilvl}`;
+  document.getElementById("deSub").textContent =
+    `DE table iLvl ${de.band[0]}–${de.band[1]} • cost basis: ${_deBasis === "craft" ? `craft cost ${fmtGold(craftC)}` : `Clean Floor ${fmtGold(d.latest?.p5_copper || 0)}`} • 5% AH cut on mats`;
+  const batch = deClampBatch(document.getElementById("deItemBatch")?.value, DE_MIN_BATCH);
+  const els = { stats: document.getElementById("deItemStats"), body: document.getElementById("deItemBody"), note: document.getElementById("deItemNote"), warn: document.getElementById("deItemWarn") };
+  if (batch === de.batch && _deBasis === "buy") { renderDeResult(de, els); return; }
+  refreshItemDisenchant();
+}
+
+async function refreshItemDisenchant() {
+  const d = lastData;
+  if (!d || !d.disenchant || !d.disenchant.can_de) return;
+  const seq = ++_deItemSeq;
+  const batchEl = document.getElementById("deItemBatch");
+  const batch = deClampBatch(batchEl?.value, DE_MIN_BATCH);
+  const craftOk = d?.this_recipe && d.this_recipe.status !== "NO DATA";
+  const cost = _deBasis === "craft" && craftOk ? Number(d.this_recipe.craft_cost_c || 0) : Number(d.latest?.p5_copper || 0);
+  try {
+    const r = await fetch(`/api/disenchant/${currentHouseId}/item/${d.item_id}?batch=${batch}&cost_c=${Math.round(cost)}`);
+    if (!r.ok || seq !== _deItemSeq || lastData !== d) return;
+    const res = await r.json();
+    if (!res.can_de) return;
+    renderDeResult(res, { stats: document.getElementById("deItemStats"), body: document.getElementById("deItemBody"), note: document.getElementById("deItemNote"), warn: document.getElementById("deItemWarn") });
+  } catch {}
+}
+
+(function initItemDisenchant() {
+  const batchEl = document.getElementById("deItemBatch");
+  let t = null;
+  batchEl?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(refreshItemDisenchant, 250); });
+  batchEl?.addEventListener("change", () => { batchEl.value = deClampBatch(batchEl.value, DE_MIN_BATCH); refreshItemDisenchant(); });
+  document.querySelectorAll("#deBasisGroup button").forEach(btn => btn.addEventListener("click", () => {
+    if (btn.disabled) return;
+    _deBasis = btn.dataset.basis;
+    renderItemDisenchant(lastData);
+  }));
+})();
+
+// ---------- Leveling page: DE Shuffle calculator ----------
+async function deLoadTable() {
+  if (DE_TABLE) return DE_TABLE;
+  try {
+    const r = await fetch("/api/disenchant/table");
+    if (r.ok) DE_TABLE = (await r.json()).kinds || null;
+  } catch {}
+  return DE_TABLE;
+}
+
+function deFillBands() {
+  const type = document.getElementById("deType")?.value || "armor";
+  const sel = document.getElementById("deBand");
+  if (!sel || !DE_TABLE) return;
+  const bands = DE_TABLE[type] || [];
+  const prev = sel.value;
+  sel.innerHTML = bands.map((b, i) => `<option value="${i}">iLvl ${b.ilvl_min}–${b.ilvl_max}</option>`).join("");
+  sel.value = prev !== "" && Number(prev) < bands.length ? prev : String(bands.length - 1);
 }
 
 async function recalcDeShuffle() {
-  const tierKey = document.getElementById("deTierSelect")?.value || "green_armor_mid";
-  const batchQty = Math.max(1, Math.min(500, parseInt(document.getElementById("deBatchQty")?.value || "25", 10) || 25));
-  const unitCostC = Math.max(0, parseInt(document.getElementById("deCraftCostC")?.value || "0", 10) || 0);
-  const rows = DE_PROFILES[tierKey] || DE_PROFILES.green_armor_mid;
-
-  let totalEvPerItemC = 0;
-  let totalSafePerItemC = 0;
-  const renderedRows = [];
-
-  for (const r of rows) {
-    const liveUnitC = await _ftGetLivePriceByName(r.name);
-    const netUnitC = Math.round(liveUnitC * 0.95);
-    const evPerCraftC = r.prob * r.avgQty * netUnitC;
-    const safePerCraftC = r.prob * r.avgQty * netUnitC * r.safeMult;
-    totalEvPerItemC += evPerCraftC;
-    totalSafePerItemC += safePerCraftC;
-    const matId = await _ftLookupIdByName(r.name);
-    const batchEvC = evPerCraftC * batchQty;
-    renderedRows.push(`
-      <tr class="${matId ? "click-row" : ""}" ${matId ? `onclick="openItem(${matId})"` : ""}>
-        <td><b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${esc(r.name)}</b></td>
-        <td>${(r.prob * 100).toFixed(1)}%</td>
-        <td>${r.avgQty.toFixed(1)}×</td>
-        <td>${liveUnitC ? fmtGold(liveUnitC) : '<span style="color:var(--muted);">No AH price</span>'}</td>
-        <td>${netUnitC ? fmtGold(netUnitC) : "—"}</td>
-        <td><b>${fmtGold(batchEvC)}</b></td>
-      </tr>`);
-  }
-
-  const totalCostBatchC = unitCostC * batchQty;
-  const totalEvBatchC = totalEvPerItemC * batchQty;
-  const totalSafeBatchC = totalSafePerItemC * batchQty;
-  const netEvBatchC = totalEvBatchC - totalCostBatchC;
-  const netSafeBatchC = totalSafeBatchC - totalCostBatchC;
-
-  const sumEl = document.getElementById("deShuffleSummary");
-  if (sumEl) {
-    sumEl.innerHTML = `
-      <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
-        <div style="font-size:0.72rem;color:var(--muted);">${batchQty}-ITEM DE GROSS EV</div>
-        <div style="font-size:1.2rem;font-weight:800;margin-top:4px;">${fmtGold(totalEvBatchC)}</div>
-      </div>
-      <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
-        <div style="font-size:0.72rem;color:var(--muted);">${batchQty}-ITEM NET EV (AFTER COST &amp; 5% CUT)</div>
-        <div style="font-size:1.2rem;font-weight:800;margin-top:4px;color:${netEvBatchC >= 0 ? "#4ade80" : "#f87171"};">${netEvBatchC >= 0 ? "+" : ""}${fmtGold(netEvBatchC)}</div>
-      </div>
-      <div style="background:rgba(15,23,42,0.5);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
-        <div style="font-size:0.72rem;color:var(--muted);">${batchQty}-ITEM SAFE / CONSERVATIVE NET</div>
-        <div style="font-size:1.2rem;font-weight:800;margin-top:4px;color:${netSafeBatchC >= 0 ? "#38bdf8" : "#fbbf24"};">${netSafeBatchC >= 0 ? "+" : ""}${fmtGold(netSafeBatchC)}</div>
-      </div>`;
-  }
-  const bodyEl = document.getElementById("deShuffleBody");
-  if (bodyEl) bodyEl.innerHTML = renderedRows.join("");
+  const cardEl = document.getElementById("deShuffleCard");
+  if (!cardEl || cardEl.offsetParent === null) return; // only while the Leveling view is visible
+  const note = document.getElementById("deShuffleNote");
+  if (!(await deLoadTable())) { if (note) note.textContent = "Could not load disenchant tables."; return; }
+  if (!document.getElementById("deBand")?.options.length) deFillBands();
+  const seq = ++_deCalcSeq;
+  const type = document.getElementById("deType")?.value || "armor";
+  const band = (DE_TABLE[type] || [])[parseInt(document.getElementById("deBand")?.value || "0", 10) || 0];
+  if (!band) return;
+  const batch = deClampBatch(document.getElementById("deBatchQty")?.value, 25);
+  const costC = Math.max(0, Math.round((parseFloat(document.getElementById("deCostG")?.value || "0") || 0) * 10000));
+  try {
+    const r = await fetch(`/api/disenchant/${currentHouseId}/calc?kind=${type}&ilvl=${band.ilvl_min}&batch=${batch}&cost_c=${costC}`);
+    if (seq !== _deCalcSeq) return;
+    if (!r.ok) { if (note) note.textContent = "DE estimate unavailable right now."; return; }
+    const res = await r.json();
+    if (seq !== _deCalcSeq) return;
+    renderDeResult(res, { stats: document.getElementById("deShuffleSummary"), body: document.getElementById("deShuffleBody"), note, warn: document.getElementById("deShuffleWarn") });
+  } catch { if (note) note.textContent = "DE estimate unavailable right now."; }
 }
-setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 400);
+
+function useSelectedItemCraftCost() {
+  if (!lastData) return;
+  const recipeCost = lastData?.this_recipe && lastData.this_recipe.status !== "NO DATA" ? Number(lastData.this_recipe.craft_cost_c || 0) : 0;
+  const c = recipeCost > 0 ? recipeCost : Number(lastData?.latest?.p5_copper || 0);
+  const costEl = document.getElementById("deCostG");
+  if (costEl) costEl.value = (c / 10000).toFixed(2);
+  // If the selected item is disenchantable, jump the calculator to its exact table row.
+  const de = lastData.disenchant;
+  if (de && de.can_de && DE_TABLE) {
+    const typeEl = document.getElementById("deType");
+    if (typeEl) typeEl.value = de.kind;
+    deFillBands();
+    const idx = (DE_TABLE[de.kind] || []).findIndex(b => b.ilvl_min === de.band[0]);
+    if (idx >= 0) document.getElementById("deBand").value = String(idx);
+  }
+  recalcDeShuffle();
+}
+
+(function initDeShuffle() {
+  deLoadTable().then(() => { deFillBands(); recalcDeShuffle(); });
+  document.getElementById("deType")?.addEventListener("change", () => { deFillBands(); recalcDeShuffle(); });
+  document.getElementById("deBand")?.addEventListener("change", recalcDeShuffle);
+  let t = null;
+  ["deBatchQty", "deCostG"].forEach(id => document.getElementById(id)?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(recalcDeShuffle, 250); }));
+  const bq = document.getElementById("deBatchQty");
+  bq?.addEventListener("change", () => { bq.value = deClampBatch(bq.value, 25); recalcDeShuffle(); });
+  document.getElementById("deUseSelected")?.addEventListener("click", useSelectedItemCraftCost);
+  // Prices differ per house; gold format changes the display.
+  document.getElementById("house")?.addEventListener("change", () => setTimeout(recalcDeShuffle, 0));
+  document.getElementById("btnFmt")?.addEventListener("click", () => setTimeout(recalcDeShuffle, 0));
+})();
 </script>
 </body>
 </html>
