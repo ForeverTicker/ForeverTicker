@@ -948,7 +948,18 @@ async function loadTicker() {
   const days = currentMode === "1D" ? 2 : parseInt(currentMode);
   const r = await fetch(`/api/ticker/${currentHouseId}/${currentItemId}?days=${days}`);
   if (!r.ok) {
+    lastData = null;
+    try { localStorage.setItem("ft_last_item_v1", String(currentItemId)); } catch {}
+    window._ftRenderWatchlist?.(currentItemId, "", false);
     document.getElementById("itemName").textContent = "No data on this house yet";
+    document.getElementById("itemIdTag").textContent = `#${currentItemId}`;
+    document.getElementById("itemMeta").textContent = `${document.getElementById("houseSelect")?.selectedOptions?.[0]?.textContent || "Selected House"} • No AH rows recorded yet`;
+    document.getElementById("priceBig").textContent = "—";
+    document.getElementById("priceDelta").textContent = "—";
+    document.getElementById("iconWrap").innerHTML = `<span style="font-size:24px;color:var(--muted)">?</span>`;
+    document.getElementById("marginCard")?.classList.add("hidden");
+    const chartEl = document.getElementById("chart");
+    if (chartEl) chartEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:0.9rem;">No price history recorded for #${currentItemId} on this auction house yet.</div>`;
     return;
   }
   const d = await r.json();
@@ -1623,7 +1634,14 @@ async function loadLeveling() {
     }).join("");
 
     document.getElementById("lvlBracketsBody").innerHTML = (d.brackets || []).map(b => {
-      const mats = (b.mats || []).map(m => `${m.qty}x ${m.name}`).join(", ");
+      const craftId = Number(b.item_id || b.craft_item_id || b.output_item_id || 0);
+      const mats = (b.mats || []).map(m => {
+        const mid = Number(m.item_id || m.id || 0);
+        const label = `${m.qty}x ${m.name}`;
+        return mid
+          ? `<a href="javascript:void(0)" onclick="event.stopPropagation(); openItem(${mid});" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${label}</a>`
+          : label;
+      }).join(", ");
       const badge = b.over_cap ? ' <span style="padding:1px 5px;border-radius:4px;font-size:0.7rem;background:rgba(239,68,68,0.18);color:#fca5a5;">SPIKED</span>' : "";
       let srcBadge = ' <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(148,163,184,0.14);color:var(--muted);">Trainer</span>';
       if (b.pattern_source === "AH") {
@@ -1631,9 +1649,13 @@ async function loadLeveling() {
       } else if (b.pattern_source === "Vendor") {
         srcBadge = ` <span style="padding:1px 6px;border-radius:4px;font-size:0.7rem;background:rgba(56,189,248,0.14);color:#38bdf8;">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
       }
-      return `<tr>
+      const rowClick = craftId ? ` class="click-row" onclick="openItem(${craftId})"` : "";
+      const recipeHtml = craftId
+        ? `<b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${b.name}</b>`
+        : `<b>${b.name}</b>`;
+      return `<tr${rowClick}>
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>
-        <td><b>${b.name}</b>${srcBadge}${badge}</td>
+        <td>${recipeHtml}${srcBadge}${badge}</td>
         <td>~${b.est_crafts}x</td>
         <td>${mode === "smart" && b.est_raw_c != null ? `<div style="font-size:0.74rem;color:#fbbf24;">Buy-In: ${fmtGold(b.est_raw_c)}</div>` : ""}${b.est_live_c < 0 ? `<span style="color:#4ade80;font-weight:700;">+${fmtGold(-b.est_live_c)} profit</span>` : fmtGold(b.est_live_c)}${b.est_recovery_c ? ` <span style="font-size:0.72rem;color:#4ade80;">(-${fmtGold(b.est_recovery_c)} ${b.recovery_tag || ""})</span>` : ""}</td>
         <td style="font-size:0.8rem;color:var(--muted);">${mats}</td>
@@ -1641,11 +1663,16 @@ async function loadLeveling() {
     }).join("") || '<tr><td colspan="5" style="color:var(--muted);">No route found for this range.</td></tr>';
 
     document.getElementById("lvlShopBody").innerHTML = (d.shopping_list || []).map(m => {
+      const matId = Number(m.item_id || m.id || 0);
       let st = '<span style="color:#4ade80;font-weight:700;">OK</span>';
       if (m.is_spiked) st = `<span style="color:#f87171;font-weight:700;">+${m.overpay_pct}% SPIKE</span>`;
       else if (m.low_stock) st = `<span style="color:#fbbf24;font-weight:700;">LOW (${m.avail_qty} AH)</span>`;
-      return `<tr>
-        <td><b>${m.name}</b></td>
+      const rowClick = matId ? ` class="click-row" onclick="openItem(${matId})"` : "";
+      const matHtml = matId
+        ? `<b style="color:var(--accent);text-decoration:underline;text-underline-offset:2px;">${m.name}</b>`
+        : `<b>${m.name}</b>`;
+      return `<tr${rowClick}>
+        <td>${matHtml}</td>
         <td>${m.source}</td>
         <td>${m.qty_needed}</td>
         <td>${fmtGold(m.unit_live_c)}</td>
