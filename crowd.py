@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
+import forever_obs
 from netutil import client_ip
 
 # Daily rotated salt kept strictly in RAM (zero IPs written to disk/DB)
@@ -24,6 +25,7 @@ MAX_SCANS_PER_UPLOAD = 25000
 MAX_TRADES_PER_UPLOAD = 2000
 MAX_UNIT_COPPER = 50_000_000  # 5,000g per unit sanity ceiling
 MAX_DE_PER_UPLOAD = 1000
+MAX_GAME_DATA_PER_UPLOAD = 5000
 
 # Set by api.py: called as ON_NEW_DISENCHANTS(conn, {src_item_id, ...}) after DE results are stored.
 ON_NEW_DISENCHANTS = None
@@ -133,11 +135,12 @@ class CrowdUploadPayload(BaseModel):
     trades: list[list[Any]] = Field(default_factory=list)
     # Compact rows: [cast_ts, src_item_id, mat1, qty1, (mat2, qty2, mat3, qty3)]
     disenchants: list[list[Any]] = Field(default_factory=list)
+    # WoW Forever game facts (opt-in "Share game data"): see forever_obs.py for the row formats
+    game_data: list[list[Any]] = Field(default_factory=list)
 
 
 def _parse_de_row(row, now_ts: int):
     """[cast_ts, src_item_id, mat1, qty1, ...] -> (ts, src, [(mat, qty)]) or None."""
-    import disenchant
     if not isinstance(row, (list, tuple)) or len(row) < 4 or len(row) > 8 or len(row) % 2:
         return None
     try:
@@ -147,12 +150,13 @@ def _parse_de_row(row, now_ts: int):
     ts, src = vals[0], vals[1]
     if src <= 0 or ts > now_ts + 300 or ts < now_ts - 30 * 86400:
         return None
-    mats = set(disenchant.ALL_MAT_IDS)
     pairs = []
     for i in range(2, len(vals), 2):
         mat, qty = vals[i], vals[i + 1]
-        if mat not in mats or not 1 <= qty <= 12:
-            return None  # anything but known enchanting mats means this wasn't a disenchant: drop it
+        # Any item ID: WoW Forever has enchanting materials Classic doesn't. disenchant.refresh_observations
+        # only counts results whose materials are Forever enchanting trade goods that fit the item's band.
+        if not 0 < mat < 10_000_000 or not 1 <= qty <= 20:
+            return None
         pairs.append((mat, qty))
     return ts, src, sorted(pairs)
 
@@ -332,6 +336,7 @@ def register_crowd_routes(app, get_db, houses) -> None:
     conn = get_db()
     try:
         init_crowd_schema(conn)
+        forever_obs.init_schema(conn)
     finally:
         conn.close()
 
@@ -343,7 +348,8 @@ def register_crowd_routes(app, get_db, houses) -> None:
         _check_rate_limit(contrib_hash)
 
         if (len(payload.scans) > MAX_SCANS_PER_UPLOAD or len(payload.trades) > MAX_TRADES_PER_UPLOAD
-                or len(payload.disenchants) > MAX_DE_PER_UPLOAD):
+                or len(payload.disenchants) > MAX_DE_PER_UPLOAD
+                or len(payload.game_data) > MAX_GAME_DATA_PER_UPLOAD):
             raise HTTPException(status_code=413, detail="Payload exceeds max items/trades per upload.")
 
         now = int(time.time())
@@ -439,9 +445,17 @@ def register_crowd_routes(app, get_db, houses) -> None:
                 if cur.rowcount > 0:
                     des_saved += 1
                     new_src_ids.add(src)
+                    new_src_ids.update(m for m, _q in pairs)  # fetch Forever meta for new materials too
+
+            gd_saved = forever_obs.store_rows(conn, payload.game_data, contrib_hash, now) if payload.game_data else 0
 
             conn.commit()
             rolled = recompute_crowd_rollups(conn, payload.house_id, touched_items) if touched_items else 0
+            if gd_saved:
+                try:
+                    forever_obs.apply_to_db(conn)
+                except Exception as exc:
+                    print(f"[crowd] game data post-processing failed: {exc}")
             if new_src_ids and ON_NEW_DISENCHANTS:
                 try:
                     ON_NEW_DISENCHANTS(conn, new_src_ids)
@@ -453,6 +467,7 @@ def register_crowd_routes(app, get_db, houses) -> None:
                 "scans_accepted": scans_saved,
                 "trades_accepted": trades_saved,
                 "disenchants_accepted": des_saved,
+                "game_data_accepted": gd_saved,
                 "items_rolled_up": rolled,
                 # field names used by companions up to alpha.59
                 "scans_inserted": scans_saved,

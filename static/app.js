@@ -1016,7 +1016,11 @@ async function loadLeveling() {
         srcBadge = ` <span${patAttrs} class="ft-s-76">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
       }
       else if (b.pattern_source === "Trainer?") {
-        srcBadge = ' <span class="ft-s-74" title="Assumed to be taught by your trainer; not confirmed">Trainer?</span>';
+        srcBadge = ' <span class="ft-s-74" title="Assumed to be taught by your trainer; not confirmed yet in WoW Forever">Trainer?</span>';
+      } else if (b.pattern_source === "Trainer") {
+        srcBadge = ` <span class="ft-s-74" title="Confirmed taught by the trainer in WoW Forever">Trainer${b.pattern_live_c ? " (" + fmtGold(b.pattern_live_c) + ")" : ""}</span>`;
+      } else if (b.pattern_source === "Drop") {
+        srcBadge = ` <span${patAttrs} class="ft-s-73" title="Pattern isn't sold by vendors or listed on the AH: you have to find it">Drop Pattern</span>`;
       }
       return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>

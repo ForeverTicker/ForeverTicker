@@ -48,7 +48,9 @@ local DEFAULTS = {
   shareScans = false,
   shareTrades = false,
   shareDisenchants = false,
+  shareGameData = false,
   deNoticeSeen = false,
+  gdNoticeSeen = false,
   crowdPromptSeen = false,
   localScan = { ts = 0, items = {} },
   scanHistory = {},
@@ -762,6 +764,16 @@ local FT_DE_MATS = {
   [10978]=true, [11084]=true, [11138]=true, [11139]=true, [11177]=true, [11178]=true,          -- shards
   [14343]=true, [14344]=true, [20725]=true,                                                    -- + Nexus
 }
+-- WoW Forever adds enchanting materials Classic doesn't have: accept any item the client classes as an
+-- enchanting trade good (item class 7 "Tradeskill", subclass 12 "Enchanting"), plus the Classic list.
+local function ftIsEnchantingMat(itemId)
+  if FT_DE_MATS[itemId] then return true end
+  local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if not fn then return false end
+  local ok, _, _, _, _, _, classID, subclassID = pcall(fn, itemId)
+  return ok and classID == 7 and subclassID == 12
+end
+
 local ftDeTarget = nil   -- { itemId, t } bag item picked while a spell was targeting
 local ftDeCast = nil     -- { itemId, t } successful Disenchant awaiting its loot window
 local ftDeSpellName = nil
@@ -837,7 +849,7 @@ local function ftReadDisenchantLoot()
     local matId = link and parseItemId(link)
     local _, _, qty = GetLootSlotInfo(slot)
     qty = tonumber(qty) or 0
-    if not matId or not FT_DE_MATS[matId] or qty < 1 or qty > 12 then return end
+    if not matId or not ftIsEnchantingMat(matId) or qty < 1 or qty > 12 then return end
     found[#found + 1] = { matId, qty }
   end
   if #found > 0 then ftQueueDisenchant(src, found) end
@@ -890,6 +902,205 @@ local function installDisenchantLogger()
   end)
 end
 
+-- Anonymous WoW Forever Game-Data Logging (explicit opt-in: shareGameData)
+-- Blizzard's API doesn't publish these for WoW Forever, so opted-in players' own game windows supply them:
+--   * profession window: each recipe's difficulty color at your current skill (-> skill-up ranges)
+--   * trainer window: which recipes the trainer teaches, the skill needed and the training cost
+--   * vendor window: which items the vendor sells and the price
+-- Only game facts are recorded (profession, recipe/item, numbers). No character, guild, account or
+-- location data. Read-only: never clicks, buys or trains anything (Blizzard UI Add-On Policy compliant).
+local FT_GD_MAX_ROWS = 3000
+local FT_DIFFICULTY = { optimal = 0, medium = 1, easy = 2, trivial = 3 }
+
+local function ftGdClean(s)
+  s = tostring(s or "")
+  s = s:gsub('[,"{}\\%[%]]', ""):gsub("|", ""):gsub("%s+", " ")
+  return s:sub(1, 80)
+end
+
+local function ftGdList(key)
+  ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
+  ForeverTickerDB.crowdExport[key] = ForeverTickerDB.crowdExport[key] or {}
+  return ForeverTickerDB.crowdExport[key]
+end
+
+local function ftGdPush(key, row)
+  local list = ftGdList(key)
+  table.insert(list, row)
+  while #list > FT_GD_MAX_ROWS do table.remove(list, 1) end
+end
+
+-- Log a fact only when it changed since we last logged it (keeps uploads small)
+local function ftGdChanged(key, value)
+  ForeverTickerDB.gdSeen = ForeverTickerDB.gdSeen or {}
+  if ForeverTickerDB.gdSeen[key] == value then return false end
+  ForeverTickerDB.gdSeen[key] = value
+  return true
+end
+
+local function ftGdItemIdFromLink(link)
+  return link and parseItemId(link) or 0
+end
+
+local function ftReadProfessionWindow()
+  if not ForeverTickerDB.shareGameData then return end
+  local now = time()
+  -- Modern profession UI (C_TradeSkillUI), used by WoW Forever's Professions window
+  if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo then
+    local okP, prof = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+    local profName = okP and type(prof) == "table" and prof.professionName
+    local skill = okP and type(prof) == "table" and tonumber(prof.skillLevel)
+    if (not profName or not skill) and C_TradeSkillUI.GetTradeSkillLine then
+      -- older clients return (name, rank, max); some return (skillLineID, name, rank, max)
+      local okL, a1, a2, a3 = pcall(C_TradeSkillUI.GetTradeSkillLine)
+      if okL then
+        if type(a1) == "number" then profName, skill = a2, tonumber(a3) else profName, skill = a1, tonumber(a2) end
+      end
+    end
+    if profName and skill and skill > 0 then
+      local okIds, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
+      for _, rid in ipairs((okIds and ids) or {}) do
+        local okI, info = pcall(C_TradeSkillUI.GetRecipeInfo, rid)
+        if okI and type(info) == "table" and info.learned and info.name and info.relativeDifficulty ~= nil then
+          local color = tonumber(info.relativeDifficulty)
+          local outId = 0
+          if C_TradeSkillUI.GetRecipeItemLink then
+            local okLk, lk = pcall(C_TradeSkillUI.GetRecipeItemLink, rid)
+            if okLk then outId = ftGdItemIdFromLink(lk) end
+          end
+          if color and color >= 0 and color <= 3
+            and ftGdChanged("s:" .. profName .. ":" .. info.name, skill .. ":" .. color) then
+            ftGdPush("skillObs", { now, ftGdClean(profName), skill, outId, color, ftGdClean(info.name) })
+          end
+        end
+      end
+      return
+    end
+  end
+  -- Classic-style trade skill / craft windows
+  local function readLegacy(lineFn, numFn, infoFn, linkFn)
+    if not (lineFn and numFn and infoFn) then return end
+    local okL, profName, skill = pcall(lineFn)
+    skill = tonumber(skill)
+    if not okL or not profName or profName == "UNKNOWN" or not skill or skill < 1 then return end
+    local okN, n = pcall(numFn)
+    for i = 1, (okN and tonumber(n)) or 0 do
+      local okI, name, kind = pcall(infoFn, i)
+      local color = okI and FT_DIFFICULTY[kind or ""]
+      if color and name then
+        local outId = 0
+        if linkFn then
+          local okLk, lk = pcall(linkFn, i)
+          if okLk then outId = ftGdItemIdFromLink(lk) end
+        end
+        if ftGdChanged("s:" .. profName .. ":" .. name, skill .. ":" .. color) then
+          ftGdPush("skillObs", { now, ftGdClean(profName), skill, outId, color, ftGdClean(name) })
+        end
+      end
+    end
+  end
+  readLegacy(GetTradeSkillLine, GetNumTradeSkills, function(i)
+    local name, kind = GetTradeSkillInfo(i)
+    return name, kind
+  end, GetTradeSkillItemLink)
+  readLegacy(GetCraftDisplaySkillLine, GetNumCrafts, function(i)
+    local name, _, kind = GetCraftInfo(i)
+    return name, kind
+  end, nil)
+end
+
+local function ftReadTrainerWindow()
+  if not ForeverTickerDB.shareGameData or not GetNumTrainerServices or not GetTrainerServiceInfo then return end
+  local now = time()
+  local okN, n = pcall(GetNumTrainerServices)
+  for i = 1, (okN and tonumber(n)) or 0 do
+    local okI, name, _, category = pcall(GetTrainerServiceInfo, i)
+    if okI and name and category ~= "header" then
+      local okR, skillName, skillRank = false, nil, nil
+      if GetTrainerServiceSkillReq then okR, skillName, skillRank = pcall(GetTrainerServiceSkillReq, i) end
+      local okC, cost = false, 0
+      if GetTrainerServiceCost then okC, cost = pcall(GetTrainerServiceCost, i) end
+      cost = (okC and tonumber(cost)) or 0
+      skillRank = tonumber(skillRank)
+      -- Only profession recipes (they carry a profession skill requirement); class spells are skipped
+      if okR and skillName and skillName ~= "" and skillRank then
+        if ftGdChanged("t:" .. skillName .. ":" .. name, skillRank .. ":" .. cost) then
+          ftGdPush("trainerObs", { now, ftGdClean(skillName), skillRank, cost, ftGdClean(name) })
+        end
+      end
+    end
+  end
+end
+
+local function ftReadVendorWindow()
+  if not ForeverTickerDB.shareGameData or not GetMerchantNumItems or not GetMerchantItemInfo then return end
+  local now = time()
+  local okN, n = pcall(GetMerchantNumItems)
+  for i = 1, (okN and tonumber(n)) or 0 do
+    local okI, _, _, price, stack, numAvailable = pcall(GetMerchantItemInfo, i)
+    local itemId = nil
+    if GetMerchantItemID then
+      local okId, id = pcall(GetMerchantItemID, i)
+      if okId then itemId = id end
+    end
+    if not itemId and GetMerchantItemLink then
+      local okLk, lk = pcall(GetMerchantItemLink, i)
+      if okLk then itemId = ftGdItemIdFromLink(lk) end
+    end
+    -- Skip items that cost tokens/items/currency instead of (or as well as) gold
+    local extra = 0
+    if GetMerchantItemCostInfo then
+      local okX, x = pcall(GetMerchantItemCostInfo, i)
+      extra = (okX and tonumber(x)) or 0
+    end
+    price, stack, numAvailable = tonumber(price), tonumber(stack), tonumber(numAvailable)
+    if okI and itemId and itemId > 0 and price and price > 0 and extra == 0 then
+      stack = (stack and stack > 0) and stack or 1
+      local limited = (numAvailable and numAvailable >= 0) and 1 or 0
+      if ftGdChanged("v:" .. itemId, price .. ":" .. stack .. ":" .. limited) then
+        ftGdPush("vendorObs", { now, itemId, price, stack, limited })
+      end
+    end
+  end
+end
+
+local function installGameDataLogger()
+  if _G._ftGdLoggerInstalled then return end
+  _G._ftGdLoggerInstalled = true
+  local f = CreateFrame("Frame")
+  for _, ev in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE", "CRAFT_SHOW",
+      "CRAFT_UPDATE", "SKILL_LINES_CHANGED", "TRAINER_SHOW", "TRAINER_UPDATE", "MERCHANT_SHOW", "MERCHANT_UPDATE" }) do
+    pcall(f.RegisterEvent, f, ev)
+  end
+  local pending = {}
+  local function later(key, fn)
+    -- windows fire several update events in a row; read once, shortly after the last one
+    if pending[key] then return end
+    pending[key] = true
+    C_Timer.After(0.75, function()
+      pending[key] = nil
+      pcall(fn)
+    end)
+  end
+  f:SetScript("OnEvent", function(_, event)
+    if not ForeverTickerDB or not ForeverTickerDB.shareGameData then return end
+    if event:find("^TRADE_SKILL") or event:find("^CRAFT") or event == "SKILL_LINES_CHANGED" then
+      later("prof", ftReadProfessionWindow)
+    elseif event:find("^TRAINER") then
+      later("trainer", ftReadTrainerWindow)
+    elseif event:find("^MERCHANT") then
+      later("vendor", ftReadVendorWindow)
+    end
+  end)
+end
+
+local function showGameDataSharingNotice()
+  if ForeverTickerDB.gdNoticeSeen or ForeverTickerDB.shareGameData then return end
+  if not (ForeverTickerDB.shareScans or ForeverTickerDB.shareTrades or ForeverTickerDB.shareDisenchants) then return end
+  ForeverTickerDB.gdNoticeSeen = true
+  print("|cff38bdf8ForeverTicker:|r New: you can anonymously share |cff4ade80WoW Forever game data|r (recipe colors at your skill, what trainers teach, what vendors sell) to make leveling guides and costs accurate for Forever. Enable it in /ft.")
+end
+
 local function showDisenchantSharingNotice()
   -- Existing opt-in users are NOT auto-enrolled in the new disenchant sharing; tell them once it exists.
   if ForeverTickerDB.deNoticeSeen or ForeverTickerDB.shareDisenchants then return end
@@ -917,7 +1128,7 @@ local function showCrowdWelcomePrompt()
     .. "Opt in to anonymously share your AH scans and buys/sales so everyone can see |cff4ade80what's hot right now|r, "
     .. "|cff4ade80what's actually making gold|r, and |cfff87171what's dropping over the last 7 days|r. "
     .. "More players sharing means faster updates (down to every 15 minutes).\n\n"
-    .. "|cff38bdf8Sent (only if opted in):|r Item ID, Price, Qty, 5% AH Cut, Timestamp, and disenchant results (item ID + materials received).\n"
+    .. "|cff38bdf8Sent (only if opted in):|r Item ID, Price, Qty, 5% AH Cut, Timestamp, disenchant results (item ID + materials received), and WoW Forever game data (recipe colors at your skill, what trainers teach, what vendors sell).\n"
     .. "|cfff87171Never Sent:|r Character names, guilds, BattleTags, account info, or IPs."
   )
 
@@ -929,7 +1140,9 @@ local function showCrowdWelcomePrompt()
     ForeverTickerDB.shareScans = true
     ForeverTickerDB.shareTrades = true
     ForeverTickerDB.shareDisenchants = true
+    ForeverTickerDB.shareGameData = true
     ForeverTickerDB.deNoticeSeen = true
+    ForeverTickerDB.gdNoticeSeen = true
     ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
     if ForeverTickerDB.localScan and (ForeverTickerDB.localScan.ts or 0) > 0 then
       ForeverTickerDB.crowdExport.scanTs = ForeverTickerDB.localScan.ts
@@ -947,7 +1160,9 @@ local function showCrowdWelcomePrompt()
     ForeverTickerDB.shareScans = false
     ForeverTickerDB.shareTrades = false
     ForeverTickerDB.shareDisenchants = false
+    ForeverTickerDB.shareGameData = false
     ForeverTickerDB.deNoticeSeen = true
+    ForeverTickerDB.gdNoticeSeen = true
     ForeverTickerDB.crowdExport = { scanTs = 0, trades = {}, disenchants = {} }
     wf:Hide()
     print("|cff94a3b8ForeverTicker:|r Staying local-only. You can opt into anonymous sharing anytime in /ft.")
@@ -1208,6 +1423,19 @@ local function buildSettingsFrame()
     ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
     if not v then
       ForeverTickerDB.crowdExport.disenchants = {}
+    end
+    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  end)
+  y = y - 22
+  addCheckbox(0, y, "Share Forever Game Data (recipe colors, trainer & vendor lists)", function() return ForeverTickerDB.shareGameData end, function(v)
+    ForeverTickerDB.shareGameData = v
+    ForeverTickerDB.gdNoticeSeen = true
+    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
+    if not v then
+      ForeverTickerDB.crowdExport.skillObs = {}
+      ForeverTickerDB.crowdExport.trainerObs = {}
+      ForeverTickerDB.crowdExport.vendorObs = {}
+      ForeverTickerDB.gdSeen = {}
     end
     if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
   end)
@@ -1540,6 +1768,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
     installLossGuardHooks()
     installCrowdTradeHooks()
     pcall(installDisenchantLogger)
+    pcall(installGameDataLogger)
     buildMinimapButton()
     if AuctionHouseFrame then
       AuctionHouseFrame:HookScript("OnShow", function()
@@ -1565,6 +1794,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "PLAYER_LOGIN" then
     C_Timer.After(4, showCrowdWelcomePrompt)
     C_Timer.After(8, function() pcall(showDisenchantSharingNotice) end)
+    C_Timer.After(10, function() pcall(showGameDataSharingNotice) end)
   elseif (event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "ITEM_PURCHASED") and pendingBuy then
     if (time() - (pendingBuy.ts or 0)) <= 15 then
       queueAnonTrade("buy", pendingBuy.itemId, pendingBuy.qty, pendingBuy.gross, 0, pendingBuy.gross)

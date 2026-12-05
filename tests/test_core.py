@@ -28,8 +28,10 @@ def test_reagent_prefers_cheaper_of_vendor_and_ah(db):
     book = pricing.load_price_book(db, HOUSE)
     # Coarse Thread: vendor 10c, AH 8c -> AH wins
     assert book.reagent_unit(3, "Coarse Thread") == (8, pricing.SRC_LIVE)
-    # Empty Vial: vendor only
-    assert book.reagent_unit(6, "Empty Vial") == (50, pricing.SRC_VENDOR)
+    # Empty Vial: only on the old vendor name list -> unverified until seen at a Forever vendor
+    assert book.reagent_unit(6, "Empty Vial") == (50, pricing.SRC_VENDOR_UNVERIFIED)
+    book.vendor_ids[6] = 45   # seen at a WoW Forever vendor
+    assert book.reagent_unit(6, "Empty Vial") == (45, pricing.SRC_VENDOR)
     # Peacebloom: no live price -> TSM region fallback
     assert book.reagent_unit(5, "Peacebloom") == (300, pricing.SRC_TSM_REGION)
 
@@ -223,11 +225,13 @@ def test_crowd_upload_disenchant_results(db):
     mat = sorted(disenchant.ALL_MAT_IDS)[0]
     payload = crowd.CrowdUploadPayload(
         house_id=HOUSE,
-        disenchants=[[NOW - 30, 4, mat, 2], [NOW - 20, 4, 999999, 1]],  # second row: not an enchanting mat
+        # second row: unknown material (could be Forever-only); stored, counted later only if Forever
+        # classes it as an enchanting material; third row: malformed quantity, dropped at upload
+        disenchants=[[NOW - 30, 4, mat, 2], [NOW - 20, 4, 999999, 1], [NOW - 10, 4, mat, 99]],
     )
     res = upload(payload, _req("127.0.0.1", {"cf-connecting-ip": "198.51.100.9"}))
-    assert res["disenchants_accepted"] == 1
-    assert db.execute("SELECT COUNT(*) FROM crowd_de_events WHERE src_item_id = 4").fetchone()[0] == 1
+    assert res["disenchants_accepted"] == 2
+    assert db.execute("SELECT COUNT(*) FROM crowd_de_events WHERE src_item_id = 4").fetchone()[0] == 2
 
 
 def test_disenchant_endpoints():
@@ -287,7 +291,7 @@ def test_sod_exclusion_and_placeholder_skills_cleanup():
     import json
     import sqlite3
     from forever_data import forever_recipe_filter
-    from sync_forever_catalog import rebuild_recipes_from_master, sync_enchant_reagents
+    from sync_forever_catalog import rebuild_recipes_from_master, sync_enchant_list
     import leveling
 
     conn = sqlite3.connect(":memory:")
@@ -359,9 +363,11 @@ def test_sod_exclusion_and_placeholder_skills_cleanup():
     sod_wand = conn.execute("SELECT learn_skill, gray_skill FROM master_recipes WHERE recipe_id=49969").fetchone()
     assert (sod_wand["learn_skill"], sod_wand["gray_skill"]) == (1, 1)
 
-    sync_enchant_reagents(conn)
+    conn.execute("INSERT INTO enchants VALUES ('Enchant Shirt - Not In Forever', 'Shirt', 1, '[]', '')")
+    sync_enchant_list(conn, min_expected=1)
     ench_rj = conn.execute("SELECT reagents_json FROM enchants WHERE name='Enchant Bracer - Agility'").fetchone()[0]
-    assert json.loads(ench_rj)[0]["name"] == "Vision Dust"
+    assert json.loads(ench_rj)[0]["name"] == "Vision Dust"   # Forever recipe's reagents, not the SoD one
+    assert conn.execute("SELECT COUNT(*) FROM enchants WHERE name LIKE '%Not In Forever%'").fetchone()[0] == 0
 
     res = leveling.solve_leveling(conn, 110, "US", "Blacksmithing", start=0, target=10)
     names = [b.get("recipe") or b.get("recipe_name") or b.get("name") or "" for b in res.get("brackets", [])]

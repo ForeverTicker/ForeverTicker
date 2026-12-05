@@ -562,6 +562,7 @@ def fetch_bnet_item_meta(item_id: int) -> dict | None:
                 "item_class": c_name,
                 "subclass": s_name,
                 "class_id": (data.get("item_class") or {}).get("id"),
+                "subclass_id": (data.get("item_subclass") or {}).get("id"),
                 "inventory_type": (data.get("inventory_type") or {}).get("type") or "",
                 "ilvl": int(data.get("level") or 0),
                 "required_level": int(data.get("required_level") or 0),
@@ -1428,7 +1429,8 @@ async def transparency_page():
     <ul>
       <li><strong>No ads, no third-party trackers, no accounts:</strong> No Google Analytics, ad pixels, or tracking cookies. The server keeps first-party request logs (page path, user agent, and a daily-rotating salted hash instead of your IP) for 30 days to count visitors and stop abuse.</li>
       <li><strong>Crowd sharing is OFF by default:</strong> Nothing leaves your PC unless you explicitly opt in inside <code>/ft</code> and run the companion app.</li>
-      <li><strong>Disenchant results (separate opt-in):</strong> Only the disenchanted item's ID and the enchanting materials + quantities it gave. They're used to replace provisional Classic disenchant odds with real WoW Forever odds (<a href="/api/disenchant/observed">see how much data backs each band</a>).</li>
+      <li><strong>Disenchant results (separate opt-in):</strong> Only the disenchanted item's ID and the enchanting materials + quantities it gave. They replace the stand-in Classic disenchant odds with real WoW Forever odds, which take over after about 80 logged disenchants per item-level band (<a href="/api/disenchant/observed">see how much data backs each band</a>).</li>
+      <li><strong>WoW Forever game data (separate opt-in):</strong> Recipe colors at your profession skill, what trainers teach (skill needed, cost) and what vendors sell (price). Blizzard doesn't publish these for WoW Forever, so they make the leveling guide's skill ranges, training costs and vendor prices Forever-accurate.</li>
       <li><strong>Zero PII sent:</strong> BattleTags, character names, account names, gold balances, and Windows paths are never transmitted.</li>
       <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\AddOns\ForeverTicker</code>.</li>
     </ul>

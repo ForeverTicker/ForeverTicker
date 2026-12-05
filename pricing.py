@@ -20,7 +20,8 @@ PROFIT_THRESHOLD_C = 10000  # 1g net profit = "PROFIT", below that "TIGHT"
 SRC_LIVE = "AH"
 SRC_TSM_REALM = "TSM Realm"
 SRC_TSM_REGION = "TSM Region"
-SRC_VENDOR = "Vendor"
+SRC_VENDOR = "Vendor"                       # seen at a vendor in WoW Forever (opt-in logging)
+SRC_VENDOR_UNVERIFIED = "Vendor (unverified)"  # old name list; not yet seen at a Forever vendor
 
 
 def house_region(house_id: int) -> str:
@@ -69,7 +70,8 @@ class PriceBook:
     live: dict[int, int] = field(default_factory=dict)
     realm: dict[int, int] = field(default_factory=dict)
     region: dict[int, int] = field(default_factory=dict)
-    vendors: dict[str, int] = field(default_factory=dict)  # lower(name) -> copper
+    vendors: dict[str, int] = field(default_factory=dict)  # lower(name) -> copper (old list, unverified)
+    vendor_ids: dict[int, int] = field(default_factory=dict)  # item_id -> copper, seen at Forever vendors
     name_to_id: dict[str, int] = field(default_factory=dict)  # lower(name) -> item_id
 
     def resolve_id(self, item_id, name: str | None) -> int:
@@ -92,10 +94,12 @@ class PriceBook:
 
     def reagent_unit(self, item_id: int, name: str | None) -> tuple[int, str]:
         """Cheapest way to get one unit of a reagent: vendor or market."""
-        vendor_c = int(self.vendors.get((name or "").strip().lower()) or 0)
+        vendor_c, vsrc = int(self.vendor_ids.get(item_id) or 0), SRC_VENDOR
+        if vendor_c <= 0:
+            vendor_c, vsrc = int(self.vendors.get((name or "").strip().lower()) or 0), SRC_VENDOR_UNVERIFIED
         mkt_c, mkt_src = self.market(item_id)
         if vendor_c > 0 and (mkt_c <= 0 or vendor_c <= mkt_c):
-            return vendor_c, SRC_VENDOR
+            return vendor_c, vsrc
         return mkt_c, mkt_src
 
 
@@ -128,6 +132,9 @@ def load_price_book(conn: sqlite3.Connection, house_id: int, use_min: bool = Fal
         for r in conn.execute("SELECT name, price_copper FROM vendor_prices WHERE price_copper > 0"):
             if r[0]:
                 book.vendors[str(r[0]).strip().lower()] = int(r[1])
+    if table_exists(conn, "forever_vendor_items"):
+        for iid, price in conn.execute("SELECT item_id, unit_price_c FROM forever_vendor_items WHERE limited = 0"):
+            book.vendor_ids[int(iid)] = int(price)
     if table_exists(conn, "items"):
         for r in conn.execute("SELECT item_id, name FROM items WHERE name IS NOT NULL"):
             book.name_to_id.setdefault(str(r[1]).strip().lower(), int(r[0]))

@@ -48,10 +48,19 @@ namespace ForeverTickerSync {
         public List<int> MatQty = new List<int>();
     }
 
+    // WoW Forever game facts (opt-in shareGameData): profession, recipe/item and numbers only
+    class GameDataRow {
+        public string Kind;   // "skill", "trainer" or "vendor"
+        public long Ts;
+        public List<string> Fields = new List<string>();
+    }
+
     class ParsedCrowdData {
         public bool ShareScans;
         public bool ShareTrades;
         public bool ShareDisenchants;
+        public bool ShareGameData;
+        public List<GameDataRow> GameData = new List<GameDataRow>();
         public long ScanTs;
         public List<ScanRow> Scans = new List<ScanRow>();
         public List<TradeRow> Trades = new List<TradeRow>();
@@ -92,7 +101,38 @@ namespace ForeverTickerSync {
             return (m.Success && long.TryParse(m.Groups[1].Value, out v)) ? v : 0;
         }
 
-        public static ParsedCrowdData ParseFile(string path, long lastScanTs, long lastTradeTs, long lastDeTs) {
+        static void ParseGameData(string exportBlock, string key, string kind, int nFields, long lastTs, List<GameDataRow> outList) {
+            string block = ExtractTableBlock(exportBlock, key);
+            if (block == null) return;
+            foreach (Match m in Regex.Matches(block, @"\{([^{}]*)\}")) {
+                var parts = new List<string>();
+                foreach (string piece in m.Groups[1].Value.Split(new char[] { ',' })) {
+                    string t = piece.Trim();
+                    if (t.Length > 0) parts.Add(t.Trim(new char[] { '"' }));
+                }
+                if (parts.Count != nFields) continue;
+                long ts;
+                if (!long.TryParse(parts[0], out ts) || ts <= lastTs) continue;
+                var row = new GameDataRow { Kind = kind, Ts = ts };
+                for (int i = 1; i < parts.Count; i++) {
+                    string f = parts[i];
+                    row.Fields.Add(f.Length > 80 ? f.Substring(0, 80) : f);
+                }
+                outList.Add(row);
+            }
+        }
+
+        static string JsonStr(string s) {
+            var sb = new StringBuilder("\"");
+            foreach (char c in s ?? "") {
+                if (c == '"' || c == '\\') sb.Append('\\').Append(c);
+                else if (c < ' ') sb.Append(' ');
+                else sb.Append(c);
+            }
+            return sb.Append('"').ToString();
+        }
+
+        public static ParsedCrowdData ParseFile(string path, long lastScanTs, long lastTradeTs, long lastDeTs, long lastGdTs) {
             var res = new ParsedCrowdData();
             if (!File.Exists(path)) return res;
 
@@ -106,7 +146,8 @@ namespace ForeverTickerSync {
             res.ShareScans = ReadBool(clean, "shareScans");
             res.ShareTrades = ReadBool(clean, "shareTrades");
             res.ShareDisenchants = ReadBool(clean, "shareDisenchants");
-            if (!res.ShareScans && !res.ShareTrades && !res.ShareDisenchants) return res;
+            res.ShareGameData = ReadBool(clean, "shareGameData");
+            if (!res.ShareScans && !res.ShareTrades && !res.ShareDisenchants && !res.ShareGameData) return res;
 
             string exportBlock = ExtractTableBlock(clean, "crowdExport");
 
@@ -196,6 +237,13 @@ namespace ForeverTickerSync {
                 }
             }
 
+            if (res.ShareGameData && exportBlock != null) {
+                // {ts, profession, skill, outItemId, color, recipe} / {ts, profession, reqSkill, cost, recipe} / {ts, itemId, price, stack, limited}
+                ParseGameData(exportBlock, "skillObs", "skill", 6, lastGdTs, res.GameData);
+                ParseGameData(exportBlock, "trainerObs", "trainer", 5, lastGdTs, res.GameData);
+                ParseGameData(exportBlock, "vendorObs", "vendor", 5, lastGdTs, res.GameData);
+            }
+
             return res;
         }
 
@@ -224,6 +272,14 @@ namespace ForeverTickerSync {
                 var d = data.Disenchants[i];
                 sb.Append('[').Append(d.Ts).Append(',').Append(d.SrcItemId);
                 foreach (int v in d.MatQty) sb.Append(',').Append(v);
+                sb.Append(']');
+            }
+            sb.Append("],\"game_data\":[");
+            for (int i = 0; i < data.GameData.Count; i++) {
+                if (i > 0) sb.Append(',');
+                var g = data.GameData[i];
+                sb.Append('[').Append(JsonStr(g.Kind)).Append(',').Append(g.Ts);
+                foreach (string f in g.Fields) sb.Append(',').Append(JsonStr(f));
                 sb.Append(']');
             }
             sb.Append("]}");
@@ -520,6 +576,7 @@ namespace ForeverTickerSync {
         long lastUploadedScanTs = 0;
         long lastUploadedTradeTs = 0;
         long lastUploadedDeTs = 0;
+        long lastUploadedGdTs = 0;
 
         int S(int px) { return (int)Math.Round(px * dpiScale); }
 
@@ -1085,6 +1142,8 @@ namespace ForeverTickerSync {
                     long.TryParse(v, out lastUploadedTradeTs);
                 } else if (k == "last_de_ts") {
                     long.TryParse(v, out lastUploadedDeTs);
+                } else if (k == "last_gd_ts") {
+                    long.TryParse(v, out lastUploadedGdTs);
                 }
             }
         }
@@ -1101,7 +1160,8 @@ namespace ForeverTickerSync {
                     "close_to_tray=" + (chkCloseToTray.Checked ? "1" : "0"),
                     "last_scan_ts=" + lastUploadedScanTs,
                     "last_trade_ts=" + lastUploadedTradeTs,
-                    "last_de_ts=" + lastUploadedDeTs
+                    "last_de_ts=" + lastUploadedDeTs,
+                    "last_gd_ts=" + lastUploadedGdTs
                 });
             } catch { }
         }
@@ -1138,6 +1198,7 @@ namespace ForeverTickerSync {
             long prevScanTs = lastUploadedScanTs;
             long prevTradeTs = lastUploadedTradeTs;
             long prevDeTs = lastUploadedDeTs;
+            long prevGdTs = lastUploadedGdTs;
 
             ThreadPool.QueueUserWorkItem(_ => {
                 string tmpFile = null;
@@ -1161,10 +1222,10 @@ namespace ForeverTickerSync {
                                 crowdSummary = "  •  Crowd: ForeverTicker.lua not found in WTF";
                             } else {
                                 try {
-                                    var parsed = LuaSavedVarsParser.ParseFile(svPath, prevScanTs, prevTradeTs, prevDeTs);
-                                    if (!parsed.ShareScans && !parsed.ShareTrades && !parsed.ShareDisenchants) {
+                                    var parsed = LuaSavedVarsParser.ParseFile(svPath, prevScanTs, prevTradeTs, prevDeTs, prevGdTs);
+                                    if (!parsed.ShareScans && !parsed.ShareTrades && !parsed.ShareDisenchants && !parsed.ShareGameData) {
                                         crowdSummary = "  •  Crowd: opt-in OFF in WoW (/ft)";
-                                    } else if (parsed.Scans.Count > 0 || parsed.Trades.Count > 0 || parsed.Disenchants.Count > 0) {
+                                    } else if (parsed.Scans.Count > 0 || parsed.Trades.Count > 0 || parsed.Disenchants.Count > 0 || parsed.GameData.Count > 0) {
                                         SetStatus("Sharing anonymous AH data (" + parsed.Scans.Count + " scans, " + parsed.Trades.Count + " trades, " + parsed.Disenchants.Count + " DEs)...", AccentCyan);
                                         string json = LuaSavedVarsParser.BuildUploadJson(houseId, parsed);
                                         byte[] bodyBytes = Encoding.UTF8.GetBytes(json);
@@ -1189,8 +1250,11 @@ namespace ForeverTickerSync {
                                         foreach (var dr in parsed.Disenchants) {
                                             if (dr.Ts > lastUploadedDeTs) lastUploadedDeTs = dr.Ts;
                                         }
+                                        foreach (var gr in parsed.GameData) {
+                                            if (gr.Ts > lastUploadedGdTs) lastUploadedGdTs = gr.Ts;
+                                        }
                                         SaveConfig();
-                                        crowdSummary = "  •  Shared " + parsed.Scans.Count + " scans / " + parsed.Trades.Count + " trades / " + parsed.Disenchants.Count + " DEs";
+                                        crowdSummary = "  •  Shared " + parsed.Scans.Count + " scans / " + parsed.Trades.Count + " trades / " + parsed.Disenchants.Count + " DEs" + (parsed.GameData.Count > 0 ? " / " + parsed.GameData.Count + " game facts" : "");
                                     } else {
                                         crowdSummary = "  •  Crowd: 0 parsed (lastScanTs=" + prevScanTs + ", fileTs=" + parsed.ScanTs + ")";
                                     }
