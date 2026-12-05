@@ -172,3 +172,34 @@ def test_de_mat_price_falls_back_to_tsm(db):
     db.execute("DELETE FROM tsm_region WHERE item_id = 11176")
     db.commit()
     api._cache.clear()
+
+
+def test_vendor_staple_beats_a_thin_cheaper_ah_listing(lvl_db):
+    """The Tailoring 1-300 bug, in miniature.
+
+    A recipe needs far more Fine Thread than the AH has listed, and the few that
+    are listed are a copper under the vendor price. The route must buy at the
+    vendor, which never runs out, and must not warn about auction-house depth.
+    """
+    import leveling
+    lvl_db.executemany("INSERT OR REPLACE INTO items (item_id, name) VALUES (?, ?)",
+                       [(2321, "Fine Thread"), (604, "Test Bolt")])
+    lvl_db.execute("INSERT INTO vendor_prices VALUES ('Fine Thread', 100)")
+    # 3 listed at 99c, against a route that needs many more than 3
+    lvl_db.execute("INSERT OR REPLACE INTO hourly_ticks VALUES (?, 2321, ?, 99, 99, 3)", (HOUSE, NOW))
+    lvl_db.execute(
+        "INSERT INTO master_recipes (recipe_id, name, profession, category, learn_skill, yellow_skill, "
+        "green_skill, gray_skill, output_item_id, yield_qty, reagents_json) VALUES "
+        "(9004, 'Test Bolt', ?, 'Cloth', 55, 65, 75, 85, 604, 1, ?)",
+        (PROF, json.dumps([{"item_id": 2321, "name": "Fine Thread", "qty": 2}])))
+    lvl_db.commit()
+
+    # 55-80 is a range only the thread recipe covers, so the route has to use it
+    res = leveling.solve_leveling(lvl_db, HOUSE, "us", PROF, start=55, target=80)
+
+    thread = next((m for m in res["shopping_list"] if m["item_id"] == 2321), None)
+    assert thread, "Fine Thread should be on the shopping list"
+    assert thread["source"].startswith("Vendor"), f"bought from {thread['source']}, not a vendor"
+    assert thread["unit_live_c"] == 100, "the vendor price, not the 99c AH listing"
+    assert not thread["low_stock"], "an unlimited vendor item is never low on stock"
+    assert "LOW_STOCK" not in {w["code"] for w in res["warnings"]}

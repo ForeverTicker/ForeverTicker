@@ -7,6 +7,7 @@ from typing import Any
 
 import disenchant
 import forever_obs
+import vendor_staples
 from forever_data import forever_recipe_filter
 
 PATTERN_PREFIXES = {
@@ -314,7 +315,9 @@ def solve_leveling(
         if v_price is None:
             v_price = vendors.get(rname.lower())
             v_src = "Vendor (unverified)"
-        if v_price is not None and rid:
+        if v_price is not None and rid and not vendor_staples.is_staple(rname):
+            # Unlimited staples (thread, dye, vials, flux, spices) never lose to the AH:
+            # stock can't run out, so the vendor price is what the material costs.
             li = live_map.get(int(rid))
             if li and 0 < li["price"] < v_price and li["qty"] > 0:
                 v_price = None  # AH is cheaper right now
@@ -684,7 +687,13 @@ def solve_leveling(
     )
     for m in shopping_list:
         m["subtotal_live_c"] = m["unit_live_c"] * m["qty_needed"]
-        m["low_stock"] = m["source"].startswith("AH") and (m["avail_qty"] < m["qty_needed"])
+        # A staple with no vendor price yet still falls through to the AH, but how
+        # many are listed there says nothing about whether you can buy it.
+        m["low_stock"] = (
+            m["source"].startswith("AH")
+            and (m["avail_qty"] < m["qty_needed"])
+            and not vendor_staples.is_staple(m["name"])
+        )
 
     ah_ids = [f"i:{m['item_id']}" for m in shopping_list if m["source"].startswith("AH") and m["item_id"]]
     tsm_shopping_string = ",".join(ah_ids)

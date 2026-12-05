@@ -6,13 +6,18 @@ always show the same craft cost and profit for an item.
 
 Price chain for any item (first positive value wins):
     live AH (latest p5, or min when use_min=True) -> TSM realm -> TSM region
-A reagent that an NPC vendor sells uses whichever is cheaper: vendor or market.
+A reagent that an NPC vendor sells uses whichever is cheaper: vendor or market,
+except where the vendor's stock is unlimited (thread, dye, vials, flux, spices:
+see vendor_staples.py). Those cannot run out, so the vendor price is a ceiling
+and the market never beats it.
 """
 from __future__ import annotations
 
 import json
 import sqlite3
 from dataclasses import dataclass, field
+
+from vendor_staples import UNLIMITED_VENDOR_STAPLES
 
 AH_CUT = 0.05
 PROFIT_THRESHOLD_C = 10000  # 1g net profit = "PROFIT", below that "TIGHT"
@@ -75,6 +80,13 @@ class PriceBook:
     vendors: dict[str, int] = field(default_factory=dict)  # lower(name) -> copper (old list, unverified)
     vendor_ids: dict[int, int] = field(default_factory=dict)  # item_id -> copper, seen at Forever vendors
     name_to_id: dict[str, int] = field(default_factory=dict)  # lower(name) -> item_id
+    unlimited: set[int] = field(default_factory=set)  # item_ids a vendor never runs out of
+
+    def is_unlimited(self, item_id: int, name: str | None) -> bool:
+        """True if a vendor stocks this reagent without limit, so the AH can't undercut it."""
+        if item_id and item_id in self.unlimited:
+            return True
+        return (name or "").strip().lower() in UNLIMITED_VENDOR_STAPLES
 
     def resolve_id(self, item_id, name: str | None) -> int:
         try:
@@ -95,10 +107,18 @@ class PriceBook:
         return 0, ""
 
     def reagent_unit(self, item_id: int, name: str | None) -> tuple[int, str]:
-        """Cheapest way to get one unit of a reagent: vendor or market."""
+        """Cheapest way to get one unit of a reagent: vendor or market.
+
+        An unlimited vendor staple skips the comparison. Its stock never runs
+        out, so the vendor price is what the material costs however the auction
+        house is priced on the day — a handful of Red Dye listed a copper under
+        vendor doesn't make 46 of them an auction-house purchase.
+        """
         vendor_c, vsrc = int(self.vendor_ids.get(item_id) or 0), SRC_VENDOR
         if vendor_c <= 0:
             vendor_c, vsrc = int(self.vendors.get((name or "").strip().lower()) or 0), SRC_VENDOR_UNVERIFIED
+        if vendor_c > 0 and self.is_unlimited(item_id, name):
+            return vendor_c, vsrc
         mkt_c, mkt_src = self.market(item_id)
         if vendor_c > 0 and (mkt_c <= 0 or vendor_c <= mkt_c):
             return vendor_c, vsrc
@@ -137,9 +157,13 @@ def load_price_book(conn: sqlite3.Connection, house_id: int, use_min: bool = Fal
     if table_exists(conn, "forever_vendor_items"):
         for iid, price in conn.execute("SELECT item_id, unit_price_c FROM forever_vendor_items WHERE limited = 0"):
             book.vendor_ids[int(iid)] = int(price)
+            book.unlimited.add(int(iid))  # a Forever player saw it in stock with no limit
     if table_exists(conn, "items"):
         for r in conn.execute("SELECT item_id, name FROM items WHERE name IS NOT NULL"):
-            book.name_to_id.setdefault(str(r[1]).strip().lower(), int(r[0]))
+            lname = str(r[1]).strip().lower()
+            book.name_to_id.setdefault(lname, int(r[0]))
+            if lname in UNLIMITED_VENDOR_STAPLES:
+                book.unlimited.add(int(r[0]))
     return book
 
 
