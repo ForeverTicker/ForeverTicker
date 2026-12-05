@@ -67,6 +67,21 @@ function fmtGold(c) {
   return `${neg}${cop}c`;
 }
 
+// Profit cell: no number at all when a price is missing ("+0c" read as break-even)
+function profitCell(c) {
+  if (c.status === "NO DATA") return `<td class="num ft-muted" title="Some prices are missing, so profit can't be worked out">—</td>`;
+  const up = (c.net_profit_c || 0) >= 0;
+  return `<td class="num ${up ? 'ft-profit-up' : 'ft-profit-down'}" title="${esc(craftProfitTip(c))}">${up ? '+' : ''}${fmtGold(c.net_profit_c)}</td>`;
+}
+const STATUS_TIPS = {
+  SLOW: "Profitable on paper, but sells less than once a day region-wide",
+  "NO DATA": "Some reagent or sell prices are missing on this realm",
+};
+const STATUS_RANK = { PROFIT: 0, TIGHT: 1, SLOW: 2, LOSS: 3, "NO DATA": 4 };
+function cooldownTag(c) {
+  return c.cooldown ? ` <span class="pill pill-none" title="Cooldown craft: can only be made every few days, so you can't repeat it at will">Cooldown</span>` : "";
+}
+
 function pillClass(st) {
   if (st === "PROFIT") return "pill pill-profit";
   if (st === "TIGHT") return "pill pill-tight";
@@ -311,11 +326,11 @@ function renderMargins(d) {
     head.innerHTML = `<tr><th>Craft & Role</th><th class="num">Craft Cost</th><th class="num">AH Sell Price</th><th class="num">Net Profit (5% Cut)</th><th class="num">Status</th></tr>`;
     body.innerHTML = d.related_crafts.map(c => `
       <tr class="click-row" data-open-item="${Number(c.item_id || 0)}">
-        <td><b>${esc(c.name)}</b>${(c.yield_qty > 1) ? ` <span class="ft-s-47">Makes ${c.yield_qty}x</span>` : ""}<div class="ft-s-48">${(c.role_note && c.role_note.startsWith(c.profession)) ? esc(c.role_note) : `${esc(c.profession)} • ${esc(c.role_note || c.category || "")}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
+        <td><b>${esc(c.name)}</b>${(c.yield_qty > 1) ? ` <span class="ft-s-47">Makes ${c.yield_qty}x</span>` : ""}${cooldownTag(c)}<div class="ft-s-48">${(c.role_note && c.role_note.startsWith(c.profession)) ? esc(c.role_note) : `${esc(c.profession)} • ${esc(c.role_note || c.category || "")}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
         <td class="num">${fmtGold(c.craft_cost_c)}</td>
         <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
-        <td class="num ${c.net_profit_c>=0?'ft-profit-up':'ft-profit-down'}" title="${esc(craftProfitTip(c))}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
-        <td class="num"><span class="${pillClass(c.status)}" title="${c.status === "SLOW" ? "Profitable on paper, but sells less than once a day region-wide" : ""}">${esc(c.status)}</span></td>
+        ${profitCell(c)}
+        <td class="num"><span class="${pillClass(c.status)}" title="${esc(STATUS_TIPS[c.status] || "")}">${esc(c.status)}</span></td>
       </tr>`).join("");
     document.getElementById("marginCard").classList.remove("hidden");
   } else if (d.this_recipe) {
@@ -342,10 +357,19 @@ async function loadTicker() {
   const r = await fetch(`/api/ticker/${currentHouseId}/${currentItemId}?days=${days}`);
   if (!r.ok) {
     lastData = null;
-    document.getElementById("itemName").textContent = "No data on this house yet";
+    const realm = document.getElementById("house")?.selectedOptions?.[0]?.textContent || "this realm";
+    document.getElementById("itemName").textContent = "No listings on this realm yet";
     document.getElementById("itemIdTag").textContent = `#${currentItemId}`;
+    document.getElementById("itemMeta").textContent = `Nobody has listed this item on ${realm} recently. Try another realm or search for a different item.`;
     document.getElementById("priceBig").textContent = "—";
-    document.getElementById("priceDelta").textContent = "—";
+    document.getElementById("priceChg").textContent = "—";
+    document.getElementById("priceChg").className = "chg-pill";
+    document.getElementById("scanSub").textContent = "";
+    // Clear the previous item's chart so it isn't shown under this item's name
+    [mainSeries, maSeries, volSeries, usAvgSeries, craftCostSeries].forEach(sr => { try { sr?.setData?.([]); } catch {} });
+    document.querySelectorAll(".axis-pill").forEach(el => { el.textContent = ""; });
+    const ohlc = document.getElementById("ohlcBar");
+    if (ohlc) ohlc.textContent = "No price history for this item on this realm";
     document.getElementById("marginCard")?.classList.add("hidden");
     document.getElementById("deCard")?.classList.add("hidden");
     return;
@@ -427,7 +451,11 @@ function craftProfitTip(c) {
   return parts.join(" • ");
 }
 
-function renderCraftsTable() {
+const CRAFTS_PAGE = 200; // rows drawn at once; "Show more" draws the next batch
+let craftsShown = CRAFTS_PAGE;
+
+function renderCraftsTable(keepCount) {
+  if (!keepCount) craftsShown = CRAFTS_PAGE;
   const q = document.getElementById("craftFilter").value.trim().toLowerCase();
   const minSold = parseFloat((document.getElementById("demandFilter") || {value: "0"}).value) || 0;
   const sortBy = (document.getElementById("craftSort") || {value: "profit"}).value;
@@ -439,29 +467,38 @@ function renderCraftsTable() {
   if (sortBy === "sold") rows.sort((a, b) => (b.sold_per_day || 0) - (a.sold_per_day || 0));
   else if (sortBy === "rate") rows.sort((a, b) => (b.sale_rate || 0) - (a.sale_rate || 0));
   else if (sortBy === "roi") rows.sort((a, b) => (b.roi_pct || 0) - (a.roi_pct || 0));
-  else rows.sort((a, b) => (b.net_profit_c || 0) - (a.net_profit_c || 0));
+  else rows.sort((a, b) => ((STATUS_RANK[a.status] ?? 5) - (STATUS_RANK[b.status] ?? 5)) || ((b.net_profit_c || 0) - (a.net_profit_c || 0)));
 
-  document.getElementById("craftsBody").innerHTML = rows.map(c => {
+  const total = rows.length;
+  const more = total > craftsShown
+    ? `<tr><td colspan="9" class="crafts-more"><button type="button" id="craftsMoreBtn">Show ${Math.min(CRAFTS_PAGE, total - craftsShown)} more (${total - craftsShown} hidden)</button></td></tr>`
+    : "";
+  document.getElementById("craftsBody").innerHTML = rows.slice(0, craftsShown).map(c => {
     const spd = Number(c.sold_per_day || 0);
     const sr = Number(c.sale_rate || 0);
     return `
     <tr class="click-row" data-open-item="${Number(c.item_id || 0)}">
       <td>
         <div class="ft-s-51">
-          ${c.icon_url ? `<img class="res-icon" src="${esc(c.icon_url)}" alt=""/>` : ""}
-          <div><b>${esc(c.name)}</b><div class="ft-s-52">${c.skill ? `Skill ${esc(c.skill)}${c.category ? " • " : ""}` : ""}${esc(c.category || "")}</div></div>
+          ${c.icon_url ? `<img class="res-icon" src="${esc(c.icon_url)}" alt="" loading="lazy" decoding="async" width="28" height="28"/>` : ""}
+          <div><b>${esc(c.name)}</b>${cooldownTag(c)}<div class="ft-s-52">${c.skill ? `Skill ${esc(c.skill)}${c.category ? " • " : ""}` : ""}${esc(c.category || "")}</div></div>
         </div>
       </td>
       <td class="ft-s-49">${esc(c.profession)}</td>
       <td class="num">${fmtGold(c.craft_cost_c)}</td>
       <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
-      <td class="num ${c.net_profit_c>=0?'ft-profit-up':'ft-profit-down'}" title="${esc(craftProfitTip(c))}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
-      <td class="num">${c.roi_pct}%</td>
+      ${profitCell(c)}
+      <td class="num">${c.status === "NO DATA" ? "—" : c.roi_pct + "%"}</td>
       <td class="num ${spd>=1?'ft-spd-high':(spd>0?'ft-spd-mid':'ft-spd-low')}">${spd>0?spd.toFixed(1):'0.0'}</td>
       <td class="num ${sr>=0.25?'ft-up':'ft-muted'}">${sr>0?(sr*100).toFixed(1)+'%':'--'}</td>
-      <td class="num"><span class="${pillClass(c.status)}" title="${c.status === "SLOW" ? "Profitable on paper, but sells less than once a day region-wide" : ""}">${esc(c.status)}</span></td>
+      <td class="num"><span class="${pillClass(c.status)}" title="${esc(STATUS_TIPS[c.status] || "")}">${esc(c.status)}</span></td>
     </tr>`;
-  }).join("");
+  }).join("") + more;
+  document.getElementById("craftsMoreBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    craftsShown += CRAFTS_PAGE;
+    renderCraftsTable(true);
+  });
 }
 window._ftNameToId = window._ftNameToId || {};
 function _ftRegisterItemName(name, id) {
@@ -619,7 +656,7 @@ document.querySelectorAll(".nav-tab[data-view]").forEach(t => t.addEventListener
   if (startView && startView !== "terminal" && VIEWS[startView]) setTimeout(() => showView(startView, { push: false, scroll: false }), 0);
 }
 document.getElementById("enchantFilter").addEventListener("input", renderEnchantsTable);
-document.getElementById("craftFilter").addEventListener("input", renderCraftsTable);
+document.getElementById("craftFilter").addEventListener("input", () => renderCraftsTable());
 
 // Search (click or press Enter / Arrow keys)
 let timer, searchResults = [], searchIdx = -1;
@@ -856,7 +893,7 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
   if (!_qItem) {
     if (lastSavedItem > 0) { currentItemId = lastSavedItem; }
     else if (wlBoot.length && wlBoot[0].id) { currentItemId = Number(wlBoot[0].id); }
-    else { currentItemId = 0; }
+    else { currentItemId = 12360; } // first visit: Arcanite Bar, a busy market, instead of an empty chart
   }
   window._ftRenderWatchlist(currentItemId, "", false);
   if (currentItemId > 0) { loadTicker(); } else { document.getElementById("itemName").textContent = "Search an item to begin"; document.getElementById("itemIdTag").textContent = "Ready"; document.getElementById("itemMeta").textContent = "Use the search bar above or pin items to your watchlist"; document.getElementById("priceBig").textContent = "--"; document.getElementById("priceChg").textContent = "--"; }
@@ -1331,6 +1368,14 @@ function useSelectedItemCraftCost() {
 })();
 
 ;
+(function respectReducedMotion() {
+  const v = document.getElementById("brandLogo");
+  if (v && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    v.removeAttribute("autoplay");
+    try { v.pause(); } catch {}
+  }
+})();
+
 (function bindCspSafeHandlers() {
   const brand = document.getElementById("brandHomeLink");
   if (brand) {

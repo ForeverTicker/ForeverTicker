@@ -162,6 +162,15 @@ def apply_liquidity(ev: dict, sold_per_day: float, sale_rate: float, vendor_sell
     return ev
 
 
+# Craft lists: real opportunities first (PROFIT, TIGHT), then paper profits that rarely sell (SLOW),
+# then losses, then recipes we can't price. Within a group, highest net profit first.
+STATUS_RANK = {"PROFIT": 0, "TIGHT": 1, "SLOW": 2, "LOSS": 3, "NO DATA": 4}
+
+
+def craft_sort_key(ev: dict):
+    return (STATUS_RANK.get(ev.get("status"), 5), -(ev.get("net_profit_c") or 0))
+
+
 def cost_reagents(reagents: list[dict], book: PriceBook) -> tuple[int, bool, list[dict]]:
     """Total copper for one craft, whether any reagent had no price, and a breakdown."""
     total = 0
