@@ -1015,6 +1015,9 @@ async function loadLeveling() {
       } else if (b.pattern_source === "Vendor") {
         srcBadge = ` <span${patAttrs} class="ft-s-76">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
       }
+      else if (b.pattern_source === "Trainer?") {
+        srcBadge = ' <span class="ft-s-74" title="Assumed to be taught by your trainer; not confirmed">Trainer?</span>';
+      }
       return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>
         <td><b class="ft-s-72">${esc(b.name)}</b>${srcBadge}${badge}</td>
@@ -1150,7 +1153,8 @@ function renderDeResult(res, els) {
     const tail = (res.missing_prices || []).length
       ? `No AH data on this house for ${esc(res.missing_prices.join(", "))}, so it's valued at 0 and EV is understated.`
       : `Each of the ${n} items rolls independently; ranges come from simulating the batch, not just averaging. Click a material to open its chart.`;
-    els.note.innerHTML = `<span class="pill ${srcPill}">Odds</span> ${esc(res.odds_label || "")}<br>${tail}`;
+    const skillReq = res.required_skill > 1 ? ` Requires Enchanting ${Number(res.required_skill)} to disenchant (Classic value).` : "";
+    els.note.innerHTML = `<span class="pill ${srcPill}">Odds</span> ${esc(res.odds_label || "")}${skillReq}<br>${tail}`;
   }
 }
 

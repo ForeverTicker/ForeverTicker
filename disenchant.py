@@ -133,6 +133,44 @@ def classify(meta: dict[str, Any]) -> tuple[str | None, str]:
     return kind, ""
 
 
+# Enchanting skill needed to disenchant, by item level (Classic 1.12; provisional for WoW Forever like the odds).
+DE_SKILL_BY_ILVL: list[tuple[int, int]] = [
+    (20, 1), (25, 25), (30, 50), (35, 75), (40, 100), (45, 125), (50, 150), (55, 175), (60, 200), (999, 225),
+]
+
+
+def required_enchanting_skill(ilvl: int) -> int:
+    for max_ilvl, skill in DE_SKILL_BY_ILVL:
+        if ilvl <= max_ilvl:
+            return skill
+    return 225
+
+
+def allowed_outcomes(kind: str, band_lo: int) -> dict[int, int]:
+    """Materials (and a generous max quantity) a real disenchant in this band can produce.
+
+    The band's own Classic materials plus those of the neighbouring bands of the same kind, so
+    Forever-specific shifts are still learned, but impossible uploads (e.g. a Nexus Crystal from a
+    level-20 green, or 40 dust from one item) are thrown out.
+    """
+    bands = KINDS.get(kind, [])
+    idx = next((i for i, b in enumerate(bands) if b[0] == band_lo), None)
+    if idx is None:
+        return {}
+    allowed: dict[int, int] = {}
+    for b in bands[max(0, idx - 1): idx + 2]:
+        for iid, _p, _qmin, qmax in b[2]:
+            allowed[iid] = max(allowed.get(iid, 0), qmax * 2)
+    return allowed
+
+
+def plausible_event(kind: str, band_lo: int, results: list[tuple[int, int]]) -> bool:
+    allowed = allowed_outcomes(kind, band_lo)
+    if not results or len(results) > 3:
+        return False
+    return all(m in allowed and 1 <= q <= allowed[m] for m, q in results)
+
+
 def approx_ilvl_from_skill(skill: int) -> int:
     """Fallback only (no Forever item meta): crafted gear iLvl ≈ 3 + skill/5 (mean error ~3 iLvl on known recipes)."""
     return max(5, min(65, int(round(3 + max(0, skill) / 5.0))))
@@ -148,10 +186,13 @@ def approx_ilvl_from_skill(skill: int) -> int:
 # ---------------------------------------------------------------------------------------------
 PRIOR_STRENGTH = 100          # w = 50% at 100 observed DEs, 80% at 400
 FOREVER_TRUST_WEIGHT = 0.80   # at/above this observed weight the odds are labelled "Forever data"
-MAX_EVENTS_PER_CONTRIBUTOR = 200   # per band; one player can't swamp a band
+# Per band, per contributor ID. Contributor IDs are anonymous and change daily, so this caps one
+# player at ~25 results per band per day rather than for all time.
+MAX_EVENTS_PER_CONTRIBUTOR = 25
+OBS_MAX_AGE_DAYS = 180              # older results are dropped (and can't accumulate forever)
 OBS_TTL_S = 600
 
-_OBS: dict[str, Any] = {"at": 0.0, "bands": {}, "events_total": 0, "unclassified": 0}
+_OBS: dict[str, Any] = {"at": 0.0, "bands": {}, "events_total": 0, "unclassified": 0, "rejected": 0}
 
 
 def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) -> None:
@@ -166,13 +207,15 @@ def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) 
         rows = conn.execute(
             "SELECT e.src_item_id, e.results, e.contrib_hash, i.meta_json "
             "FROM crowd_de_events e LEFT JOIN items i ON i.item_id = e.src_item_id "
-            "ORDER BY e.cast_ts DESC"
+            "WHERE e.cast_ts >= ? ORDER BY e.cast_ts DESC",
+            (int(now) - OBS_MAX_AGE_DAYS * 86400,),
         ).fetchall()
     except Exception:  # table not created yet
         rows = []
     bands: dict[tuple[str, int], dict[str, Any]] = {}
     per_contrib: dict[tuple, int] = {}
     unclassified = 0
+    rejected = 0
     for src_id, results_json, contrib, meta_json in rows:
         try:
             meta = _json.loads(meta_json or "{}")
@@ -183,6 +226,9 @@ def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) 
         band = find_band(kind, int(meta.get("ilvl") or 0)) if kind else None
         if not band or not results:
             unclassified += 1
+            continue
+        if not plausible_event(kind, band[0], results):
+            rejected += 1   # materials or quantities this band can't produce: bad upload, ignore
             continue
         key = (kind, band[0])
         ck = (key, contrib)
@@ -196,6 +242,7 @@ def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) 
     _OBS["bands"] = bands
     _OBS["events_total"] = sum(b["n"] for b in bands.values())
     _OBS["unclassified"] = unclassified
+    _OBS["rejected"] = rejected
 
 
 def band_model(kind: str, ilvl: int) -> dict[str, Any] | None:
@@ -275,12 +322,23 @@ def expected_value(kind: str, ilvl: int, unit_prices: dict[int, int], ah_cut: fl
     return per_de_moments(model, {i: c * (1 - ah_cut) for i, c in unit_prices.items()})
 
 
+SIM_BUDGET = 200_000        # max single-DE rolls per simulation, so a 1,000-item batch stays fast
+_SIM_CACHE: dict = {}
+
+
 def simulate_batch(atoms: list[tuple[float, float]], n: int, trials: int | None = None) -> list[float]:
-    """Monte Carlo the total value of n disenchants (each rolls independently). Sorted totals."""
+    """Monte Carlo the total value of n disenchants (each rolls independently). Sorted totals.
+    Fixed seed + cache: the same prices and batch size always give the same answer, computed once."""
     if not atoms:
         return [0.0]
     if trials is None:
-        trials = 4000 if n <= 100 else 2000 if n <= 400 else 1000
+        trials = 4000 if n <= 50 else max(200, SIM_BUDGET // n)
+    key = (tuple(atoms), n, trials)
+    hit = _SIM_CACHE.get(key)
+    if hit is not None:
+        return hit
+    if len(_SIM_CACHE) > 256:
+        _SIM_CACHE.clear()
     values = [v for v, _ in atoms]
     cum, acc = [], 0.0
     for _, p in atoms:
@@ -295,6 +353,7 @@ def simulate_batch(atoms: list[tuple[float, float]], n: int, trials: int | None 
             s += values[bisect.bisect_left(cum, rand() * top)]
         totals.append(s)
     totals.sort()
+    _SIM_CACHE[key] = totals
     return totals
 
 
@@ -353,6 +412,7 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
     missing = [r["name"] for r in rows if not r["live_c"]]
     return {
         "kind": kind, "kind_label": KIND_LABELS[kind], "ilvl": ilvl, "band": [lo, hi],
+        "required_skill": required_enchanting_skill(ilvl),
         "odds_source": model["source"], "odds_label": model["label"],
         "observed_n": model["n"], "observed_weight": round(model["w"], 3), "prior_strength": PRIOR_STRENGTH,
         "table_source": TABLE_SOURCE, "table_warning": model["warning"],
@@ -385,7 +445,7 @@ def observations_json() -> dict:
             out.append({"kind": kind, "kind_label": KIND_LABELS[kind], "ilvl_min": lo, "ilvl_max": hi,
                         "observed_n": m["n"], "observed_weight": round(m["w"], 3), "odds_source": m["source"]})
     return {"prior_strength": PRIOR_STRENGTH, "events_total": _OBS["events_total"],
-            "events_unclassified": _OBS["unclassified"], "bands": out}
+            "events_unclassified": _OBS["unclassified"], "events_rejected": _OBS.get("rejected", 0), "bands": out}
 
 
 def table_json() -> dict:

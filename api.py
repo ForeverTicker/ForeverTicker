@@ -917,7 +917,8 @@ def get_leveling_route(
 # Disenchanting
 # ---------------------------------------------------------------------------
 def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
-    """{mat_id: (latest clean-floor p5, 7-day average p5)} on this house; (0, 0) when no ticks."""
+    """{mat_id: (latest clean-floor p5, 7-day average p5)} on this house; TSM value when no ticks;
+    (0, 0) only when no price exists anywhere."""
     out: dict[int, tuple[int, int]] = {}
     for iid in item_ids:
         last = conn.execute(
@@ -925,7 +926,9 @@ def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
             (house_id, iid),
         ).fetchone()
         if not last:
-            out[iid] = (0, 0)
+            # No AH ticks on this house: fall back to TSM realm / region value (same chain as pricing.py)
+            mv, _src = _price_book(conn, house_id).market(iid)
+            out[iid] = (mv, mv)
             continue
         avg = conn.execute(
             "SELECT AVG(p5_copper) FROM hourly_ticks WHERE house_id = ? AND item_id = ? AND ts >= ?",
