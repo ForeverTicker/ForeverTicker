@@ -70,6 +70,7 @@ function fmtGold(c) {
 function pillClass(st) {
   if (st === "PROFIT") return "pill pill-profit";
   if (st === "TIGHT") return "pill pill-tight";
+  if (st === "SLOW") return "pill pill-tight";
   if (st === "LOSS") return "pill pill-loss";
   return "pill pill-none";
 }
@@ -313,8 +314,8 @@ function renderMargins(d) {
         <td><b>${esc(c.name)}</b>${(c.yield_qty > 1) ? ` <span class="ft-s-47">Makes ${c.yield_qty}x</span>` : ""}<div class="ft-s-48">${(c.role_note && c.role_note.startsWith(c.profession)) ? esc(c.role_note) : `${esc(c.profession)} • ${esc(c.role_note || c.category || "")}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
         <td class="num">${fmtGold(c.craft_cost_c)}</td>
         <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
-        <td class="num ${c.net_profit_c>=0?'ft-profit-up':'ft-profit-down'}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
-        <td class="num"><span class="${pillClass(c.status)}">${c.status}</span></td>
+        <td class="num ${c.net_profit_c>=0?'ft-profit-up':'ft-profit-down'}" title="${esc(craftProfitTip(c))}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
+        <td class="num"><span class="${pillClass(c.status)}" title="${c.status === "SLOW" ? "Profitable on paper, but sells less than once a day region-wide" : ""}">${esc(c.status)}</span></td>
       </tr>`).join("");
     document.getElementById("marginCard").classList.remove("hidden");
   } else if (d.this_recipe) {
@@ -414,6 +415,18 @@ function setProf(p) {
   renderCraftsTable();
 }
 
+// Hover text for a Net Profit cell: what one 2h listing is worth once unsold risk is included
+function craftProfitTip(c) {
+  const parts = [];
+  if (c.expected_profit_c != null) {
+    parts.push("Expected per listing: " + (c.expected_profit_c >= 0 ? "+" : "") + fmtGold(c.expected_profit_c)
+      + " (" + ((c.sale_rate || 0) * 100).toFixed(0) + "% sale rate)");
+  }
+  if (c.deposit_c != null) parts.push("2h deposit " + fmtGold(c.deposit_c) + ", lost if it doesn't sell");
+  else if (c.expected_profit_c != null) parts.push("deposit not included (vendor price unknown)");
+  return parts.join(" • ");
+}
+
 function renderCraftsTable() {
   const q = document.getElementById("craftFilter").value.trim().toLowerCase();
   const minSold = parseFloat((document.getElementById("demandFilter") || {value: "0"}).value) || 0;
@@ -442,11 +455,11 @@ function renderCraftsTable() {
       <td class="ft-s-49">${esc(c.profession)}</td>
       <td class="num">${fmtGold(c.craft_cost_c)}</td>
       <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
-      <td class="num ${c.net_profit_c>=0?'ft-profit-up':'ft-profit-down'}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
+      <td class="num ${c.net_profit_c>=0?'ft-profit-up':'ft-profit-down'}" title="${esc(craftProfitTip(c))}">${c.net_profit_c>=0?'+':''}${fmtGold(c.net_profit_c)}</td>
       <td class="num">${c.roi_pct}%</td>
       <td class="num ${spd>=1?'ft-spd-high':(spd>0?'ft-spd-mid':'ft-spd-low')}">${spd>0?spd.toFixed(1):'0.0'}</td>
       <td class="num ${sr>=0.25?'ft-up':'ft-muted'}">${sr>0?(sr*100).toFixed(1)+'%':'--'}</td>
-      <td class="num"><span class="${pillClass(c.status)}">${c.status}</span></td>
+      <td class="num"><span class="${pillClass(c.status)}" title="${c.status === "SLOW" ? "Profitable on paper, but sells less than once a day region-wide" : ""}">${esc(c.status)}</span></td>
     </tr>`;
   }).join("");
 }
@@ -1014,6 +1027,13 @@ async function loadLeveling() {
         srcBadge = ` <span${patAttrs} class="ft-s-75">AH Pattern (${fmtGold(b.pattern_live_c)})</span>`;
       } else if (b.pattern_source === "Vendor") {
         srcBadge = ` <span${patAttrs} class="ft-s-76">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+      }
+      else if (b.pattern_source === "Trainer?") {
+        srcBadge = ' <span class="ft-s-74" title="Assumed to be taught by your trainer; not confirmed yet in WoW Forever">Trainer?</span>';
+      } else if (b.pattern_source === "Trainer") {
+        srcBadge = ` <span class="ft-s-74" title="Confirmed taught by the trainer in WoW Forever">Trainer${b.pattern_live_c ? " (" + fmtGold(b.pattern_live_c) + ")" : ""}</span>`;
+      } else if (b.pattern_source === "Drop") {
+        srcBadge = ` <span${patAttrs} class="ft-s-73" title="Pattern isn't sold by vendors or listed on the AH: you have to find it">Drop Pattern</span>`;
       }
       return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>

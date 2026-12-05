@@ -68,3 +68,46 @@ If the venv was created under `/root`, recreate it in place:
   older companions update to the GitHub build.
 - Delete the old server-built exe if `fetch_release.py` hasn't replaced it yet:
   `rm addon/ForeverTicker.exe`. Old companions then simply report no update.
+
+## 5. Uptime and stale-data alerts
+
+`https://foreverticker.com/api/health` returns **200** when the API, the database and the
+price collector are healthy, and **503** with a list of problems otherwise (for example
+"price data is 52 minutes old (collector may be stopped)"). The staleness limit is
+`HEALTH_MAX_TICK_AGE_S` in `.env` (default 2700 = 45 minutes).
+
+Point a free external monitor at it so you hear about outages you aren't watching for:
+
+1. Create a free account at an uptime service such as UptimeRobot or Better Stack.
+2. Add an **HTTP(s)** monitor for `https://foreverticker.com/api/health`, checking every
+   5 minutes, alerting when the status is not 200.
+3. Add your email (and the phone app, if you want push alerts) as the alert contact.
+
+Run the monitor from outside your network so it also catches the tunnel or the server being down.
+
+## 6. Check that backups restore
+
+A backup you've never restored isn't proven. Once a month (and after any change to
+`backup_db.py`):
+
+```bash
+cd /srv/foreverticker
+sudo -u foreverticker venv/bin/python verify_backup.py              # newest local backup
+# and the off-site copy, downloaded as root since rclone's config lives there:
+sudo rclone copy <remote>:<path>/<newest>.db.gz /tmp/ && sudo -u foreverticker venv/bin/python verify_backup.py /tmp/<newest>.db.gz
+```
+
+It restores into a temporary folder (never the live database), runs SQLite's integrity
+check, confirms the core tables have rows, and loads the API against the copy.
+
+## 7. Upgrading Python packages
+
+Package versions are pinned in `requirements.txt`. Never run `pip install -U` on the
+server. To upgrade, change the pin in a pull request, wait for CI to pass, merge, then:
+
+```bash
+cd /srv/foreverticker && sudo -u foreverticker git pull
+sudo -u foreverticker venv/bin/pip install -r requirements.txt
+sudo systemctl restart foreverticker-web.service
+curl -fsS https://foreverticker.com/api/health
+```

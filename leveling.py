@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 import disenchant
+import forever_obs
 from forever_data import forever_recipe_filter
 
 PATTERN_PREFIXES = {
@@ -19,6 +20,35 @@ PATTERN_PREFIXES = {
     "Tailoring": "Pattern: ",
 }
 
+
+
+# Smart mode: how much of a crafted item the AH can absorb. TSM sold/day is region-wide; a WoW Forever
+# region has ~8 houses (4 realm types x 2 factions), and a leveling route is sold off over about a week.
+SELL_WINDOW_DAYS = 7
+HOUSE_SHARE = 1 / 8
+
+
+def ah_sellable_units(sold_per_day: float) -> int:
+    """Units of one item a single house can realistically sell within SELL_WINDOW_DAYS."""
+    return int(max(0.0, sold_per_day) * SELL_WINDOW_DAYS * HOUSE_SHARE)
+
+
+def capped_recovery(units: int, detail: dict) -> tuple[int, str]:
+    """Smart-mode resale for `units` crafted items: AH only up to what the market absorbs,
+    the rest disenchanted or vendored (whichever is worth more)."""
+    if not detail or units <= 0:
+        return 0, ""
+    ah_item, alt_item = detail.get("ah_item", 0.0), detail.get("alt_item", 0.0)
+    alt_tag = detail.get("alt_tag", "")
+    ah_units = min(units, ah_sellable_units(detail.get("spd", 0.0))) if ah_item > alt_item else 0
+    total = ah_units * ah_item + (units - ah_units) * alt_item
+    if ah_units and ah_units < units and alt_item > 0:
+        tag = f"AH+{alt_tag}"
+    elif ah_units:
+        tag = "AH"
+    else:
+        tag = alt_tag if alt_item > 0 else ""
+    return int(total), tag
 
 
 COOLDOWN_EXACT = {
@@ -40,15 +70,16 @@ def _is_cooldown_recipe(name: str) -> bool:
 
 
 def _skill_up_prob(skill: int, learn: int, yellow: int, green: int, gray: int) -> float:
+    """Chance one craft gives a skill point (Classic-era formula).
+
+    Orange (below yellow): 100%. From yellow up to gray the chance falls linearly:
+    (gray - skill) / (gray - yellow), i.e. ~50% at green and ~1/(gray-yellow) one point below gray.
+    """
     if skill < learn or skill >= gray:
         return 0.0
     if skill < yellow:
         return 1.0
-    if skill < green:
-        span = max(1, green - yellow)
-        return 1.0 - 0.5 * ((skill - yellow) / span)
-    span = max(1, gray - green)
-    return max(0.15, 0.5 - 0.35 * ((skill - green) / span))
+    return max(0.0, (gray - skill) / max(1, gray - yellow))
 
 
 def solve_leveling(
@@ -62,7 +93,7 @@ def solve_leveling(
     baseline: str = "realm",
     rng_buffer_pct: float = 15.0,
     mode: str = "cheapest",
-    snapshot_only: bool = True,
+    snapshot_only: bool = False,
 ) -> dict[str, Any]:
     mode = "smart" if str(mode or "").lower() == "smart" else "cheapest"
     conn.row_factory = sqlite3.Row
@@ -138,21 +169,26 @@ def solve_leveling(
 
     # Enchanting material prices for DE expected value (see disenchant.py for the odds source)
     disenchant.refresh_observations(conn)   # pick up newly logged Forever DE results (TTL-cached)
-    de_mat_ids = disenchant.ALL_MAT_IDS
+    de_mat_ids = disenchant.known_mat_ids()   # incl. Forever-only enchanting materials
     de_prices: dict[int, int] = {}
     for mid in de_mat_ids:
         p_live = live_map.get(mid, {}).get("price", 0)
         p_base = realm_7d.get(mid) or realm_mv.get(mid) or region_mv.get(mid) or 0
-        eff = p_live if (snapshot_only or p_live <= 0 or p_base <= 0 or p_live <= p_base * 1.5) else p_base
+        if p_live <= 0:
+            eff = 0 if snapshot_only else p_base          # no live listing: TSM / 7-day baseline
+        elif snapshot_only or p_base <= 0 or p_live <= p_base * 1.5:
+            eff = p_live
+        else:
+            eff = p_base                                   # live price spiked >50% over baseline
         if eff > 0:
             de_prices[mid] = int(eff)
 
-    def estimate_recovery_unit_c(r_row: sqlite3.Row, yld_qty: int) -> tuple[int, str]:
+    def estimate_recovery_unit_c(r_row: sqlite3.Row, yld_qty: int) -> tuple[int, str, dict]:
         if mode != "smart":
-            return 0, ""
+            return 0, "", {}
         out_id = int(r_row["output_item_id"] or 0)
         if out_id <= 0:
-            return 0, ""
+            return 0, "", {}
         cat = str(r_row["category"] or "").lower()
         rname = str(r_row["name"] or "").lower()
         v_row = conn.execute("SELECT price_copper FROM vendor_prices WHERE lower(name) = lower(?)", (rname,)).fetchone()
@@ -174,36 +210,12 @@ def solve_leveling(
 
         # 2) Disenchant EV. Prefer real Blizzard iLvl/quality/class; fall back to name/category heuristics.
         de_recovery_c = 0
+        # WoW Forever item data only (iLvl/quality/class from the Forever catalog); no guessing from names
         bmeta = item_meta_map.get(out_id)
         de_kind, ilvl = None, 0
         if bmeta:
             de_kind, _why = disenchant.classify(bmeta)
             ilvl = int(bmeta.get("ilvl") or 0)
-        else:
-            gear_kw = (
-                "armor", "weapon", "cloak", "cape", "shield", "bracer", "gloves", "gauntlet",
-                "boots", "belt", "chest", "vest", "tunic", "robe", "pants", "leggings",
-                "shoulders", "mantle", "helm", "hood", "headband", "mask", "turban",
-                "axe", "sword", "mace", "dagger", "staff", "wand", "hammer", "blade",
-            )
-            # Categories whose outputs cannot be disenchanted even though their names look like gear
-            non_de_cat = ("weapon stones", "armor kits", "shirts", "bags", "quivers", "ammo pouches",
-                          "scopes", "enchanting rods", "ammunition", "parts", "consumable", "explosives",
-                          "fireworks", "reagents", "camping", "pets")
-            is_gear = (not any(k in cat for k in non_de_cat)) and (
-                any(k in cat for k in gear_kw) or any(k in rname for k in gear_kw))
-            item_qual = item_quality_map.get(out_id)
-            can_de = (item_qual is None and int(r_row["learn_skill"] or 1) >= 100) or (item_qual is not None and item_qual >= 2)
-            learn_sk = int(r_row["learn_skill"] or 0)
-            if is_gear and can_de and learn_sk > 1:  # learn_skill == 1 is a placeholder in master_recipes — no basis for an iLvl guess
-                ilvl = disenchant.approx_ilvl_from_skill(learn_sk)
-                weapon_cat = ("dagger", "fist weapon", "axe", "mace", "sword", "polearm", "ranged weapon", "thrown", "staves", "wand")
-                if item_qual is not None and item_qual >= 3:
-                    de_kind = "rare" if item_qual == 3 else "epic"
-                elif any(k in cat for k in weapon_cat):
-                    de_kind = "weapon"
-                else:
-                    de_kind = "armor"
         if de_kind and de_prices and disenchant.find_band(de_kind, ilvl):
             ev_c, _sd = disenchant.expected_value(de_kind, ilvl, de_prices)   # blended Forever-observed + Classic prior
             de_recovery_c = int(ev_c * yld_qty)
@@ -215,9 +227,15 @@ def solve_leveling(
             best_rec, tag = ah_recovery_c, "AH"
         if vendor_c * yld_qty > best_rec:
             best_rec, tag = vendor_c * yld_qty, "Vendor"
-        return max(0, best_rec), tag
+        alt_item, alt_tag = (de_recovery_c / yld_qty, "DE") if de_recovery_c >= vendor_c * yld_qty else (float(vendor_c), "Vendor")
+        detail = {"ah_item": ah_recovery_c / yld_qty, "alt_item": alt_item, "alt_tag": alt_tag if alt_item > 0 else "",
+                  "spd": spd}
+        return max(0, best_rec), tag, detail
 
     # 3. Vendor prices & Pattern item lookup
+    # Vendor-sold items: what WoW Forever players saw at vendors (opt-in logging) is authoritative.
+    # The old name list (vendor_prices) is only a fallback for items nobody has logged yet.
+    forever_vendor = forever_obs.vendor_items(conn)
     vendors: dict[str, int] = {
         r["name"].lower(): int(r["price_copper"])
         for r in conn.execute("SELECT name, price_copper FROM vendor_prices")
@@ -225,6 +243,7 @@ def solve_leveling(
     item_cols = {r[1] for r in conn.execute("PRAGMA table_info(items)")}
     qual_col = next((c for c in ("quality", "item_quality", "rarity") if c in item_cols), None)
     item_by_name: dict[str, tuple[int, str]] = {}
+    pattern_items: dict[tuple[str, str], tuple[int, str]] = {}
     item_quality_map: dict[int, int] = {}
     item_meta_map: dict[int, dict] = {}   # authoritative Blizzard WoW Forever meta (src == "bnet_forever"): ilvl, class_id, quality_type
     has_meta = "meta_json" in item_cols
@@ -247,6 +266,10 @@ def solve_leveling(
                 meta = None
             if isinstance(meta, dict) and meta.get("src") == "bnet_forever":
                 item_meta_map[iid] = meta  # authoritative ilvl/class, independent of where quality comes from
+                # WoW Forever pattern items: item class "Recipe" (9), subclass = profession, "Prefix: Recipe Name"
+                if meta.get("class_id") == 9 and ": " in (r["name"] or ""):
+                    pattern_items[(str(meta.get("subclass") or "").lower(),
+                                   r["name"].split(": ", 1)[1].strip().lower())] = (iid, r["name"])
         if qual_col and r[qual_col] is not None:
             qval = r[qual_col]
         elif isinstance(meta, dict):
@@ -285,13 +308,21 @@ def solve_leveling(
 
     def price_reagent(reg: dict[str, Any]) -> dict[str, Any] | None:
         rname = reg.get("name") or ""
-        rid = reg.get("item_id")
-        v_price = vendors.get(rname.lower())
+        rid = reg.get("item_id") or (item_by_name.get(rname.lower()) or (None,))[0]
+        v_src = "Vendor"
+        v_price = forever_vendor.get(int(rid)) if rid else None
+        if v_price is None:
+            v_price = vendors.get(rname.lower())
+            v_src = "Vendor (unverified)"
+        if v_price is not None and rid:
+            li = live_map.get(int(rid))
+            if li and 0 < li["price"] < v_price and li["qty"] > 0:
+                v_price = None  # AH is cheaper right now
         if v_price is not None:
             return {
                 "item_id": rid,
                 "name": rname,
-                "source": "Vendor",
+                "source": v_src,
                 "live_c": v_price,
                 "base_c": v_price,
                 "avail_qty": 999999,
@@ -331,10 +362,25 @@ def solve_leveling(
         }
 
     def resolve_pattern(prof: str, rec_name: str) -> dict[str, Any]:
+        # 1) WoW Forever players saw a trainer teach it: verified, cost = training fee
+        tr = forever_obs.trainer_recipe(conn, prof, rec_name)
+        if tr is not None:
+            return {
+                "source": "Trainer", "item_id": None, "name": f"Training: {rec_name}",
+                "live_c": tr[1], "base_c": tr[1], "avail_qty": 999999,
+                "over_cap": False, "out_of_stock": False, "learn_skill": tr[0],
+            }
+        # 2) A pattern item for it exists in the WoW Forever item catalog
+        hit = pattern_items.get((prof.lower(), rec_name.lower()))
         pref = PATTERN_PREFIXES.get(prof, "")
-        pat_key = (pref + rec_name).lower()
-        v_price = vendors.get(pat_key)
-        hit = item_by_name.get(pat_key)
+        pat_key = hit[1].lower() if hit else (pref + rec_name).lower()
+        if hit is None and pref:
+            # Without a pattern prefix the lookup would match the crafted item itself (e.g. a smelted bar
+            # priced as its own "pattern"), so only look patterns up by name for professions that have them.
+            hit = item_by_name.get(pat_key)
+        v_price = forever_vendor.get(hit[0]) if hit else None
+        if v_price is None and (hit or pref):
+            v_price = vendors.get(pat_key)
 
         if v_price is not None:
             return {
@@ -362,7 +408,8 @@ def solve_leveling(
                 live_c = base_c
             over_cap = (base_c > 0) and (live_c > int(base_c * overpay_mult))
             return {
-                "source": "AH",
+                # A pattern with no AH listings or price history is a drop you have to find yourself
+                "source": "AH" if live_c > 0 else "Drop",
                 "item_id": pid,
                 "name": pname,
                 "live_c": live_c,
@@ -372,8 +419,10 @@ def solve_leveling(
                 "out_of_stock": out_of_stock,
             }
 
+        # No trainer sighting yet and no pattern item in the Forever catalog: almost certainly trainer-taught,
+        # but unconfirmed until an opted-in player opens that trainer.
         return {
-            "source": "Trainer",
+            "source": "Trainer?",
             "item_id": None,
             "name": None,
             "live_c": 0,
@@ -386,7 +435,16 @@ def solve_leveling(
     # Pre-evaluate recipe unit craft costs + pattern acquisition
     parsed_recs = []
     excluded_cooldowns: list[str] = []
+    skipped_no_skill = 0
     for r in recs:
+        try:
+            lv = [int(r[k]) for k in ("learn_skill", "yellow_skill", "green_skill", "gray_skill")]
+        except (TypeError, ValueError):
+            skipped_no_skill += 1   # skill levels unknown (placeholders cleared): can't place it in a route
+            continue
+        if not (lv[0] <= lv[1] <= lv[2] <= lv[3]):
+            skipped_no_skill += 1
+            continue
         if _is_cooldown_recipe(r["name"]):
             excluded_cooldowns.append(r["name"])
             continue
@@ -422,7 +480,7 @@ def solve_leveling(
 
         pat = resolve_pattern(r["profession"], r["name"])
         yld_q = max(1, int(r["yield_qty"] or 1))
-        rec_unit_c, rec_tag = estimate_recovery_unit_c(r, yld_q)
+        rec_unit_c, rec_tag, rec_detail = estimate_recovery_unit_c(r, yld_q)
         parsed_recs.append({
             "recipe_id": r["recipe_id"],
             "name": r["name"],
@@ -435,6 +493,7 @@ def solve_leveling(
             "yield_qty": yld_q,
             "rec_unit_c": rec_unit_c,
             "rec_tag": rec_tag,
+            "rec_detail": rec_detail,
             "live_craft_c": live_total,
             "base_craft_c": base_total,
             "any_over_cap": any_over_cap,
@@ -456,8 +515,8 @@ def solve_leveling(
                 continue
             exp_crafts = (1.0 / prob) * (1.0 if prob >= 0.999 else rng_mult)
             if mode == "smart":
-                net_unit = rec["live_craft_c"] - rec["rec_unit_c"]
-                exp_cost = (net_unit * exp_crafts) if net_unit >= 0 else (net_unit / max(1.0, exp_crafts))
+                # net cost per craft x crafts per point, for losses and profits alike
+                exp_cost = (rec["live_craft_c"] - rec["rec_unit_c"]) * exp_crafts
             else:
                 exp_cost = rec["live_craft_c"] * exp_crafts
 
@@ -509,6 +568,7 @@ def solve_leveling(
                 "_raw_crafts": exp_crafts,
                 "rec_unit_c": rec["rec_unit_c"],
                 "rec_tag": rec["rec_tag"],
+                "_rec_detail": rec["rec_detail"],
                 "_mats": rec["mats"],
                 "_pattern": rec["pattern"],
             })
@@ -526,7 +586,7 @@ def solve_leveling(
         pat = b["_pattern"]
         pat_live_c = 0
         pat_base_c = 0
-        if pat["source"] in ("AH", "Vendor") and b["recipe_id"] not in counted_patterns:
+        if pat["source"] in ("AH", "Vendor", "Trainer") and pat["live_c"] > 0 and b["recipe_id"] not in counted_patterns:
             counted_patterns.add(b["recipe_id"])
             pat_live_c = pat["live_c"]
             pat_base_c = pat["base_c"]
@@ -534,12 +594,14 @@ def solve_leveling(
             base_c += pat_base_c
 
             pk = f"pat:{pat['item_id']}" if pat["item_id"] else f"patv:{pat['name'].lower()}"
+            if not pat["item_id"]:
+                pk = f"train:{b['recipe_id']}"
             max_buy = int(round(pat["base_c"] * overpay_mult)) if pat["source"] == "AH" else pat["live_c"]
             pct = round(((pat["live_c"] - pat["base_c"]) / pat["base_c"]) * 100.0, 1) if pat["base_c"] > 0 else 0.0
             agg_mats[pk] = {
                 "item_id": pat["item_id"],
                 "name": pat["name"],
-                "source": f"{pat['source']} Pattern",
+                "source": "Training fee" if pat["source"] == "Trainer" else f"{pat['source']} Pattern",
                 "qty_needed": 1,
                 "unit_live_c": pat["live_c"],
                 "unit_base_c": pat["base_c"],
@@ -549,7 +611,12 @@ def solve_leveling(
                 "avail_qty": pat["avail_qty"],
             }
 
-        rec_total_c = crafts * b.get("rec_unit_c", 0) if mode == "smart" else 0
+        if mode == "smart":
+            # AH resale capped by how many of this item the market can absorb; the rest is DE'd/vendored
+            rec_total_c, cap_tag = capped_recovery(crafts * b["yield_qty"], b.get("_rec_detail") or {})
+            b["rec_tag"] = cap_tag
+        else:
+            rec_total_c = 0
         net_live_c = live_c - rec_total_c
         total_live_c += net_live_c
         total_raw_c += live_c
@@ -624,6 +691,20 @@ def solve_leveling(
 
     # 7. Guardrails & Warnings
     warnings = []
+    unverified = sorted({b["name"] for b in clean_brackets if b["pattern_source"] == "Trainer?"})
+    if unverified:
+        warnings.append({
+            "code": "PATTERN_UNVERIFIED",
+            "severity": "info",
+            "message": ("Recipes marked 'Trainer?' are assumed to be taught by your trainer, but we couldn't confirm "
+                        "it. If one needs a pattern you don't have, pick the next recipe in the guide for that range."),
+        })
+    if skipped_no_skill:
+        warnings.append({
+            "code": "SKILL_DATA_MISSING",
+            "severity": "info",
+            "message": f"{skipped_no_skill} recipes were left out because their skill levels aren't known yet.",
+        })
     if excluded_cooldowns:
         uniq_cd = sorted(set(excluded_cooldowns))
         sample = ", ".join(uniq_cd[:4]) + ("..." if len(uniq_cd) > 4 else "")

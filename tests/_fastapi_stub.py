@@ -65,6 +65,13 @@ class HTMLResponse(Response):
     pass
 
 
+class JSONResponse(Response):
+    def __init__(self, content=None, status_code=200, headers=None, **kw):
+        import json
+        super().__init__(json.dumps(content), status_code, headers, "application/json")
+        self.content = content
+
+
 class FileResponse(Response):
     def __init__(self, path, media_type=None, filename=None, **kw):
         super().__init__(b"", 200, None, media_type)
@@ -85,7 +92,7 @@ def install():
     fa = types.ModuleType("fastapi")
     fa.FastAPI, fa.HTTPException, fa.Query, fa.Header, fa.Request = FastAPI, HTTPException, Query, Header, Request
     resp = types.ModuleType("fastapi.responses")
-    for c in (Response, PlainTextResponse, HTMLResponse, FileResponse, RedirectResponse):
+    for c in (Response, PlainTextResponse, HTMLResponse, JSONResponse, FileResponse, RedirectResponse):
         setattr(resp, c.__name__, c)
     sf = types.ModuleType("fastapi.staticfiles")
     sf.StaticFiles = StaticFiles

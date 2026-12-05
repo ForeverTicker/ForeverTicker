@@ -86,6 +86,7 @@ def meta_from(d: dict) -> dict:
         "item_class": en(ic.get("name")),
         "subclass": en(isc.get("name")),
         "class_id": ic.get("id"),
+        "subclass_id": isc.get("id"),
         "inventory_type": it.get("type") or "",
         "ilvl": int(d.get("level") or 0),
         "required_level": int(d.get("required_level") or 0),
@@ -313,30 +314,39 @@ def sync_vendor_prices(conn, items: dict):
             conn.executemany("UPDATE vendor_prices SET price_copper=? WHERE name=?", [(u, n) for u, n, _ in changes])
 
 
-def sync_enchant_reagents(conn):
-    """Enchant Costs keeps its curated list, slot and effect note; reagents come from the Blizzard recipe."""
-    bliz = {}
-    for name, rj in conn.execute(
-        "SELECT name, reagents_json FROM master_recipes "
-        "WHERE profession='Enchanting' AND UPPER(COALESCE(category,'')) != ? "
-        "ORDER BY recipe_id ASC",
+def sync_enchant_list(conn, min_expected: int = 20):
+    """Enchant Costs page = every WoW Forever Enchanting recipe that enchants gear ("Enchant <Slot> - ...").
+
+    Built from Blizzard's Forever recipes (not a curated Classic list), so Forever's new enchants appear
+    automatically and enchants that don't exist in Forever disappear. Existing notes are kept.
+    """
+    import re
+    forever = {}
+    for name, skill, rj in conn.execute(
+        "SELECT name, learn_skill, reagents_json FROM master_recipes "
+        "WHERE profession = 'Enchanting' AND name LIKE 'Enchant %' "
+        "AND COALESCE(output_item_id, 0) = 0 AND UPPER(COALESCE(category, '')) != ? ORDER BY recipe_id",
         (SOD_CATEGORY,),
     ):
-        bliz.setdefault(name.lower(), rj)
-    fixed, missing = [], []
-    for name, rj in conn.execute("SELECT name, reagents_json FROM enchants").fetchall():
-        b = bliz.get(name.lower())
-        if b is None:
-            missing.append(name)
-            continue
-        norm = lambda js: sorted((g.get("name"), g.get("qty")) for g in json.loads(js or "[]"))
-        if norm(b) != norm(rj):
-            fixed.append((b, name))
-    print(f"[enchants] {len(fixed)} reagent lists replaced with Blizzard's; no Blizzard recipe with that name: {missing or 'none'}")
-    if fixed and not DRY:
-        with conn:
-            conn.executemany("UPDATE enchants SET reagents_json=? WHERE name=?", fixed)
-    # Unmatched names are reported, not deleted: the list is curated and a name may just be spelled differently.
+        m = re.match(r"^Enchant (.+?) - ", name or "")
+        if m and rj and rj != "[]":
+            forever.setdefault(name, (m.group(1), int(skill or 0), rj))
+    have = {r[0] for r in conn.execute("SELECT name FROM enchants")}
+    add = [n for n in forever if n not in have]
+    gone = [n for n in have if n not in forever]
+    print(f"[enchant-list] {len(forever)} Forever enchants: {len(add)} new, {len(gone)} not in Forever (removed)")
+    if len(forever) < min_expected:
+        raise Partial(f"only {len(forever)} Forever enchant recipes found; not rebuilding the list")
+    if DRY:
+        return
+    with conn:
+        for name, (slot, skill, rj) in forever.items():
+            cur = conn.execute("UPDATE enchants SET slot = ?, skill = ?, reagents_json = ? WHERE name = ?",
+                               (slot, skill, rj, name))
+            if cur.rowcount == 0:
+                conn.execute("INSERT INTO enchants (name, slot, skill, reagents_json, note) VALUES (?, ?, ?, ?, '')",
+                             (name, slot, skill, rj))
+        conn.executemany("DELETE FROM enchants WHERE name = ?", [(n,) for n in gone])
 
 
 def main():
@@ -346,14 +356,14 @@ def main():
     if "--rebuild-local" in sys.argv:
         kept, stale = rebuild_recipes_from_master(conn, commit=not DRY)
         print(f"[rebuild-local] derived {kept:,} Forever recipes (removed {stale} stale/SoD rows){' [DRY]' if DRY else ''}")
-        sync_enchant_reagents(conn)
+        sync_enchant_list(conn)
         conn.close()
         return
     items, failed = None, []
     for phase, fn in (("items", lambda: sync_items(conn)),
                       ("recipes", lambda: sync_recipes(conn)),
                       ("vendor", lambda: sync_vendor_prices(conn, items)),
-                      ("enchants", lambda: sync_enchant_reagents(conn))):
+                      ("enchants", lambda: sync_enchant_list(conn))):
         if f"--skip-{phase}" in sys.argv or (phase == "vendor" and items is None):
             continue
         try:

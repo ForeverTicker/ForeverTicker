@@ -18,7 +18,7 @@ import zipfile
 
 import requests
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import crowd
@@ -366,6 +366,41 @@ def _tsm_region_stats(conn, house_id: int) -> tuple[dict, dict]:
 
 
 # ---------------------------------------------------------------------------
+# Health check (for an uptime monitor)
+# ---------------------------------------------------------------------------
+HEALTH_MAX_TICK_AGE_S = int(os.environ.get("HEALTH_MAX_TICK_AGE_S", str(45 * 60)))
+
+
+@app.get("/api/health")
+def health():
+    """200 when the API, database and price collector are healthy; 503 otherwise.
+    Point an uptime monitor at this URL (docs/DEPLOY.md, section 5)."""
+    problems = []
+    newest = 0
+    try:
+        conn = get_db()
+        try:
+            conn.execute("SELECT 1").fetchone()
+            if table_exists(conn, "latest_ticks"):
+                newest = conn.execute("SELECT MAX(ts) FROM latest_ticks").fetchone()[0] or 0
+            elif table_exists(conn, "hourly_ticks"):
+                newest = conn.execute("SELECT MAX(ts) FROM hourly_ticks").fetchone()[0] or 0
+        finally:
+            conn.close()
+    except Exception as exc:
+        problems.append(f"database: {type(exc).__name__}")
+    age = int(time.time()) - int(newest) if newest else None
+    if age is None:
+        problems.append("no price data")
+    elif age > HEALTH_MAX_TICK_AGE_S:
+        problems.append(f"price data is {age // 60} minutes old (collector may be stopped)")
+    body = {"ok": not problems, "problems": problems, "newest_tick_age_s": age}
+    if problems:
+        return JSONResponse(body, status_code=503)
+    return body
+
+
+# ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
@@ -562,9 +597,11 @@ def fetch_bnet_item_meta(item_id: int) -> dict | None:
                 "item_class": c_name,
                 "subclass": s_name,
                 "class_id": (data.get("item_class") or {}).get("id"),
+                "subclass_id": (data.get("item_subclass") or {}).get("id"),
                 "inventory_type": (data.get("inventory_type") or {}).get("type") or "",
                 "ilvl": int(data.get("level") or 0),
                 "required_level": int(data.get("required_level") or 0),
+                "sell_price": int(data.get("sell_price") or 0),  # vendor sell price (AH deposit basis)
                 "src": "bnet_forever",
             }
         except (ValueError, AttributeError, TypeError):
@@ -732,6 +769,24 @@ def get_ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365))
     }
 
 
+def _vendor_sell_map(conn) -> dict[int, int]:
+    """item_id -> vendor sell price (copper) from Forever item meta, where known."""
+    if not table_exists(conn, "items"):
+        return {}
+    count = conn.execute("SELECT COUNT(*) FROM items WHERE meta_json LIKE '%sell_price%'").fetchone()[0]
+
+    def build():
+        out = {}
+        for iid, sp in conn.execute(
+            "SELECT item_id, json_extract(meta_json, '$.sell_price') FROM items "
+            "WHERE json_valid(meta_json) AND json_extract(meta_json, '$.sell_price') > 0"
+        ):
+            out[int(iid)] = int(sp)
+        return out
+
+    return _cached(("vendor_sell",), count, build)
+
+
 @app.get("/api/crafts/{house_id}")
 def list_crafts(house_id: int, profession: str = "All"):
     conn = get_db()
@@ -742,6 +797,7 @@ def list_crafts(house_id: int, profession: str = "All"):
             book = _price_book(conn, house_id)
             icons = _icon_map(conn)
             tsm_by_id, tsm_by_name = _tsm_region_stats(conn, house_id)
+            vendor_sell = _vendor_sell_map(conn)
             results = []
             for rec in _recipes(conn):
                 ev = pricing.cost_recipe(rec, book)
@@ -750,6 +806,7 @@ def list_crafts(house_id: int, profession: str = "All"):
                 ev["sold_per_day"] = td.get("sold_per_day", 0.0)
                 ev["sale_rate"] = td.get("sale_rate", 0.0)
                 ev["avg_sale_price"] = td.get("avg_sale_price", 0)
+                pricing.apply_liquidity(ev, ev["sold_per_day"], ev["sale_rate"], vendor_sell.get(ev["item_id"]))
                 results.append(ev)
             results.sort(key=lambda x: x["net_profit_c"], reverse=True)
             return results
@@ -917,7 +974,8 @@ def get_leveling_route(
 # Disenchanting
 # ---------------------------------------------------------------------------
 def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
-    """{mat_id: (latest clean-floor p5, 7-day average p5)} on this house; (0, 0) when no ticks."""
+    """{mat_id: (latest clean-floor p5, 7-day average p5)} on this house; TSM value when no ticks;
+    (0, 0) only when no price exists anywhere."""
     out: dict[int, tuple[int, int]] = {}
     for iid in item_ids:
         last = conn.execute(
@@ -925,7 +983,9 @@ def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
             (house_id, iid),
         ).fetchone()
         if not last:
-            out[iid] = (0, 0)
+            # No AH ticks on this house: fall back to TSM realm / region value (same chain as pricing.py)
+            mv, _src = _price_book(conn, house_id).market(iid)
+            out[iid] = (mv, mv)
             continue
         avg = conn.execute(
             "SELECT AVG(p5_copper) FROM hourly_ticks WHERE house_id = ? AND item_id = ? AND ts >= ?",
@@ -1420,14 +1480,36 @@ async def transparency_page():
     <p>ForeverTicker spans four tech stacks (Python/FastAPI backend, JS market terminal, WoW Lua addon, and C# Windows companion). AI coding tools were used as a co-pilot so one player could build this on personal time and keep it 100% free without ads or paywalls, while every formula, server pipeline, and in-game test is designed and owned directly by the project creator.</p>
     <p>All client-side source code (<code>addon/Core.lua</code> and <code>addon/ForeverTickerApp.cs</code>) is public on <a href="https://github.com/ForeverTicker/ForeverTicker">GitHub</a>. Official Windows releases are compiled only on GitHub's public runners, with SHA-256 checksums, a signed checksum file, and cryptographic build provenance attestations. The companion's self-updater downloads only from GitHub Releases and refuses any file whose signature doesn't match the key built into it.</p>
   </div>
+  <div class="card" id="sharing">
+    <h2>Exactly What the Addon Shares, and Why</h2>
+    <p><strong>One switch, off until you say yes.</strong> In game, the first-time prompt or <code>/ft</code> has a single "Share anonymous market &amp; game data" switch. Nothing leaves your PC unless it's on <em>and</em> the companion app is running. The goal: a WoW Forever market that updates like a live stock ticker, built from what players actually see, instead of waiting for hourly snapshots.</p>
+    <table class="share">
+      <tr><th>What</th><th>Exactly what is sent</th><th>Why, and what we do with it</th></tr>
+      <tr><td>AH prices you scan</td><td>Item ID, lowest price, typical (5th-cheapest) price, quantity listed, time of the scan</td><td>Live prices between Blizzard's hourly snapshots. Combined with other players' scans (median of several) into the 15-minute, 24h, 3d, 7d and 30d prices on the market terminal and in tooltips.</td></tr>
+      <tr><td>Your AH buys, sales and posts</td><td>Buy / sell / post, item ID, quantity, price per unit, total, the 5% AH cut, what you received, time</td><td>What things <em>really</em> sell for (not just what they're listed at) and how fast: the "sold per day" sell rate. Used for profit after the AH cut, liquidity warnings ("slow seller"), and how many crafts the leveling guide expects you can resell.</td></tr>
+      <tr><td>Items you sell to vendors</td><td>Item ID, quantity, vendor sell price per unit, time</td><td>The <strong>vendor rate</strong>: how many of each item players vendor per day, next to the AH sell rate. Shows how much supply leaves the game through vendors and which items aren't worth posting, and confirms WoW Forever's vendor prices. Shown per realm as units per day over the last 7 days.</td></tr>
+      <tr><td>Disenchant results</td><td>The disenchanted item's ID, the enchanting materials and how many of each, time</td><td>Real WoW Forever disenchant odds. No verified Forever table exists, so these replace the old Classic stand-in odds (<a href="/api/disenchant/observed">see how much data backs each item-level band</a>). Used in disenchant value, crafting and the Smart leveling mode.</td></tr>
+      <tr><td>Recipe colors at your skill</td><td>Profession, your skill number in it, recipe name, its output item ID, its color (orange / yellow / green / gray), time</td><td>The skill ranges where each recipe stops giving skill-ups. Blizzard doesn't publish these for WoW Forever; the leveling guide needs them to plan the cheapest route.</td></tr>
+      <tr><td>Trainer windows</td><td>Profession, recipe name, skill needed, training cost, time</td><td>Which recipes are trainer-taught and what they cost, so routes include training fees instead of guessing.</td></tr>
+      <tr><td>Vendor windows</td><td>Item ID, price, stack size, whether stock is limited, time</td><td>Which reagents vendors sell in WoW Forever and for how much, so craft costs use the cheaper of vendor or AH.</td></tr>
+    </table>
+    <p>Every upload also says which realm and faction (e.g. "US PvP &bull; Alliance") it's from, since prices differ by realm.</p>
+    <p class="never"><strong>Never sent or stored:</strong> character, guild or account names, BattleTag, your gold balance, inventory or bank, chat, where you are in the world, NPC or player names, Windows username or file paths, or your IP address.</p>
+    <h2>How It Stays Anonymous</h2>
+    <ul>
+      <li><strong>No accounts, no IDs.</strong> The addon and companion have no user ID, install ID or login. The companion only identifies itself by version number.</li>
+      <li><strong>A tag that dies at midnight.</strong> To stop spam and to count how many <em>different</em> players reported something, each upload gets a random tag made from a one-way hash of your connection's IP and a secret key. That key exists only in the server's memory and is replaced every day (and on every restart), and is never written to disk. Once it's replaced, nobody, including us, can link that day's tag to an IP or to any other day's uploads. The IP itself is never stored.</li>
+      <li><strong>Only totals are shown.</strong> The website and addon show medians, counts and rates across players, never one player's rows.</li>
+      <li><strong>Cleaned before use.</strong> Prices far from the live AH, impossible numbers, and vendor sales at the wrong price are thrown out; one player can't move a median alone.</li>
+      <li><strong>Kept:</strong> raw AH scans and vendor sales for 35 days; trades, disenchant results and game facts as long-term market history.</li>
+      <li><strong>Turning it off</strong> stops all sharing and deletes anything still waiting on your PC. Because uploads aren't linked to you, there's no way for us to find "your" past rows to delete them; they're already anonymous.</li>
+    </ul>
+  </div>
   <div class="card">
-    <h2>Privacy &amp; Blizzard Policy Compliance</h2>
+    <h2>Website Privacy &amp; Blizzard Policy Compliance</h2>
     <ul>
       <li><strong>No ads, no third-party trackers, no accounts:</strong> No Google Analytics, ad pixels, or tracking cookies. The server keeps first-party request logs (page path, user agent, and a daily-rotating salted hash instead of your IP) for 30 days to count visitors and stop abuse.</li>
-      <li><strong>Crowd sharing is OFF by default:</strong> Nothing leaves your PC unless you explicitly opt in inside <code>/ft</code> and run the companion app.</li>
-      <li><strong>Disenchant results (separate opt-in):</strong> Only the disenchanted item's ID and the enchanting materials + quantities it gave. They're used to replace provisional Classic disenchant odds with real WoW Forever odds (<a href="/api/disenchant/observed">see how much data backs each band</a>).</li>
-      <li><strong>Zero PII sent:</strong> BattleTags, character names, account names, gold balances, and Windows paths are never transmitted.</li>
-      <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\AddOns\ForeverTicker</code>.</li>
+      <li><strong>Strict file-only boundary:</strong> <code>ForeverTicker.exe</code> never reads WoW memory, injects DLLs, or automates inputs. It only reads/writes plain <code>.lua</code> files inside <code>SavedVariables</code> and <code>Interface\AddOns\ForeverTicker</code>. The addon only reads windows you open yourself; it never clicks, buys, sells or trains anything.</li>
     </ul>
   </div>
   <div class="card">

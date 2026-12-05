@@ -6,11 +6,12 @@ Used by:
   * /api/disenchant/...    -> the Leveling-page DE Shuffle calculator
   * leveling.py            -> Smart-mode DE recovery estimate
 
-DE ODDS SOURCE: WoW Forever's disenchant tables are not published by Blizzard's API and no Forever-specific
-source (Wowhead included) had them when this was written. The Classic 1.12 tables from Warcraft Wiki
-"Disenchanting tables" (keyed by ITEM LEVEL; quantity uniform over [qty_min, qty_max]) act as the PRIOR.
-Real Forever results logged by the opt-in addon (crowd_de_events) are blended in per band and take over
-as they accumulate — see refresh_observations()/band_model(). Arcane Salvager bonus is not separated out.
+DE ODDS SOURCE: WoW Forever's disenchant tables are not published by Blizzard's API, and as of Dec 2026 no
+Forever-specific source had verified ones (community guides reuse Classic numbers). Real Forever results
+logged by the opt-in addon (crowd_de_events) are the source of truth. Until a band has enough of them, the
+Classic 1.12 table stands in as a weak, clearly-labelled prior (PRIOR_STRENGTH = 20 virtual DEs), so
+Forever data is 80% of the odds after 80 logged DEs. Forever has no Enchanting skill requirement to
+disenchant. Arcane Salvager bonus is not separated out.
 """
 from __future__ import annotations
 
@@ -133,6 +134,42 @@ def classify(meta: dict[str, Any]) -> tuple[str | None, str]:
     return kind, ""
 
 
+def allowed_outcomes(kind: str, band_lo: int) -> dict[int, int]:
+    """Materials (and a generous max quantity) a real disenchant in this band can produce.
+
+    The band's own Classic materials plus those of the neighbouring bands of the same kind, so
+    Forever-specific shifts are still learned, but impossible uploads (e.g. a Nexus Crystal from a
+    level-20 green, or 40 dust from one item) are thrown out.
+    """
+    bands = KINDS.get(kind, [])
+    idx = next((i for i, b in enumerate(bands) if b[0] == band_lo), None)
+    if idx is None:
+        return {}
+    allowed: dict[int, int] = {}
+    for b in bands[max(0, idx - 1): idx + 2]:
+        for iid, _p, _qmin, qmax in b[2]:
+            allowed[iid] = max(allowed.get(iid, 0), qmax * 2)
+    return allowed
+
+
+def plausible_event(kind: str, band_lo: int, results: list[tuple[int, int]], forever_mats=()) -> bool:
+    """Classic materials must fit the band (or a neighbour). Enchanting materials that exist only in
+    WoW Forever (no Classic tier to check against) are accepted in any band, up to 12 per DE."""
+    allowed = allowed_outcomes(kind, band_lo)
+    if not results or len(results) > 3:
+        return False
+    for m, q in results:
+        if m in allowed:
+            if not 1 <= q <= allowed[m]:
+                return False
+        elif m in forever_mats and m not in ITEM_NAMES:
+            if not 1 <= q <= 12:
+                return False
+        else:
+            return False
+    return True
+
+
 def approx_ilvl_from_skill(skill: int) -> int:
     """Fallback only (no Forever item meta): crafted gear iLvl ≈ 3 + skill/5 (mean error ~3 iLvl on known recipes)."""
     return max(5, min(65, int(round(3 + max(0, skill) / 5.0))))
@@ -146,12 +183,27 @@ def approx_ilvl_from_skill(skill: int) -> int:
 # Observed events enter as whole outcomes (every material + quantity received), so Forever-specific
 # materials, quantities or multi-material drops are captured without assuming the Classic shape.
 # ---------------------------------------------------------------------------------------------
-PRIOR_STRENGTH = 100          # w = 50% at 100 observed DEs, 80% at 400
+# Forever first: the Classic table only counts as 20 virtual DEs per band, so logged WoW Forever results
+# are 50% of the odds after 20 DEs and 80% ("Forever data") after 80.
+PRIOR_STRENGTH = 20
 FOREVER_TRUST_WEIGHT = 0.80   # at/above this observed weight the odds are labelled "Forever data"
-MAX_EVENTS_PER_CONTRIBUTOR = 200   # per band; one player can't swamp a band
+# Per band, per contributor ID. Contributor IDs are anonymous and change daily, so this caps one
+# player at ~25 results per band per day rather than for all time.
+MAX_EVENTS_PER_CONTRIBUTOR = 25
+OBS_MAX_AGE_DAYS = 180              # older results are dropped (and can't accumulate forever)
 OBS_TTL_S = 600
 
-_OBS: dict[str, Any] = {"at": 0.0, "bands": {}, "events_total": 0, "unclassified": 0}
+_OBS: dict[str, Any] = {"at": 0.0, "bands": {}, "events_total": 0, "unclassified": 0, "rejected": 0,
+                        "forever_mats": set(), "names": {}}
+
+
+def known_mat_ids() -> list[int]:
+    """Classic enchanting materials plus any WoW Forever enchanting material in the catalog/results."""
+    return sorted(set(ALL_MAT_IDS) | set(_OBS.get("forever_mats") or ()))
+
+
+def mat_name(iid: int) -> str:
+    return ITEM_NAMES.get(iid) or (_OBS.get("names") or {}).get(iid) or f"#{iid}"
 
 
 def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) -> None:
@@ -166,13 +218,29 @@ def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) 
         rows = conn.execute(
             "SELECT e.src_item_id, e.results, e.contrib_hash, i.meta_json "
             "FROM crowd_de_events e LEFT JOIN items i ON i.item_id = e.src_item_id "
-            "ORDER BY e.cast_ts DESC"
+            "WHERE e.cast_ts >= ? ORDER BY e.cast_ts DESC",
+            (int(now) - OBS_MAX_AGE_DAYS * 86400,),
         ).fetchall()
     except Exception:  # table not created yet
         rows = []
+    # Every item WoW Forever classes as an enchanting trade good (catalog meta), incl. Forever-only ones
+    forever_mats: set[int] = set()
+    names: dict[int, str] = {}
+    try:
+        for iid, nm in conn.execute(
+            "SELECT item_id, name FROM items WHERE json_valid(meta_json) "
+            "AND json_extract(meta_json, '$.src') = 'bnet_forever' "
+            "AND json_extract(meta_json, '$.class_id') = 7 AND json_extract(meta_json, '$.subclass') = 'Enchanting'"
+        ):
+            forever_mats.add(int(iid))
+            names[int(iid)] = nm
+    except Exception:
+        pass
+    _OBS["forever_mats"], _OBS["names"] = forever_mats, names
     bands: dict[tuple[str, int], dict[str, Any]] = {}
     per_contrib: dict[tuple, int] = {}
     unclassified = 0
+    rejected = 0
     for src_id, results_json, contrib, meta_json in rows:
         try:
             meta = _json.loads(meta_json or "{}")
@@ -183,6 +251,9 @@ def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) 
         band = find_band(kind, int(meta.get("ilvl") or 0)) if kind else None
         if not band or not results:
             unclassified += 1
+            continue
+        if not plausible_event(kind, band[0], results, forever_mats):
+            rejected += 1   # materials or quantities this band can't produce: bad upload, ignore
             continue
         key = (kind, band[0])
         ck = (key, contrib)
@@ -196,6 +267,7 @@ def refresh_observations(conn, max_age_s: int = OBS_TTL_S, force: bool = False) 
     _OBS["bands"] = bands
     _OBS["events_total"] = sum(b["n"] for b in bands.values())
     _OBS["unclassified"] = unclassified
+    _OBS["rejected"] = rejected
 
 
 def band_model(kind: str, ilvl: int) -> dict[str, Any] | None:
@@ -275,12 +347,23 @@ def expected_value(kind: str, ilvl: int, unit_prices: dict[int, int], ah_cut: fl
     return per_de_moments(model, {i: c * (1 - ah_cut) for i, c in unit_prices.items()})
 
 
+SIM_BUDGET = 200_000        # max single-DE rolls per simulation, so a 1,000-item batch stays fast
+_SIM_CACHE: dict = {}
+
+
 def simulate_batch(atoms: list[tuple[float, float]], n: int, trials: int | None = None) -> list[float]:
-    """Monte Carlo the total value of n disenchants (each rolls independently). Sorted totals."""
+    """Monte Carlo the total value of n disenchants (each rolls independently). Sorted totals.
+    Fixed seed + cache: the same prices and batch size always give the same answer, computed once."""
     if not atoms:
         return [0.0]
     if trials is None:
-        trials = 4000 if n <= 100 else 2000 if n <= 400 else 1000
+        trials = 4000 if n <= 50 else max(200, SIM_BUDGET // n)
+    key = (tuple(atoms), n, trials)
+    hit = _SIM_CACHE.get(key)
+    if hit is not None:
+        return hit
+    if len(_SIM_CACHE) > 256:
+        _SIM_CACHE.clear()
     values = [v for v, _ in atoms]
     cum, acc = [], 0.0
     for _, p in atoms:
@@ -295,6 +378,7 @@ def simulate_batch(atoms: list[tuple[float, float]], n: int, trials: int | None 
             s += values[bisect.bisect_left(cum, rand() * top)]
         totals.append(s)
     totals.sort()
+    _SIM_CACHE[key] = totals
     return totals
 
 
@@ -343,7 +427,7 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
         live, avg = prices.get(iid, (0, 0))
         avg_q = r["eq"] / r["p"]
         rows.append({
-            "item_id": iid, "name": ITEM_NAMES.get(iid, f"#{iid}"), "prob": round(r["p"], 4),
+            "item_id": iid, "name": mat_name(iid), "prob": round(r["p"], 4),
             "qty_min": int(r["qmin"]), "qty_max": int(r["qmax"]), "avg_qty": round(avg_q, 2),
             "observed": int(r["seen"]),
             "live_c": int(live), "avg7d_c": int(avg), "net_c": int(round(net_live[iid])),
@@ -385,7 +469,7 @@ def observations_json() -> dict:
             out.append({"kind": kind, "kind_label": KIND_LABELS[kind], "ilvl_min": lo, "ilvl_max": hi,
                         "observed_n": m["n"], "observed_weight": round(m["w"], 3), "odds_source": m["source"]})
     return {"prior_strength": PRIOR_STRENGTH, "events_total": _OBS["events_total"],
-            "events_unclassified": _OBS["unclassified"], "bands": out}
+            "events_unclassified": _OBS["unclassified"], "events_rejected": _OBS.get("rejected", 0), "bands": out}
 
 
 def table_json() -> dict:

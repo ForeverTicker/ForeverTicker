@@ -45,11 +45,13 @@ local DEFAULTS = {
   blockBelowVendor = true,
   blockBelowCost = true,
   minimap = { angle = 215, hidden = false },
+  -- ONE sharing switch (shareData). The four legacy flags mirror it for companions older than alpha.63.
+  shareData = false,
+  sharePromptV2Seen = false,
   shareScans = false,
   shareTrades = false,
   shareDisenchants = false,
-  deNoticeSeen = false,
-  crowdPromptSeen = false,
+  shareGameData = false,
   localScan = { ts = 0, items = {} },
   scanHistory = {},
   lastSuccessScan = { ts = 0, count = 0 },
@@ -71,6 +73,50 @@ local function copyDefaults(dst, src)
     end
   end
 end
+
+-- Community sharing: one opt-in switch for everything (AH scans, your AH buys/sales, disenchant
+-- results, vendor sales, recipe colors, trainer and vendor lists). Plain-English list of every field:
+-- foreverticker.com/transparency
+local function ftSharing()
+  return ForeverTickerDB ~= nil and ForeverTickerDB.shareData == true
+end
+
+local function ftSetSharing(on)
+  local db = ForeverTickerDB
+  on = on and true or false
+  db.shareData = on
+  db.shareScans, db.shareTrades, db.shareDisenchants, db.shareGameData = on, on, on, on
+  db.shareDataReconfirm = nil
+  db.sharePromptV2Seen = true
+  if on then
+    db.crowdExport = db.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
+    if db.localScan and (db.localScan.ts or 0) > 0 then db.crowdExport.scanTs = db.localScan.ts end
+  else
+    -- Turning sharing off deletes everything still waiting to be uploaded
+    db.crowdExport = { scanTs = 0, trades = {}, disenchants = {} }
+    db.gdSeen = {}
+  end
+  if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+end
+
+-- Before alpha.63 there were four separate checkboxes. Players who had all four on keep sharing (and are
+-- shown the new summary once, since vendor sales are new); everyone else starts OFF and is asked once.
+local function ftMigrateSharing()
+  local db = ForeverTickerDB
+  if type(db) ~= "table" or db.shareData ~= nil then return end
+  if db.shareScans and db.shareTrades and db.shareDisenchants and db.shareGameData then
+    db.shareData = true
+    db.shareDataReconfirm = true
+  elseif db.shareScans ~= nil or db.shareTrades ~= nil then
+    db.shareData = false
+    db.shareScans, db.shareTrades, db.shareDisenchants, db.shareGameData = false, false, false, false
+    db.crowdExport = { scanTs = 0, trades = {}, disenchants = {} }
+    db.gdSeen = {}
+  end
+  db.crowdPromptSeen, db.deNoticeSeen, db.gdNoticeSeen = nil, nil, nil
+end
+
+local styleDarkFrame -- defined with the other UI helpers below; declared here so the sharing prompt can use it
 
 local function fmtGold(c)
   c = tonumber(c) or 0
@@ -495,7 +541,7 @@ local function installLossGuardHooks()
       if unitBuyout > 0 and not checkListingLossGuard(unitBuyout, locItemId) then
         return
       end
-      if ForeverTickerDB.shareTrades and itemLocation and C_Item and C_Item.GetItemID and unitBuyout > 0 then
+      if ftSharing() and itemLocation and C_Item and C_Item.GetItemID and unitBuyout > 0 then
         local okId, pid = pcall(C_Item.GetItemID, itemLocation)
         if okId and pid and queueAnonTrade then
           local gross = math.floor(unitBuyout * qty)
@@ -586,7 +632,7 @@ local function finishLocalScan()
     table.remove(ForeverTickerDB.scanHistory)
   end
   ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
-  if ForeverTickerDB.shareScans then
+  if ftSharing() then
     ForeverTickerDB.crowdExport.scanTs = scanNow
   else
     ForeverTickerDB.crowdExport.scanTs = 0
@@ -656,10 +702,10 @@ end
 -- Anonymous Crowd Trade Telemetry (ZERO character, guild, BattleTag, or account info stored)
 local pendingBuy = nil
 local loggedMailInvoices = {}
-local shareScanCbRef, shareTradeCbRef
+local shareScanCbRef
 
 function queueAnonTrade(eventType, itemId, qty, grossCopper, ahCutCopper, netCopper)
-  if not ForeverTickerDB.shareTrades then return end
+  if not ftSharing() then return end
   itemId = tonumber(itemId)
   qty = math.max(1, tonumber(qty) or 1)
   grossCopper = math.floor(tonumber(grossCopper) or 0)
@@ -679,7 +725,7 @@ function queueAnonTrade(eventType, itemId, qty, grossCopper, ahCutCopper, netCop
 end
 
 local function logMailSaleInvoice(mailIndex)
-  if not ForeverTickerDB.shareTrades or not GetInboxInvoiceInfo then return end
+  if not ftSharing() or not GetInboxInvoiceInfo then return end
   local invType, itemName, _, bid, buyout, deposit, consignment, _, _, _, count = GetInboxInvoiceInfo(mailIndex)
   if invType ~= "seller" or not itemName then return end
   local gross = tonumber(buyout) or tonumber(bid) or 0
@@ -726,7 +772,7 @@ local function installCrowdTradeHooks()
 
   if C_AuctionHouse and C_AuctionHouse.PostCommodity then
     hooksecurefunc(C_AuctionHouse, "PostCommodity", function(itemLocation, _, quantity, unitPrice)
-      if not ForeverTickerDB.shareTrades or not itemLocation or not C_Item or not C_Item.GetItemID then return end
+      if not ftSharing() or not itemLocation or not C_Item or not C_Item.GetItemID then return end
       local ok, itemId = pcall(C_Item.GetItemID, itemLocation)
       local qty = math.max(1, tonumber(quantity) or 1)
       local up = tonumber(unitPrice) or 0
@@ -750,7 +796,7 @@ local function installCrowdTradeHooks()
   end
 end
 
--- Anonymous Disenchant Result Logging (explicit opt-in: shareDisenchants)
+-- Anonymous Disenchant Result Logging (part of the one sharing switch: shareData)
 -- Passive only: notes which bag item a Disenchant cast targets, then reads the loot window it opens.
 -- Recorded: time, disenchanted item ID, enchanting material IDs + quantities. Nothing else — no names,
 -- no character/guild/account data. Never automates anything (Blizzard UI Add-On Policy compliant).
@@ -762,6 +808,16 @@ local FT_DE_MATS = {
   [10978]=true, [11084]=true, [11138]=true, [11139]=true, [11177]=true, [11178]=true,          -- shards
   [14343]=true, [14344]=true, [20725]=true,                                                    -- + Nexus
 }
+-- WoW Forever adds enchanting materials Classic doesn't have: accept any item the client classes as an
+-- enchanting trade good (item class 7 "Tradeskill", subclass 12 "Enchanting"), plus the Classic list.
+local function ftIsEnchantingMat(itemId)
+  if FT_DE_MATS[itemId] then return true end
+  local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if not fn then return false end
+  local ok, _, _, _, _, _, classID, subclassID = pcall(fn, itemId)
+  return ok and classID == 7 and subclassID == 12
+end
+
 local ftDeTarget = nil   -- { itemId, t } bag item picked while a spell was targeting
 local ftDeCast = nil     -- { itemId, t } successful Disenchant awaiting its loot window
 local ftDeSpellName = nil
@@ -798,7 +854,7 @@ local function ftBagItemId(bag, slot)
 end
 
 local function ftNoteTargetedBagItem(bag, slot)
-  if not ForeverTickerDB.shareDisenchants then return end
+  if not ftSharing() then return end
   if not (SpellIsTargeting and SpellIsTargeting()) then return end
   local id = ftBagItemId(bag, slot)
   if id then ftDeTarget = { itemId = id, t = GetTime() } end
@@ -820,7 +876,7 @@ local function ftQueueDisenchant(srcItemId, pairs_)
 end
 
 local function ftReadDisenchantLoot()
-  if not ftDeCast or not ForeverTickerDB.shareDisenchants then return end
+  if not ftDeCast or not ftSharing() then return end
   if (GetTime() - ftDeCast.t) > 6 then ftDeCast = nil return end
   local src = ftDeCast.itemId
   ftDeCast = nil   -- one loot window per cast (LOOT_READY and LOOT_OPENED may both fire)
@@ -837,7 +893,7 @@ local function ftReadDisenchantLoot()
     local matId = link and parseItemId(link)
     local _, _, qty = GetLootSlotInfo(slot)
     qty = tonumber(qty) or 0
-    if not matId or not FT_DE_MATS[matId] or qty < 1 or qty > 12 then return end
+    if not matId or not ftIsEnchantingMat(matId) or qty < 1 or qty > 12 then return end
     found[#found + 1] = { matId, qty }
   end
   if #found > 0 then ftQueueDisenchant(src, found) end
@@ -862,7 +918,7 @@ local function installDisenchantLogger()
   pcall(f.RegisterEvent, f, "LOOT_READY")
   pcall(f.RegisterEvent, f, "LOOT_OPENED")
   f:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
-    if not ForeverTickerDB or not ForeverTickerDB.shareDisenchants then return end
+    if not ftSharing() then return end
     local ok = pcall(function()
       if event == "UNIT_SPELLCAST_SENT" then
         -- args: unit, targetName, castGUID, spellID. Fallback when the bag hook missed the target.
@@ -890,73 +946,269 @@ local function installDisenchantLogger()
   end)
 end
 
-local function showDisenchantSharingNotice()
-  -- Existing opt-in users are NOT auto-enrolled in the new disenchant sharing; tell them once it exists.
-  if ForeverTickerDB.deNoticeSeen or ForeverTickerDB.shareDisenchants then return end
-  if not (ForeverTickerDB.shareScans or ForeverTickerDB.shareTrades) then return end
-  ForeverTickerDB.deNoticeSeen = true
-  print("|cff38bdf8ForeverTicker:|r New: you can anonymously share |cff4ade80disenchant results|r (item ID + materials only) to make DE odds accurate for WoW Forever. Enable it in /ft.")
+-- Anonymous WoW Forever Game-Data Logging (part of the one sharing switch: shareData)
+-- Blizzard's API doesn't publish these for WoW Forever, so opted-in players' own game windows supply them:
+--   * profession window: each recipe's difficulty color at your current skill (-> skill-up ranges)
+--   * trainer window: which recipes the trainer teaches, the skill needed and the training cost
+--   * vendor window: which items the vendor sells and the price
+-- Only game facts are recorded (profession, recipe/item, numbers). No character, guild, account or
+-- location data. Read-only: never clicks, buys or trains anything (Blizzard UI Add-On Policy compliant).
+local FT_GD_MAX_ROWS = 3000
+local FT_DIFFICULTY = { optimal = 0, medium = 1, easy = 2, trivial = 3 }
+
+local function ftGdClean(s)
+  s = tostring(s or "")
+  s = s:gsub('[,"{}\\%[%]]', ""):gsub("|", ""):gsub("%s+", " ")
+  return s:sub(1, 80)
 end
 
-local function showCrowdWelcomePrompt()
-  if ForeverTickerDB.crowdPromptSeen then return end
-  ForeverTickerDB.crowdPromptSeen = true
-  local wf = CreateFrame("Frame", "ForeverTickerWelcomeFrame", UIParent, "BackdropTemplate")
-  wf:SetFrameStrata("DIALOG")
-  wf:SetFrameLevel(125)
-  styleDarkFrame(wf, 490, 265, "Power Live Community Pricing")
-  tinsert(UISpecialFrames, "ForeverTickerWelcomeFrame")
+local function ftGdList(key)
+  ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
+  ForeverTickerDB.crowdExport[key] = ForeverTickerDB.crowdExport[key] or {}
+  return ForeverTickerDB.crowdExport[key]
+end
 
-  local body = wf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  body:SetPoint("TOPLEFT", 16, -42)
-  body:SetWidth(458)
-  body:SetJustifyH("LEFT")
-  body:SetText(
-    "|cfff59e0b100% Free  •  No Ads  •  No Cookies  •  No Tracking  •  No Logins|r\n\n"
-    .. "ForeverTicker is built by the community, for the community — with all the market math already done for you.\n\n"
-    .. "Opt in to anonymously share your AH scans and buys/sales so everyone can see |cff4ade80what's hot right now|r, "
-    .. "|cff4ade80what's actually making gold|r, and |cfff87171what's dropping over the last 7 days|r. "
-    .. "More players sharing means faster updates (down to every 15 minutes).\n\n"
-    .. "|cff38bdf8Sent (only if opted in):|r Item ID, Price, Qty, 5% AH Cut, Timestamp, and disenchant results (item ID + materials received).\n"
-    .. "|cfff87171Never Sent:|r Character names, guilds, BattleTags, account info, or IPs."
-  )
+local function ftGdPush(key, row)
+  local list = ftGdList(key)
+  table.insert(list, row)
+  while #list > FT_GD_MAX_ROWS do table.remove(list, 1) end
+end
 
-  local yesBtn = CreateFrame("Button", nil, wf, "UIPanelButtonTemplate")
-  yesBtn:SetSize(215, 26)
-  yesBtn:SetPoint("BOTTOMLEFT", 16, 16)
-  yesBtn:SetText("Yes — Share Anonymously")
-  yesBtn:SetScript("OnClick", function()
-    ForeverTickerDB.shareScans = true
-    ForeverTickerDB.shareTrades = true
-    ForeverTickerDB.shareDisenchants = true
-    ForeverTickerDB.deNoticeSeen = true
-    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
-    if ForeverTickerDB.localScan and (ForeverTickerDB.localScan.ts or 0) > 0 then
-      ForeverTickerDB.crowdExport.scanTs = ForeverTickerDB.localScan.ts
+-- Log a fact only when it changed since we last logged it (keeps uploads small)
+local function ftGdChanged(key, value)
+  ForeverTickerDB.gdSeen = ForeverTickerDB.gdSeen or {}
+  if ForeverTickerDB.gdSeen[key] == value then return false end
+  ForeverTickerDB.gdSeen[key] = value
+  return true
+end
+
+local function ftGdItemIdFromLink(link)
+  return link and parseItemId(link) or 0
+end
+
+local function ftReadProfessionWindow()
+  if not ftSharing() then return end
+  local now = time()
+  -- Modern profession UI (C_TradeSkillUI), used by WoW Forever's Professions window
+  if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo then
+    local okP, prof = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+    local profName = okP and type(prof) == "table" and prof.professionName
+    local skill = okP and type(prof) == "table" and tonumber(prof.skillLevel)
+    if (not profName or not skill) and C_TradeSkillUI.GetTradeSkillLine then
+      -- older clients return (name, rank, max); some return (skillLineID, name, rank, max)
+      local okL, a1, a2, a3 = pcall(C_TradeSkillUI.GetTradeSkillLine)
+      if okL then
+        if type(a1) == "number" then profName, skill = a2, tonumber(a3) else profName, skill = a1, tonumber(a2) end
+      end
     end
-    wf:Hide()
-    print("|cff4ade80ForeverTicker:|r Community sharing enabled (100% anonymous). Toggle anytime in /ft.")
-    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
-  end)
+    if profName and skill and skill > 0 then
+      local okIds, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
+      for _, rid in ipairs((okIds and ids) or {}) do
+        local okI, info = pcall(C_TradeSkillUI.GetRecipeInfo, rid)
+        if okI and type(info) == "table" and info.learned and info.name and info.relativeDifficulty ~= nil then
+          local color = tonumber(info.relativeDifficulty)
+          local outId = 0
+          if C_TradeSkillUI.GetRecipeItemLink then
+            local okLk, lk = pcall(C_TradeSkillUI.GetRecipeItemLink, rid)
+            if okLk then outId = ftGdItemIdFromLink(lk) end
+          end
+          if color and color >= 0 and color <= 3
+            and ftGdChanged("s:" .. profName .. ":" .. info.name, skill .. ":" .. color) then
+            ftGdPush("skillObs", { now, ftGdClean(profName), skill, outId, color, ftGdClean(info.name) })
+          end
+        end
+      end
+      return
+    end
+  end
+  -- Classic-style trade skill / craft windows
+  local function readLegacy(lineFn, numFn, infoFn, linkFn)
+    if not (lineFn and numFn and infoFn) then return end
+    local okL, profName, skill = pcall(lineFn)
+    skill = tonumber(skill)
+    if not okL or not profName or profName == "UNKNOWN" or not skill or skill < 1 then return end
+    local okN, n = pcall(numFn)
+    for i = 1, (okN and tonumber(n)) or 0 do
+      local okI, name, kind = pcall(infoFn, i)
+      local color = okI and FT_DIFFICULTY[kind or ""]
+      if color and name then
+        local outId = 0
+        if linkFn then
+          local okLk, lk = pcall(linkFn, i)
+          if okLk then outId = ftGdItemIdFromLink(lk) end
+        end
+        if ftGdChanged("s:" .. profName .. ":" .. name, skill .. ":" .. color) then
+          ftGdPush("skillObs", { now, ftGdClean(profName), skill, outId, color, ftGdClean(name) })
+        end
+      end
+    end
+  end
+  readLegacy(GetTradeSkillLine, GetNumTradeSkills, function(i)
+    local name, kind = GetTradeSkillInfo(i)
+    return name, kind
+  end, GetTradeSkillItemLink)
+  readLegacy(GetCraftDisplaySkillLine, GetNumCrafts, function(i)
+    local name, _, kind = GetCraftInfo(i)
+    return name, kind
+  end, nil)
+end
 
-  local noBtn = CreateFrame("Button", nil, wf, "UIPanelButtonTemplate")
-  noBtn:SetSize(205, 26)
-  noBtn:SetPoint("BOTTOMRIGHT", -16, 16)
-  noBtn:SetText("Keep Local Only")
-  noBtn:SetScript("OnClick", function()
-    ForeverTickerDB.shareScans = false
-    ForeverTickerDB.shareTrades = false
-    ForeverTickerDB.shareDisenchants = false
-    ForeverTickerDB.deNoticeSeen = true
-    ForeverTickerDB.crowdExport = { scanTs = 0, trades = {}, disenchants = {} }
-    wf:Hide()
-    print("|cff94a3b8ForeverTicker:|r Staying local-only. You can opt into anonymous sharing anytime in /ft.")
-    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+local function ftReadTrainerWindow()
+  if not ftSharing() or not GetNumTrainerServices or not GetTrainerServiceInfo then return end
+  local now = time()
+  local okN, n = pcall(GetNumTrainerServices)
+  for i = 1, (okN and tonumber(n)) or 0 do
+    local okI, name, _, category = pcall(GetTrainerServiceInfo, i)
+    if okI and name and category ~= "header" then
+      local okR, skillName, skillRank = false, nil, nil
+      if GetTrainerServiceSkillReq then okR, skillName, skillRank = pcall(GetTrainerServiceSkillReq, i) end
+      local okC, cost = false, 0
+      if GetTrainerServiceCost then okC, cost = pcall(GetTrainerServiceCost, i) end
+      cost = (okC and tonumber(cost)) or 0
+      skillRank = tonumber(skillRank)
+      -- Only profession recipes (they carry a profession skill requirement); class spells are skipped
+      if okR and skillName and skillName ~= "" and skillRank then
+        if ftGdChanged("t:" .. skillName .. ":" .. name, skillRank .. ":" .. cost) then
+          ftGdPush("trainerObs", { now, ftGdClean(skillName), skillRank, cost, ftGdClean(name) })
+        end
+      end
+    end
+  end
+end
+
+local function ftReadVendorWindow()
+  if not ftSharing() or not GetMerchantNumItems or not GetMerchantItemInfo then return end
+  local now = time()
+  local okN, n = pcall(GetMerchantNumItems)
+  for i = 1, (okN and tonumber(n)) or 0 do
+    local okI, _, _, price, stack, numAvailable = pcall(GetMerchantItemInfo, i)
+    local itemId = nil
+    if GetMerchantItemID then
+      local okId, id = pcall(GetMerchantItemID, i)
+      if okId then itemId = id end
+    end
+    if not itemId and GetMerchantItemLink then
+      local okLk, lk = pcall(GetMerchantItemLink, i)
+      if okLk then itemId = ftGdItemIdFromLink(lk) end
+    end
+    -- Skip items that cost tokens/items/currency instead of (or as well as) gold
+    local extra = 0
+    if GetMerchantItemCostInfo then
+      local okX, x = pcall(GetMerchantItemCostInfo, i)
+      extra = (okX and tonumber(x)) or 0
+    end
+    price, stack, numAvailable = tonumber(price), tonumber(stack), tonumber(numAvailable)
+    if okI and itemId and itemId > 0 and price and price > 0 and extra == 0 then
+      stack = (stack and stack > 0) and stack or 1
+      local limited = (numAvailable and numAvailable >= 0) and 1 or 0
+      if ftGdChanged("v:" .. itemId, price .. ":" .. stack .. ":" .. limited) then
+        ftGdPush("vendorObs", { now, itemId, price, stack, limited })
+      end
+    end
+  end
+end
+
+-- Vendor sales ("vendor rate"): items you sell to a vendor, confirmed by the gold you receive.
+-- Row: { ts, itemId, qty, unit sell price in copper }. Only right-click selling with a vendor open is seen.
+-- Not logged while shareDataReconfirm is set (players migrated from the old checkboxes who haven't seen
+-- the new summary yet), because vendor sales are new in alpha.63.
+local ftMerchantOpen, ftLastMoney = false, nil
+local ftVendorPending = {}
+local ftLastSellKey, ftLastSellAt = nil, 0
+
+local function ftNoteVendorSale(bag, slot)
+  if not ftMerchantOpen or not ftSharing() or ForeverTickerDB.shareDataReconfirm then return end
+  bag, slot = tonumber(bag), tonumber(slot)
+  if not bag or not slot then return end
+  -- Some clients route the global UseContainerItem through C_Container: count one click once
+  local key, now = bag .. ":" .. slot, GetTime()
+  if key == ftLastSellKey and (now - ftLastSellAt) < 0.2 then return end
+  ftLastSellKey, ftLastSellAt = key, now
+
+  local itemId, qty, noValue
+  if C_Container and C_Container.GetContainerItemInfo then
+    local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+    if ok and type(info) == "table" then itemId, qty, noValue = info.itemID, info.stackCount, info.hasNoValue end
+  elseif GetContainerItemInfo then
+    local ok, _, c, _, _, _, _, _, _, nv, id = pcall(GetContainerItemInfo, bag, slot)
+    if ok then itemId, qty, noValue = id, c, nv end
+  end
+  itemId, qty = tonumber(itemId), tonumber(qty)
+  if not itemId or itemId <= 0 or not qty or qty <= 0 or noValue then return end
+  local unit = tonumber((select(11, GetItemInfo(itemId))))
+  if not unit or unit <= 0 then return end
+  table.insert(ftVendorPending, { at = now, ts = time(), itemId = itemId, qty = qty, total = unit * qty, unit = unit })
+end
+
+-- Gold went up while sales were pending: record the sales it pays for (oldest first)
+local function ftConfirmVendorSales()
+  local money = GetMoney and GetMoney() or 0
+  local gained = money - (ftLastMoney or money)
+  ftLastMoney = money
+  if #ftVendorPending == 0 then return end
+  local now = GetTime()
+  local keep = {}
+  for _, p in ipairs(ftVendorPending) do
+    if gained >= p.total and gained > 0 then
+      gained = gained - p.total
+      ftGdPush("vendorSales", { p.ts, p.itemId, p.qty, p.unit })
+    elseif now - p.at < 5 then
+      table.insert(keep, p)
+    end
+  end
+  ftVendorPending = keep
+end
+
+local function installVendorSaleLogger()
+  if _G._ftVendorSaleInstalled then return end
+  _G._ftVendorSaleInstalled = true
+  if C_Container and C_Container.UseContainerItem then hooksecurefunc(C_Container, "UseContainerItem", ftNoteVendorSale) end
+  if UseContainerItem then hooksecurefunc("UseContainerItem", ftNoteVendorSale) end
+  local f = CreateFrame("Frame")
+  for _, ev in ipairs({ "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_MONEY" }) do pcall(f.RegisterEvent, f, ev) end
+  f:SetScript("OnEvent", function(_, event)
+    if event == "MERCHANT_SHOW" then
+      ftMerchantOpen, ftLastMoney, ftVendorPending = true, GetMoney and GetMoney() or 0, {}
+    elseif event == "MERCHANT_CLOSED" then
+      ftMerchantOpen = false
+    elseif event == "PLAYER_MONEY" then
+      pcall(ftConfirmVendorSales)
+    end
+  end)
+end
+
+local function installGameDataLogger()
+  if _G._ftGdLoggerInstalled then return end
+  _G._ftGdLoggerInstalled = true
+  local f = CreateFrame("Frame")
+  for _, ev in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE", "CRAFT_SHOW",
+      "CRAFT_UPDATE", "SKILL_LINES_CHANGED", "TRAINER_SHOW", "TRAINER_UPDATE", "MERCHANT_SHOW", "MERCHANT_UPDATE" }) do
+    pcall(f.RegisterEvent, f, ev)
+  end
+  local pending = {}
+  local function later(key, fn)
+    -- windows fire several update events in a row; read once, shortly after the last one
+    if pending[key] then return end
+    pending[key] = true
+    C_Timer.After(0.75, function()
+      pending[key] = nil
+      pcall(fn)
+    end)
+  end
+  f:SetScript("OnEvent", function(_, event)
+    if not ftSharing() then return end
+    if event:find("^TRADE_SKILL") or event:find("^CRAFT") or event == "SKILL_LINES_CHANGED" then
+      later("prof", ftReadProfessionWindow)
+    elseif event:find("^TRAINER") then
+      later("trainer", ftReadTrainerWindow)
+    elseif event:find("^MERCHANT") then
+      later("vendor", ftReadVendorWindow)
+    end
   end)
 end
 
 -- Dark UI helpers
-local function styleDarkFrame(f, w, h, title)
+function styleDarkFrame(f, w, h, title)
   f:SetSize(w, h)
   f:SetPoint("CENTER")
   f:SetMovable(true)
@@ -997,6 +1249,58 @@ local function styleDarkFrame(f, w, h, title)
   closeBtn:SetScript("OnClick", function() f:Hide() end)
 
   return f
+end
+
+-- One-time prompt: the single sharing switch, in plain English. Shown to new players and, once, to everyone
+-- who used the old four checkboxes (alpha.63 merged them and added vendor sales).
+local function showSharingPrompt()
+  local db = ForeverTickerDB
+  if db.sharePromptV2Seen then return end
+  db.sharePromptV2Seen = true
+  local wf = CreateFrame("Frame", "ForeverTickerWelcomeFrame", UIParent, "BackdropTemplate")
+  wf:SetFrameStrata("DIALOG")
+  wf:SetFrameLevel(125)
+  styleDarkFrame(wf, 520, 360, "Help build a live WoW Forever market")
+  tinsert(UISpecialFrames, "ForeverTickerWelcomeFrame")
+
+  local body = wf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  body:SetPoint("TOPLEFT", 16, -42)
+  body:SetWidth(488)
+  body:SetJustifyH("LEFT")
+  body:SetText(
+    "|cfff59e0bFree  •  No ads  •  No accounts  •  Off unless you say yes|r\n\n"
+    .. "One switch shares what you see in game, anonymously, so prices update like a live stock ticker instead of once an hour:\n\n"
+    .. "|cff38bdf8•|r |cffe2e8f0AH prices you scan|r  → live prices between Blizzard's hourly snapshots\n"
+    .. "|cff38bdf8•|r |cffe2e8f0Your AH buys & sales|r  → real sale prices and how fast items sell\n"
+    .. "|cff38bdf8•|r |cffe2e8f0Items you sell to vendors|r  → a \"vendor rate\": how much of each item leaves the game\n"
+    .. "|cff38bdf8•|r |cffe2e8f0Disenchant results|r  → real WoW Forever disenchant odds\n"
+    .. "|cff38bdf8•|r |cffe2e8f0Recipe colors, trainer & vendor lists|r  → accurate leveling guides and costs\n\n"
+    .. "Each entry is just an item or recipe, a number (price, quantity, skill) and the time.\n"
+    .. "|cfff87171Never shared:|r character, guild or account names, BattleTag, your gold, chat, location, or your IP.\n\n"
+    .. "Every field, and why: |cff38bdf8foreverticker.com/transparency|r   •   Change anytime in |cff38bdf8/ft|r"
+  )
+
+  local yesBtn = CreateFrame("Button", nil, wf, "UIPanelButtonTemplate")
+  yesBtn:SetSize(235, 26)
+  yesBtn:SetPoint("BOTTOMLEFT", 16, 16)
+  yesBtn:SetText("Yes, share anonymously")
+  yesBtn:SetScript("OnClick", function()
+    ftSetSharing(true)
+    wf:Hide()
+    print("|cff4ade80ForeverTicker:|r Anonymous sharing ON. Thank you! Turn it off anytime in /ft.")
+  end)
+
+  local noBtn = CreateFrame("Button", nil, wf, "UIPanelButtonTemplate")
+  noBtn:SetSize(235, 26)
+  noBtn:SetPoint("BOTTOMRIGHT", -16, 16)
+  noBtn:SetText("No, keep everything local")
+  noBtn:SetScript("OnClick", function()
+    ftSetSharing(false)
+    wf:Hide()
+    print("|cff94a3b8ForeverTicker:|r Sharing OFF. Nothing leaves your PC. You can turn it on anytime in /ft.")
+  end)
+  -- Closing with X / Escape changes nothing. Players migrated with sharing on keep sharing what they agreed to
+  -- before; vendor sales (new) stay off for them until they press Yes here or toggle the switch in /ft.
 end
 
 local settingsFrame, guideFrame
@@ -1183,41 +1487,19 @@ local function buildSettingsFrame()
 
   -- Group 0: Community Crowdsourcing (Explicit Opt-In)
   addSectionHeader("Community Crowdsourcing (Opt-In & 100% Anonymous)")
-  shareScanCbRef = addCheckbox(0, y, "Share AH Scans (live 15m prices + 24h/3d/7d/30d)", function() return ForeverTickerDB.shareScans end, function(v)
-    ForeverTickerDB.shareScans = v
-    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
-    if v and ForeverTickerDB.localScan and (ForeverTickerDB.localScan.ts or 0) > 0 then
-      ForeverTickerDB.crowdExport.scanTs = ForeverTickerDB.localScan.ts
-    elseif not v then
-      ForeverTickerDB.crowdExport.scanTs = 0
-    end
-    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
-  end)
-  shareTradeCbRef = addCheckbox(285, y, "Share Buys & Sales (5% cut + velocity)", function() return ForeverTickerDB.shareTrades end, function(v)
-    ForeverTickerDB.shareTrades = v
-    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {} }
-    if not v then
-      ForeverTickerDB.crowdExport.trades = {}
-    end
-    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
-  end)
-  y = y - 22
-  addCheckbox(0, y, "Share Disenchant Results (makes DE odds accurate for Forever)", function() return ForeverTickerDB.shareDisenchants end, function(v)
-    ForeverTickerDB.shareDisenchants = v
-    ForeverTickerDB.deNoticeSeen = true
-    ForeverTickerDB.crowdExport = ForeverTickerDB.crowdExport or { scanTs = 0, trades = {}, disenchants = {} }
-    if not v then
-      ForeverTickerDB.crowdExport.disenchants = {}
-    end
-    if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
+  shareScanCbRef = addCheckbox(0, y, "Share anonymous market & game data (one switch for everything)", ftSharing, function(v)
+    ftSetSharing(v)
+    print(v and "|cff4ade80ForeverTicker:|r Anonymous sharing ON." or "|cff94a3b8ForeverTicker:|r Sharing OFF. Anything waiting to upload was deleted.")
   end)
   y = y - 22
   local privNote = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   privNote:SetPoint("TOPLEFT", 4, y)
   privNote:SetWidth(520)
   privNote:SetJustifyH("LEFT")
-  privNote:SetText("|cff4ade80No Ads • No Cookies • No Tracking • No Logins.|r Only Item ID, Price, Qty, 5% Cut & Timestamp (plus disenchanted item ID & materials, if enabled) are queued. Unchecking clears queued data immediately.")
-  y = y - 34
+  privNote:SetText("Shares: AH prices you scan, your AH buys & sales, disenchant results, items you sell to vendors, and recipe colors / trainer / vendor lists you open. "
+    .. "|cfff87171Never:|r names, guild, account, BattleTag, gold, chat, location or IP. "
+    .. "Full plain-English list: |cff38bdf8foreverticker.com/transparency|r. Turning it off deletes anything not yet uploaded.")
+  y = y - 48
 
   -- Group 1: Loss-Prevention Fail-Safes
   addSectionHeader("Loss-Prevention Fail-Safes")
@@ -1275,8 +1557,7 @@ local function buildSettingsFrame()
   statusFs:SetJustifyH("LEFT")
 
   ForeverTicker_RefreshUI = function()
-    if shareScanCbRef then shareScanCbRef:SetChecked(ForeverTickerDB.shareScans and true or false) end
-    if shareTradeCbRef then shareTradeCbRef:SetChecked(ForeverTickerDB.shareTrades and true or false) end
+    if shareScanCbRef then shareScanCbRef:SetChecked(ftSharing()) end
     if ForeverTickerDB and ForeverTickerDB.localScan and ForeverTickerDB.localScan.items then
   ftRecordGoodScan(ForeverTickerDB.localScan.ts, ForeverTickerDB.localScan.items)
 end
@@ -1302,7 +1583,7 @@ if ForeverTickerDB and ForeverTickerDB.scanHistory then
   end
 end
 statusFs:SetText(string.format(
-      "|cfff59e0bData & Crowd Status|r\nSynced Realm: |cffe2e8f0%s|r (%s)  •  Local Scan: |cff38bdf8%d items|r (%s)  •  Last Good Scan: |cff4ade80%s|r\nSharing: %s  •  Queued Anon Trades: |cff4ade80%d|r\nCommands: |cff38bdf8/ft|r (settings)  •  |cff38bdf8/ft guide|r (1–300 routes)  •  |cff38bdf8/ft scan|r",
+      "|cfff59e0bData & Crowd Status|r\nSynced Realm: |cffe2e8f0%s|r (%s)  •  Local Scan: |cff38bdf8%d items|r (%s)  •  Last Good Scan: |cff4ade80%s|r\nSharing: %s  •  Waiting to upload: |cff4ade80%d|r\nCommands: |cff38bdf8/ft|r (settings)  •  |cff38bdf8/ft guide|r (1–300 routes)  •  |cff38bdf8/ft scan|r",
       (d and d.house_name) or "None",
       fmtAge(d and d.updated),
       lCnt,
@@ -1310,8 +1591,14 @@ statusFs:SetText(string.format(
       ((ForeverTickerDB.lastSuccessScan and ForeverTickerDB.lastSuccessScan.ts or 0) > 0)
         and (fmtAge(ForeverTickerDB.lastSuccessScan.ts) .. " (" .. tostring(ForeverTickerDB.lastSuccessScan.count or 0) .. " items)")
         or "Never",
-      (ForeverTickerDB.shareScans or ForeverTickerDB.shareTrades) and "|cff4ade80Opted In (Anonymous)|r" or "|cff94a3b8Local Only|r",
-      (ForeverTickerDB.crowdExport and ForeverTickerDB.crowdExport.trades and #ForeverTickerDB.crowdExport.trades) or 0
+      ftSharing() and "|cff4ade80On (Anonymous)|r" or "|cff94a3b8Off (Local Only)|r",
+      (function()
+        local n, ce = 0, ForeverTickerDB.crowdExport or {}
+        for _, k in ipairs({ "trades", "disenchants", "skillObs", "trainerObs", "vendorObs", "vendorSales" }) do
+          n = n + ((type(ce[k]) == "table") and #ce[k] or 0)
+        end
+        return n
+      end)()
     ))
   end
 
@@ -1519,6 +1806,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "ADDON_LOADED" and arg1 == ADDON_NAME then
     if ForeverTickerGuideFrame then ForeverTickerGuideFrame:Hide() end
     if ForeverTickerHubFrame then ForeverTickerHubFrame:Hide() end
+    ftMigrateSharing()
     copyDefaults(ForeverTickerDB, DEFAULTS)
     hookTooltip(GameTooltip)
     hookTooltip(ItemRefTooltip)
@@ -1540,6 +1828,8 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
     installLossGuardHooks()
     installCrowdTradeHooks()
     pcall(installDisenchantLogger)
+    pcall(installGameDataLogger)
+    pcall(installVendorSaleLogger)
     buildMinimapButton()
     if AuctionHouseFrame then
       AuctionHouseFrame:HookScript("OnShow", function()
@@ -1563,8 +1853,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
     if ahTabBtn then ahTabBtn:Hide() end
     if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
   elseif event == "PLAYER_LOGIN" then
-    C_Timer.After(4, showCrowdWelcomePrompt)
-    C_Timer.After(8, function() pcall(showDisenchantSharingNotice) end)
+    C_Timer.After(4, function() pcall(showSharingPrompt) end)
   elseif (event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "ITEM_PURCHASED") and pendingBuy then
     if (time() - (pendingBuy.ts or 0)) <= 15 then
       queueAnonTrade("buy", pendingBuy.itemId, pendingBuy.qty, pendingBuy.gross, 0, pendingBuy.gross)
