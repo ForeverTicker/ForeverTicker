@@ -140,3 +140,31 @@ def test_forever_first_prior_weight():
     assert disenchant.PRIOR_STRENGTH == 20
     w80 = 80 / (disenchant.PRIOR_STRENGTH + 80)
     assert w80 >= disenchant.FOREVER_TRUST_WEIGHT     # 80 logged DEs -> labelled "Forever data"
+
+
+def test_vendor_sale_rows_parse_strictly():
+    import forever_obs
+    assert forever_obs.parse_row(["vsale", NOW, 2589, 20, 13], NOW) == ("forever_vendor_sales", (2589, 20, 13, NOW))
+    assert forever_obs.parse_row(["vsale", NOW, 2589, 0, 13], NOW) is None        # no quantity
+    assert forever_obs.parse_row(["vsale", NOW, 2589, 20, 0], NOW) is None        # no price
+    assert forever_obs.parse_row(["vsale", NOW, 2589, 20], NOW) is None           # missing field
+    assert forever_obs.parse_row(["vsale", NOW, "x", 20, 13], NOW) is None        # not a number
+
+
+def test_vendor_rate_from_uploads(db):
+    import forever_obs
+    import api  # noqa: F401
+    db.execute("DELETE FROM forever_vendor_sales")
+    db.commit()
+    _upload([["vsale", NOW - 100, 2589, 20, 13], ["vsale", NOW - 50, 2589, 15, 13]], ip="198.51.100.10")
+    _upload([["vsale", NOW - 40, 2589, 35, 13]], ip="198.51.100.11")
+    _upload([["vsale", NOW - 30, 2589, 999, 5000]], ip="198.51.100.12")   # wrong sell price: ignored
+    rate = forever_obs.vendor_rate(db, HOUSE, 2589, NOW)
+    assert rate["units_7d"] == 70 and rate["sales_7d"] == 3
+    assert rate["reporters_7d"] == 2 and rate["unit_sell_c"] == 13
+    assert rate["units_per_day"] == 10.0
+    # stored rows carry the realm, never an IP
+    cols = [r[1] for r in db.execute("PRAGMA table_info(forever_vendor_sales)")]
+    assert "ip" not in " ".join(cols).lower()
+    db.execute("DELETE FROM forever_vendor_sales")
+    db.commit()

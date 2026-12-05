@@ -315,6 +315,10 @@ def recompute_crowd_rollups(
         updated += 1
 
     conn.execute("DELETE FROM crowd_scans WHERE scanned_at < ?", (now - 35 * 86400,))
+    try:  # raw vendor sales: only the last week feeds the vendor rate; keep 35 days like scans
+        conn.execute("DELETE FROM forever_vendor_sales WHERE obs_ts < ?", (now - 35 * 86400,))
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     return updated
 
@@ -447,7 +451,8 @@ def register_crowd_routes(app, get_db, houses) -> None:
                     new_src_ids.add(src)
                     new_src_ids.update(m for m, _q in pairs)  # fetch Forever meta for new materials too
 
-            gd_saved = forever_obs.store_rows(conn, payload.game_data, contrib_hash, now) if payload.game_data else 0
+            gd_saved = (forever_obs.store_rows(conn, payload.game_data, contrib_hash, now, house_id=payload.house_id)
+                        if payload.game_data else 0)
 
             conn.commit()
             rolled = recompute_crowd_rollups(conn, payload.house_id, touched_items) if touched_items else 0
@@ -486,7 +491,9 @@ def register_crowd_routes(app, get_db, houses) -> None:
                 "SELECT * FROM crowd_item_stats WHERE house_id = ? AND item_id = ?",
                 (house_id, item_id),
             ).fetchone()
-            return dict(r) if r else {"house_id": house_id, "item_id": item_id, "found": False}
+            out = dict(r) if r else {"house_id": house_id, "item_id": item_id, "found": False}
+            out["vendor_rate"] = forever_obs.vendor_rate(conn, house_id, item_id)
+            return out
         finally:
             conn.close()
 

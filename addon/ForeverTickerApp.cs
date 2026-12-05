@@ -143,10 +143,12 @@ namespace ForeverTickerSync {
             }
 
             string clean = StripComments(raw);
-            res.ShareScans = ReadBool(clean, "shareScans");
-            res.ShareTrades = ReadBool(clean, "shareTrades");
-            res.ShareDisenchants = ReadBool(clean, "shareDisenchants");
-            res.ShareGameData = ReadBool(clean, "shareGameData");
+            // alpha.63+: one switch (shareData). Older addons wrote four separate flags.
+            bool shareAll = ReadBool(clean, "shareData");
+            res.ShareScans = shareAll || ReadBool(clean, "shareScans");
+            res.ShareTrades = shareAll || ReadBool(clean, "shareTrades");
+            res.ShareDisenchants = shareAll || ReadBool(clean, "shareDisenchants");
+            res.ShareGameData = shareAll || ReadBool(clean, "shareGameData");
             if (!res.ShareScans && !res.ShareTrades && !res.ShareDisenchants && !res.ShareGameData) return res;
 
             string exportBlock = ExtractTableBlock(clean, "crowdExport");
@@ -238,10 +240,12 @@ namespace ForeverTickerSync {
             }
 
             if (res.ShareGameData && exportBlock != null) {
-                // {ts, profession, skill, outItemId, color, recipe} / {ts, profession, reqSkill, cost, recipe} / {ts, itemId, price, stack, limited}
+                // {ts, profession, skill, outItemId, color, recipe} / {ts, profession, reqSkill, cost, recipe} / {ts, itemId, price, stack, limited} / {ts, itemId, qty, unitSell}
                 ParseGameData(exportBlock, "skillObs", "skill", 6, lastGdTs, res.GameData);
                 ParseGameData(exportBlock, "trainerObs", "trainer", 5, lastGdTs, res.GameData);
                 ParseGameData(exportBlock, "vendorObs", "vendor", 5, lastGdTs, res.GameData);
+                // {ts, itemId, qty, unitSellCopper}: items sold to a vendor ("vendor rate")
+                ParseGameData(exportBlock, "vendorSales", "vsale", 4, lastGdTs, res.GameData);
             }
 
             return res;
@@ -1224,9 +1228,9 @@ namespace ForeverTickerSync {
                                 try {
                                     var parsed = LuaSavedVarsParser.ParseFile(svPath, prevScanTs, prevTradeTs, prevDeTs, prevGdTs);
                                     if (!parsed.ShareScans && !parsed.ShareTrades && !parsed.ShareDisenchants && !parsed.ShareGameData) {
-                                        crowdSummary = "  •  Crowd: opt-in OFF in WoW (/ft)";
+                                        crowdSummary = "  •  Sharing is OFF in WoW (/ft)";
                                     } else if (parsed.Scans.Count > 0 || parsed.Trades.Count > 0 || parsed.Disenchants.Count > 0 || parsed.GameData.Count > 0) {
-                                        SetStatus("Sharing anonymous AH data (" + parsed.Scans.Count + " scans, " + parsed.Trades.Count + " trades, " + parsed.Disenchants.Count + " DEs)...", AccentCyan);
+                                        SetStatus("Sharing anonymous data (" + parsed.Scans.Count + " scans, " + parsed.Trades.Count + " trades, " + parsed.Disenchants.Count + " DEs, " + parsed.GameData.Count + " game facts)...", AccentCyan);
                                         string json = LuaSavedVarsParser.BuildUploadJson(houseId, parsed);
                                         byte[] bodyBytes = Encoding.UTF8.GetBytes(json);
                                         var req = (HttpWebRequest)WebRequest.Create("https://foreverticker.com/api/crowd/upload");

@@ -95,7 +95,7 @@ ForeverTicker is engineered to be 100% compliant with Blizzard's UI Add-On Devel
 
 #### 3. Zero Tracking & Opt-In Data Sharing
 - **No Third-Party Analytics or Trackers:** No Google Analytics, no Meta pixels, no third-party ad networks. The server keeps its own request logs with salted, daily-rotating IP hashes for 30 days (see [PRIVACY.md](PRIVACY.md)).
-- **Off by Default:** Crowd scan sharing (`shareScans`) and trade sharing (`shareTrades`) are disabled by default. Nothing leaves your PC unless you deliberately turn it on.
+- **Off by Default, One Switch:** All community sharing (AH scans, your AH buys/sales, vendor sales, disenchant results, recipe colors, trainer and vendor lists) sits behind one switch (`shareData`), off by default. Nothing leaves your PC unless you deliberately turn it on. Every field, and why it's collected, is listed in [PRIVACY.md](PRIVACY.md) and at foreverticker.com/transparency.
 - **Zero Personal Data:** BattleTags, character names, account names, guild rosters, gold balances, and local Windows folder paths are never collected or transmitted.
 
 ---

@@ -1,23 +1,39 @@
 # ForeverTicker Privacy Policy
 
-ForeverTicker collects as little data as possible. There are no ads, no third-party analytics, and no user accounts or registration required.
+ForeverTicker collects as little data as possible. There are no ads, no third-party analytics, and no user accounts or registration.
 
 ## 1. Market Data Sources
-- **Scheduled External Feeds:** Server economy baselines are populated at intervals using the official **Blizzard Auction House API** and **TradeSkillMaster (TSM)** pricing feeds.
-- **Opt-In Community Crowd Data:** When players explicitly enable sharing, anonymized AH scan snapshots and realized buy/sold trade prices supplement those scheduled dumps to provide fresher market data between external intervals. Players can separately opt in to sharing **disenchant results** (which item was disenchanted and which enchanting materials it gave), used only to make disenchant odds accurate for WoW Forever. A third, separate opt-in shares **WoW Forever game data** that Blizzard doesn't publish: each recipe's difficulty color at your current profession skill, which recipes a profession trainer teaches (skill needed and training cost), and which items a vendor sells (price and whether stock is limited). It's used only to make leveling guides and crafting costs accurate for WoW Forever.
+- **Scheduled feeds:** the official **Blizzard Auction House API** (WoW Forever namespaces) and **TradeSkillMaster (TSM)** WoW Forever price feeds.
+- **Community sharing (opt-in, one switch):** players who turn on "Share anonymous market & game data" supply what they see in game, so the market can update like a live ticker between the scheduled feeds. Section 3 lists every field.
 
 ## 2. Website (`foreverticker.com`)
-- **Stored:** First-party request logs for visitor counts, the "Trending" bar, and abuse prevention: time, page path and query, house/item viewed, and browser user agent. Instead of your IP address, each row stores a hash of your IP mixed with a secret salt and the current date, so the same visitor can't be linked across days and the IP can't be recovered from the logs. These logs are deleted after 30 days. Cloudflare sits in front of the site for DDoS protection and caching.
-- **Not collected:** No advertising cookies, cross-site tracking, registration profiles, or data selling.
+- **Stored:** first-party request logs for visitor counts, the "Trending" bar, and abuse prevention: time, page path and query, house/item viewed, and browser user agent. Instead of your IP address, each row stores a hash of your IP mixed with a secret salt and the current date, so the same visitor can't be linked across days and the IP can't be recovered. Deleted after 30 days. Cloudflare sits in front of the site for DDoS protection and caching.
+- **Not collected:** advertising cookies, cross-site tracking, profiles, or data selling.
 
-## 3. WoW AddOn (`ForeverTicker`)
-- Local AH scan prices and tooltip settings stay on your PC inside `WTF\Account\<ACCOUNT>\SavedVariables\ForeverTicker.lua`.
-- **Crowd sharing is OFF by default** (`shareScans = false`, `shareTrades = false`, `shareDisenchants = false`). Nothing leaves your PC unless you explicitly opt in inside `/ft` and run the companion app.
+## 3. WoW AddOn and Companion App: Community Sharing
+Sharing is **off by default**. There is one switch, shown once in a first-time prompt and always in `/ft` (`shareData` in SavedVariables). Nothing leaves your PC unless it is on **and** the companion app (`ForeverTicker.exe`) is running.
 
-## 4. Optional Companion App (`ForeverTicker.exe`)
-- **File access:** Only reads `SavedVariables\ForeverTicker.lua` (when opt-in sharing is ON) and writes `Data.lua`, `Core.lua`, `ForeverTicker.toc`, and `icon.tga` inside `Interface\AddOns\ForeverTicker\`.
-- **Sent when opt-in sharing is ON:** Realm/faction ID, scan timestamp, item IDs, lowest/median copper prices, quantities, and (if enabled) realized buy/sold trade copper totals, and (if disenchant sharing is enabled) cast timestamp, the disenchanted item's ID, and the enchanting material IDs + quantities received, and (if game-data sharing is enabled) profession name, your skill number in it, recipe names and their colors, trainer recipe names with skill requirement and cost, and vendor item IDs with price, stack size and a limited-stock flag. No character names, guilds, locations, NPC names, or loot from any other source.
-- **NEVER sent:** BattleTags, account names, character names, guild names, chat logs, inventory, gold balances, or Windows usernames/paths.
+When it is on, the companion uploads these, and only these:
 
-## 5. Abuse Prevention
-To prevent spam or price poisoning, crowd uploads are rate-limited using a one-way hash of the connecting IP mixed with a random secret that exists only in server memory and is replaced every day, so stored hashes can't be reversed. Raw IP addresses are never stored with market rows. Crowd prices shown to players are medians across at least two contributors, and uploads far from the official Blizzard AH price are discarded.
+| What | Exactly what is sent | Why, and what we do with it |
+|---|---|---|
+| AH prices you scan | Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time | Live prices between Blizzard's hourly snapshots; combined across players (medians) into 15-minute, 24h, 3d, 7d and 30d prices. |
+| Your AH buys, sales and posts | Buy / sell / post, item ID, quantity, price per unit, total, 5% AH cut, amount received, time | Real sale prices and the "sold per day" sell rate: profit after the AH cut, slow-seller warnings, and how many crafts the leveling guide expects you can resell. |
+| Items you sell to vendors | Item ID, quantity, vendor sell price per unit, time | The **vendor rate**: units of each item vendored per day on a realm, next to the AH sell rate. Shows supply leaving the game, which items aren't worth posting, and confirms WoW Forever vendor prices. |
+| Disenchant results | Disenchanted item ID, materials received and quantities, time | Real WoW Forever disenchant odds, replacing the Classic stand-in odds. |
+| Recipe colors at your skill | Profession, your skill number, recipe name, output item ID, color, time | Skill-up ranges for the leveling guide (Blizzard doesn't publish them for WoW Forever). |
+| Trainer windows | Profession, recipe name, skill needed, training cost, time | Which recipes are trainer-taught and their fees. |
+| Vendor windows | Item ID, price, stack size, limited-stock flag, time | Which reagents vendors sell and for how much. |
+
+Every upload also includes the realm/faction ID (prices differ by realm) and the companion's version number.
+
+**Never sent or stored:** character, guild or account names, BattleTag, gold balance, inventory or bank, chat, your location in the world, NPC or player names, Windows username or paths, or your IP address.
+
+The addon only reads windows you open yourself. It never clicks, buys, sells or trains anything, and the companion never reads WoW memory or injects code; it only reads `SavedVariables\ForeverTicker.lua` and writes files inside `Interface\AddOns\ForeverTicker\`.
+
+## 4. How Uploads Stay Anonymous
+- **No IDs:** no account, install ID or login exists.
+- **Daily tag:** to rate-limit uploads and count how many *different* players reported something, each upload is tagged with a one-way hash of the connecting IP and a random secret key. The key exists only in server memory, is replaced every day and on every restart, and is never written to disk. After it's replaced, nobody (including us) can link a tag to an IP or to another day's uploads. Raw IP addresses are never stored.
+- **Aggregates only:** the site and addon show medians, counts and rates across players, never one player's rows. Implausible values and prices far from the live AH are discarded.
+- **Retention:** raw AH scans and vendor sales 35 days; trades, disenchant results and game facts are kept as long-term market history.
+- **Turning sharing off** stops uploads and deletes everything still queued on your PC. Past uploads can't be found or deleted per player, because nothing links them to you.

@@ -8,6 +8,9 @@ Players who enable "Share game data" in /ft log three kinds of facts from their 
             -> which recipes are trainer-taught (vs patterns), learn skill, training cost
   vendor  — an item a vendor sells and its price
             -> which reagents can be bought from vendors in WoW Forever, at what price
+  vsale   — an item the player sold TO a vendor: item, quantity, sell price per unit
+            -> the "vendor rate": how many of each item players vendor per day (like the AH
+               sell rate, but for supply that leaves the game through vendors)
 
 No names of characters, guilds or accounts are ever sent; rows hold game data only. Uploads go
 through crowd.py (same salted, daily-rotating contributor ID and rate limit as AH scans).
@@ -28,6 +31,8 @@ PROFESSIONS = {
     "herbalism", "leatherworking", "mining", "skinning", "tailoring",
 }
 MAX_SKILL = 300
+MAX_VENDOR_SELL_C = 10_000_000  # 1,000g per unit sanity ceiling
+VENDOR_RATE_DAYS = 7
 APPLY_TTL_S = 600
 _last_apply = {"at": 0.0}
 
@@ -48,6 +53,12 @@ CREATE TABLE IF NOT EXISTS forever_vendor_obs (
     contrib_hash TEXT NOT NULL, obs_ts INTEGER NOT NULL, received_at INTEGER NOT NULL,
     UNIQUE (item_id, price_c, stack, limited, contrib_hash)
 );
+CREATE TABLE IF NOT EXISTS forever_vendor_sales (
+    house_id INTEGER NOT NULL, item_id INTEGER NOT NULL, qty INTEGER NOT NULL, unit_c INTEGER NOT NULL,
+    contrib_hash TEXT NOT NULL, obs_ts INTEGER NOT NULL, received_at INTEGER NOT NULL,
+    UNIQUE (house_id, item_id, qty, unit_c, obs_ts, contrib_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_fvs_item ON forever_vendor_sales (house_id, item_id, obs_ts);
 CREATE TABLE IF NOT EXISTS forever_trainer_recipes (
     profession TEXT NOT NULL, name TEXT NOT NULL, learn_skill INTEGER NOT NULL, cost_c INTEGER NOT NULL,
     n INTEGER NOT NULL, PRIMARY KEY (profession, name)
@@ -72,7 +83,7 @@ def _clean(s: Any, n: int = 80) -> str:
 
 
 def parse_row(row, now_ts: int):
-    """['skill'|'trainer'|'vendor', ts, fields...] -> (table, values) or None. Strict: anything odd is dropped."""
+    """['skill'|'trainer'|'vendor'|'vsale', ts, fields...] -> (table, values) or None. Strict: anything odd is dropped."""
     if not isinstance(row, (list, tuple)) or len(row) < 2:
         return None
     kind = str(row[0])
@@ -96,22 +107,31 @@ def parse_row(row, now_ts: int):
             item_id, price, stack, limited = int(f[0]), int(f[1]), int(f[2]), int(f[3])
             if 0 < item_id < 10_000_000 and 0 < price <= 100_000_000 and 1 <= stack <= 1000 and limited in (0, 1):
                 return "forever_vendor_obs", (item_id, price, stack, limited, ts)
+        elif kind == "vsale" and len(f) == 3:
+            item_id, qty, unit = int(f[0]), int(f[1]), int(f[2])
+            if 0 < item_id < 10_000_000 and 1 <= qty <= 1000 and 0 < unit <= MAX_VENDOR_SELL_C:
+                return "forever_vendor_sales", (item_id, qty, unit, ts)
     except (TypeError, ValueError):
         return None
     return None
 
 
-def store_rows(conn, rows, contrib_hash: str, now_ts: int) -> int:
+def store_rows(conn, rows, contrib_hash: str, now_ts: int, house_id: int = 0) -> int:
     saved = 0
     for row in rows:
         parsed = parse_row(row, now_ts)
         if not parsed:
             continue
         table, vals = parsed
+        if table == "forever_vendor_sales":
+            if house_id <= 0:
+                continue  # vendor rate is per realm
+            vals = (house_id, *vals)
         cols = {
             "forever_skill_obs": "(profession, recipe_name, out_item_id, skill, color, obs_ts, contrib_hash, received_at)",
             "forever_trainer_obs": "(profession, recipe_name, req_skill, cost_c, obs_ts, contrib_hash, received_at)",
             "forever_vendor_obs": "(item_id, price_c, stack, limited, obs_ts, contrib_hash, received_at)",
+            "forever_vendor_sales": "(house_id, item_id, qty, unit_c, obs_ts, contrib_hash, received_at)",
         }[table]
         cur = conn.execute(
             f"INSERT OR IGNORE INTO {table} {cols} VALUES ({','.join('?' * (len(vals) + 2))})",
@@ -250,3 +270,33 @@ def vendor_items(conn) -> dict[int, int]:
             "SELECT item_id, unit_price_c FROM forever_vendor_items WHERE limited = 0")}
     except Exception:
         return {}
+
+
+def vendor_rate(conn, house_id: int, item_id: int, now_ts: int | None = None) -> dict:
+    """How many of an item players sold to vendors on this realm: units/day over the last 7 days.
+
+    Like the AH sell rate, but for supply leaving the game through vendors. Rows whose unit price differs
+    from the most-reported one are ignored (vendor sell prices are fixed), which drops bad or fake uploads.
+    `reporters` is the number of distinct daily contributor IDs, so one busy player can't look like a crowd.
+    """
+    now_ts = int(now_ts or time.time())
+    since = now_ts - VENDOR_RATE_DAYS * 86400
+    try:
+        rows = conn.execute(
+            "SELECT qty, unit_c, contrib_hash FROM forever_vendor_sales WHERE house_id = ? AND item_id = ? AND obs_ts >= ?",
+            (house_id, item_id, since),
+        ).fetchall()
+    except Exception:
+        rows = []
+    if not rows:
+        return {"units_per_day": 0.0, "units_7d": 0, "sales_7d": 0, "reporters_7d": 0, "unit_sell_c": None}
+    unit = statistics.mode(int(r[1]) for r in rows)
+    good = [r for r in rows if int(r[1]) == unit]
+    units = sum(int(r[0]) for r in good)
+    return {
+        "units_per_day": round(units / VENDOR_RATE_DAYS, 2),
+        "units_7d": units,
+        "sales_7d": len(good),
+        "reporters_7d": len({r[2] for r in good}),
+        "unit_sell_c": unit,
+    }
