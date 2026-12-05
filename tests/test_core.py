@@ -379,3 +379,23 @@ def test_lua_str_escapes_brackets_quotes_and_control_chars():
     assert api._finite_float(float("nan"), 0.0) == 0.0
     assert api._finite_float(float("inf"), 0.0) == 0.0
     assert api._finite_float(12.345, 0.0) == 12.345
+
+
+def test_health_ok_and_stale(db, monkeypatch):
+    import api
+    assert api.health()["ok"] is True
+    monkeypatch.setattr(api, "HEALTH_MAX_TICK_AGE_S", -1)
+    r = api.health()
+    assert r.status_code == 503
+
+
+def test_liquidity_slow_and_expected_profit():
+    import pricing
+    ev = {"status": "PROFIT", "net_profit_c": 20000}
+    pricing.apply_liquidity(ev, sold_per_day=0.3, sale_rate=0.5, vendor_sell_c=1000)
+    assert ev["status"] == "SLOW"
+    assert ev["deposit_c"] == 50
+    assert ev["expected_profit_c"] == round(0.5 * 20000 - 0.5 * 50)
+    ev2 = {"status": "PROFIT", "net_profit_c": 20000}
+    pricing.apply_liquidity(ev2, sold_per_day=12, sale_rate=0.4, vendor_sell_c=None)
+    assert ev2["status"] == "PROFIT" and ev2["deposit_c"] is None

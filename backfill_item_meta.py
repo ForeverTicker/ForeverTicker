@@ -3,7 +3,9 @@
 Targets every crafted output in master_recipes (Smart-mode DE recovery) and recipes (Crafting Profits)
 plus the enchanting materials; forever_404 outputs are hidden from all recipe pages (forever_data.py). Skips rows that already have Blizzard-sourced meta. Safe to re-run.
 
-    venv/bin/python backfill_item_meta.py [--all]
+    venv/bin/python backfill_item_meta.py [--all] [--sell-price]
+
+--sell-price also refetches Forever meta that predates the stored vendor sell price.
 """
 import json
 import sys
@@ -42,6 +44,8 @@ def main() -> None:
             meta = {}
         if meta.get("src") not in ("bnet_forever", "forever_404"):  # Classic-sourced or missing -> refetch from Forever
             todo.append(iid)
+        elif "--sell-price" in sys.argv and meta.get("src") == "bnet_forever" and "sell_price" not in meta:
+            todo.append(iid)  # fetched before vendor sell price was stored (AH deposit basis)
 
     print(f"{len(todo)} items need Forever meta ({len(ids)} targeted)")
     ok = missing = failed = 0

@@ -9,12 +9,14 @@ ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitativ
 - **API:** `api.py` (routes, caching, analytics, addon feed), `pricing.py` (the ONE price lookup + recipe cost function used by the website and `Data.lua`), `crowd.py` (opt-in crowd uploads, median rollups, outlier clamp), `leveling.py` (leveling solver), `netutil.py` (client IP; trusts `cf-connecting-ip` only from loopback).
 - **Disenchanting:** `disenchant.py` is the single source of truth for DE tables + EV/batch-risk math, used by `/api/ticker` (`disenchant` block), `/api/disenchant/table`, `/api/disenchant/{house}/item/{id}`, `/api/disenchant/{house}/calc`, and Smart-mode recovery in `leveling.py`. The UI only renders server results.
 - **Data jobs:** `collector.py` (Blizzard AH snapshots → `hourly_ticks`, `latest_ticks`, `daily_ohlc`; prunes raw ticks after `TICK_RETENTION_DAYS`), `sync_tsm_direct.py`, `sync_forever_recipes.py`, `backfill_item_meta.py`, `fetch_release.py` (mirrors the signed GitHub exe for old companions).
-- **Frontend:** `static/index.html` (Market Terminal, Crafting Profits, Enchant Costs, Leveling Guide, DE panels, `/transparency`). Escape every API string with `esc()` before writing it to `innerHTML`.
+- **Frontend:** `static/index.html` + `static/app.js` + `static/styles.css` (Market Terminal, Crafting Profits, Enchant Costs, Leveling Guide, DE panels, `/transparency`). The CSP has no `'unsafe-inline'`: no inline `<script>`, `style=` or `on*=` attributes. Escape every API string with `esc()` before writing it to `innerHTML`.
+- **Ops:** `/api/health` (200 healthy / 503 with reasons; used by the uptime monitor), `verify_backup.py` (restores the newest backup into a temp folder and smoke-tests it), `backup_db.py`.
 - **WoW Addon (Lua):** `addon/Core.lua`. Blizzard UI policy compliant — no memory reading or automation.
 - **Windows Companion (C# / .NET Framework 4.8):** `addon/ForeverTickerApp.cs`. Built only by `.github/workflows/release.yml`; self-updates only from GitHub Releases after verifying the signed `SHA256SUMS.txt` (see `docs/RELEASING.md`).
 
 ## Rules
-1. Run `python -m pytest -q tests` before pushing. CI runs it plus a companion compile check on every PR. Change code through pull requests, not direct pushes to `main`.
+1. Run `python -m pytest -q tests` before pushing. CI runs it (including real HTTP requests through FastAPI in `tests/test_http.py`) plus a companion compile check on every PR. Change code through pull requests, not direct pushes to `main`.
+   - **Dependencies are pinned** in `requirements.txt` (FastAPI 0.165.1 broke every request on 2026-12-04). Upgrade on purpose: bump the pin in a PR, wait for CI green, then `pip install -r requirements.txt` on the server and restart. The weekly `fastapi-latest` CI job warns early when a new release would break the app. Never `pip install -U` on the server.
 2. Craft costs: change `pricing.py`, never re-implement cost math in a route or in the `Data.lua` builder. `Core.lua` reads keyed item rows (`row.p5`, `row.rm_mv`) and positional `crafts` / `crowd` rows; keep those layouts in sync.
 3. Never build or serve a locally compiled `ForeverTicker.exe`. Never fetch addon code from the data server.
 4. Keep `addon/ForeverTickerApp.cs` helpers (`AllowedHosts`, `EnsureAllowedHttpsUrl`, `EnsureSafeAddonFile`) inside `MainForm`, and `ReleaseVerifier` at namespace level.
@@ -34,8 +36,8 @@ ForeverTicker (`foreverticker.com`) is a free, ad-free, tracker-free quantitativ
 11. **The live crowd upload handler is `crowd.py`** (`register_crowd_routes`). Contributor hashes use a RAM-only daily salt, never raw or unsalted IPs.
 
 ## Open Tasks
-1. Set up the update-signing key (`docs/RELEASING.md`) and cut the first signed release; then run `fetch_release.py` on the server. (`v0.1.0-alpha.59`/`alpha.60` were released before signing existed; companions on them self-update from `/api/companion/version`.)
+1. Confirm `v0.1.0-alpha.61` (first signed release, Loss Guard fix) published with `SHA256SUMS.txt.sig`, `fetch_release.py` ran, and the Loss Guard no longer blocks a normal Rugged Leather post in game.
 2. Forever DE odds will replace the Classic prior as results arrive. Arcane Salvager yields are not separated from normal DEs (no in-client signal identified yet).
-3. ~30 `SEASON OF DISCOVERY`-tier recipes remain visible because Blizzard's Forever API says their output and reagents exist (e.g. Enchant Weapon - Dismantle); verify in game. Most `master_recipes.learn_skill` values are a placeholder `1`.
-4. Split `static/index.html` into `app.js` + `styles.css` so the CSP can drop `'unsafe-inline'`.
-5. `Data.lua` is still executable Lua served by foreverticker.com; consider signing it or moving the addon to a pure-data format.
+3. Leveling Guide skill data: most `master_recipes` skill levels were placeholders (now NULL, see PR #4); the guide needs a real source of learn/yellow/green/gray skill levels for WoW Forever.
+4. Vendor sell prices (AH deposit basis) are stored in `meta_json.sell_price` only for items fetched after 2026-12-05; refresh existing meta so Crafting Profits can include deposits.
+5. `Data.lua` is still executable Lua served by foreverticker.com (escaped and structure-checked since PR #5); a signed or pure-data format would remove the remaining trust in the server.

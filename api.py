@@ -18,7 +18,7 @@ import zipfile
 
 import requests
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import crowd
@@ -366,6 +366,41 @@ def _tsm_region_stats(conn, house_id: int) -> tuple[dict, dict]:
 
 
 # ---------------------------------------------------------------------------
+# Health check (for an uptime monitor)
+# ---------------------------------------------------------------------------
+HEALTH_MAX_TICK_AGE_S = int(os.environ.get("HEALTH_MAX_TICK_AGE_S", str(45 * 60)))
+
+
+@app.get("/api/health")
+def health():
+    """200 when the API, database and price collector are healthy; 503 otherwise.
+    Point an uptime monitor at this URL (docs/DEPLOY.md, section 5)."""
+    problems = []
+    newest = 0
+    try:
+        conn = get_db()
+        try:
+            conn.execute("SELECT 1").fetchone()
+            if table_exists(conn, "latest_ticks"):
+                newest = conn.execute("SELECT MAX(ts) FROM latest_ticks").fetchone()[0] or 0
+            elif table_exists(conn, "hourly_ticks"):
+                newest = conn.execute("SELECT MAX(ts) FROM hourly_ticks").fetchone()[0] or 0
+        finally:
+            conn.close()
+    except Exception as exc:
+        problems.append(f"database: {type(exc).__name__}")
+    age = int(time.time()) - int(newest) if newest else None
+    if age is None:
+        problems.append("no price data")
+    elif age > HEALTH_MAX_TICK_AGE_S:
+        problems.append(f"price data is {age // 60} minutes old (collector may be stopped)")
+    body = {"ok": not problems, "problems": problems, "newest_tick_age_s": age}
+    if problems:
+        return JSONResponse(body, status_code=503)
+    return body
+
+
+# ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
@@ -565,6 +600,7 @@ def fetch_bnet_item_meta(item_id: int) -> dict | None:
                 "inventory_type": (data.get("inventory_type") or {}).get("type") or "",
                 "ilvl": int(data.get("level") or 0),
                 "required_level": int(data.get("required_level") or 0),
+                "sell_price": int(data.get("sell_price") or 0),  # vendor sell price (AH deposit basis)
                 "src": "bnet_forever",
             }
         except (ValueError, AttributeError, TypeError):
@@ -732,6 +768,24 @@ def get_ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365))
     }
 
 
+def _vendor_sell_map(conn) -> dict[int, int]:
+    """item_id -> vendor sell price (copper) from Forever item meta, where known."""
+    if not table_exists(conn, "items"):
+        return {}
+    count = conn.execute("SELECT COUNT(*) FROM items WHERE meta_json LIKE '%sell_price%'").fetchone()[0]
+
+    def build():
+        out = {}
+        for iid, sp in conn.execute(
+            "SELECT item_id, json_extract(meta_json, '$.sell_price') FROM items "
+            "WHERE json_valid(meta_json) AND json_extract(meta_json, '$.sell_price') > 0"
+        ):
+            out[int(iid)] = int(sp)
+        return out
+
+    return _cached(("vendor_sell",), count, build)
+
+
 @app.get("/api/crafts/{house_id}")
 def list_crafts(house_id: int, profession: str = "All"):
     conn = get_db()
@@ -742,6 +796,7 @@ def list_crafts(house_id: int, profession: str = "All"):
             book = _price_book(conn, house_id)
             icons = _icon_map(conn)
             tsm_by_id, tsm_by_name = _tsm_region_stats(conn, house_id)
+            vendor_sell = _vendor_sell_map(conn)
             results = []
             for rec in _recipes(conn):
                 ev = pricing.cost_recipe(rec, book)
@@ -750,6 +805,7 @@ def list_crafts(house_id: int, profession: str = "All"):
                 ev["sold_per_day"] = td.get("sold_per_day", 0.0)
                 ev["sale_rate"] = td.get("sale_rate", 0.0)
                 ev["avg_sale_price"] = td.get("avg_sale_price", 0)
+                pricing.apply_liquidity(ev, ev["sold_per_day"], ev["sale_rate"], vendor_sell.get(ev["item_id"]))
                 results.append(ev)
             results.sort(key=lambda x: x["net_profit_c"], reverse=True)
             return results
