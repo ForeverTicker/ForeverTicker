@@ -516,7 +516,7 @@ namespace ForeverTickerSync {
                 throw new InvalidOperationException("Blocked write outside AddOn folder: " + full);
         }
 
-        public const string CompanionVersion = "0.1.0-alpha.60";
+        public const string CompanionVersion = "0.1.0-alpha.65";
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
