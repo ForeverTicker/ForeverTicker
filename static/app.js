@@ -1153,8 +1153,7 @@ function renderDeResult(res, els) {
     const tail = (res.missing_prices || []).length
       ? `No AH data on this house for ${esc(res.missing_prices.join(", "))}, so it's valued at 0 and EV is understated.`
       : `Each of the ${n} items rolls independently; ranges come from simulating the batch, not just averaging. Click a material to open its chart.`;
-    const skillReq = res.required_skill > 1 ? ` Requires Enchanting ${Number(res.required_skill)} to disenchant (Classic value).` : "";
-    els.note.innerHTML = `<span class="pill ${srcPill}">Odds</span> ${esc(res.odds_label || "")}${skillReq}<br>${tail}`;
+    els.note.innerHTML = `<span class="pill ${srcPill}">Odds</span> ${esc(res.odds_label || "")}<br>${tail}`;
   }
 }
 

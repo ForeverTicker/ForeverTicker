@@ -133,19 +133,6 @@ def classify(meta: dict[str, Any]) -> tuple[str | None, str]:
     return kind, ""
 
 
-# Enchanting skill needed to disenchant, by item level (Classic 1.12; provisional for WoW Forever like the odds).
-DE_SKILL_BY_ILVL: list[tuple[int, int]] = [
-    (20, 1), (25, 25), (30, 50), (35, 75), (40, 100), (45, 125), (50, 150), (55, 175), (60, 200), (999, 225),
-]
-
-
-def required_enchanting_skill(ilvl: int) -> int:
-    for max_ilvl, skill in DE_SKILL_BY_ILVL:
-        if ilvl <= max_ilvl:
-            return skill
-    return 225
-
-
 def allowed_outcomes(kind: str, band_lo: int) -> dict[int, int]:
     """Materials (and a generous max quantity) a real disenchant in this band can produce.
 
@@ -412,7 +399,6 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
     missing = [r["name"] for r in rows if not r["live_c"]]
     return {
         "kind": kind, "kind_label": KIND_LABELS[kind], "ilvl": ilvl, "band": [lo, hi],
-        "required_skill": required_enchanting_skill(ilvl),
         "odds_source": model["source"], "odds_label": model["label"],
         "observed_n": model["n"], "observed_weight": round(model["w"], 3), "prior_strength": PRIOR_STRENGTH,
         "table_source": TABLE_SOURCE, "table_warning": model["warning"],

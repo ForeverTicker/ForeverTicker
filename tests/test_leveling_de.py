@@ -99,13 +99,6 @@ def test_smart_resale_capped_by_market_depth():
 
 
 # ------------------------------------------------------------------ disenchanting
-def test_required_enchanting_skill():
-    import disenchant
-    assert disenchant.required_enchanting_skill(15) == 1
-    assert disenchant.required_enchanting_skill(58) == 200
-    assert disenchant.required_enchanting_skill(63) == 225
-
-
 def test_implausible_de_results_rejected():
     import disenchant
     assert disenchant.plausible_event("armor", 16, [(10940, 3)])            # Strange Dust from a level-18 green
@@ -167,7 +160,6 @@ def test_large_batch_is_bounded_and_cached():
     b = disenchant.evaluate("rare", 60, prices, batch=1000, cost_per_item_c=500)
     assert a == b
     assert first < 5 and time.time() - t1 < first
-    assert a["required_skill"] == 200
 
 
 def test_de_mat_price_falls_back_to_tsm(db):
