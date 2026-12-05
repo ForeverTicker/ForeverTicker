@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 
 AH_CUT = 0.05
 PROFIT_THRESHOLD_C = 10000  # 1g net profit = "PROFIT", below that "TIGHT"
+SLOW_SOLD_PER_DAY = 1.0     # region-wide TSM sales/day below this = "SLOW" (profit on paper, rarely sells)
+DEPOSIT_RATE_2H = 0.05      # WoW Forever 2h listing deposit = 5% of the item's vendor sell price (refunded on sale)
 
 SRC_LIVE = "AH"
 SRC_TSM_REALM = "TSM Realm"
@@ -139,6 +141,25 @@ def load_price_book(conn: sqlite3.Connection, house_id: int, use_min: bool = Fal
         for r in conn.execute("SELECT item_id, name FROM items WHERE name IS NOT NULL"):
             book.name_to_id.setdefault(str(r[1]).strip().lower(), int(r[0]))
     return book
+
+
+def apply_liquidity(ev: dict, sold_per_day: float, sale_rate: float, vendor_sell_c: int | None) -> dict:
+    """Add sales-speed context to a cost_recipe() result.
+
+    - deposit_c: 2h listing deposit per unit (lost only if the listing doesn't sell); None if unknown
+    - expected_profit_c: per listing, = sale_rate * net_profit - (1 - sale_rate) * deposit
+    - status PROFIT/TIGHT becomes SLOW when the item sells less than SLOW_SOLD_PER_DAY a day
+    """
+    deposit = int(round(vendor_sell_c * DEPOSIT_RATE_2H)) if vendor_sell_c else None
+    ev["deposit_c"] = deposit
+    sr = max(0.0, min(1.0, float(sale_rate or 0.0)))
+    if ev["status"] in ("NO DATA",) or sr <= 0:
+        ev["expected_profit_c"] = None
+    else:
+        ev["expected_profit_c"] = int(round(sr * ev["net_profit_c"] - (1 - sr) * (deposit or 0)))
+    if ev["status"] in ("PROFIT", "TIGHT") and float(sold_per_day or 0.0) < SLOW_SOLD_PER_DAY:
+        ev["status"] = "SLOW"
+    return ev
 
 
 def cost_reagents(reagents: list[dict], book: PriceBook) -> tuple[int, bool, list[dict]]:
