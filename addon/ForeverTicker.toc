@@ -2,7 +2,7 @@
 ## Title: ForeverTicker
 ## Notes: Live AH prices from ForeverTicker.com + pricing data from TradeSkillMaster (tradeskillmaster.com)
 ## Author: Gorty
-## Version: 0.1.0-alpha.60
+## Version: 0.1.0-alpha.65
 ## SavedVariables: ForeverTickerDB
 
 Data.lua
