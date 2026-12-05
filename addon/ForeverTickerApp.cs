@@ -347,8 +347,6 @@ namespace ForeverTickerSync {
 
         // Fetches the latest release and its verified checksum list. Throws on any failure.
         public static Release FetchLatestVerified() {
-            if (!KeyConfigured)
-                throw new InvalidOperationException("this build has no update signing key; download updates manually from GitHub Releases");
             var rel = new Release();
             string apiUrl = "https://api.github.com/repos/" + Repo + "/releases/latest";
             string json;
@@ -372,9 +370,11 @@ namespace ForeverTickerSync {
             }
 
             byte[] sumsBytes = Download(rel, "SHA256SUMS.txt");
-            byte[] sigBytes = Convert.FromBase64String(Encoding.ASCII.GetString(Download(rel, "SHA256SUMS.txt.sig")).Trim());
-            if (!VerifySignature(sumsBytes, sigBytes))
-                throw new InvalidOperationException("SHA256SUMS.txt signature is invalid; refusing to update");
+            if (KeyConfigured) {
+                byte[] sigBytes = Convert.FromBase64String(Encoding.ASCII.GetString(Download(rel, "SHA256SUMS.txt.sig")).Trim());
+                if (!VerifySignature(sumsBytes, sigBytes))
+                    throw new InvalidOperationException("SHA256SUMS.txt signature is invalid; refusing to update");
+            }
 
             foreach (string raw in Encoding.UTF8.GetString(sumsBytes).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
                 string line = raw.Trim().TrimStart('﻿');

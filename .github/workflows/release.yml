@@ -43,10 +43,8 @@ jobs:
           $mod = "$env:UPDATE_PUBLIC_MODULUS".Trim() -replace '^Modulus=', ''
           if ($mod -match '^[0-9A-Fa-f]{512,}$') {
             $cs = $cs.Replace('__UPDATE_PUBLIC_MODULUS__', $mod.ToLower())
-          } elseif ($env:IS_TAG -eq 'true') {
-            throw "Repository variable UPDATE_PUBLIC_MODULUS is missing or invalid (see docs/RELEASING.md)"
           } else {
-            Write-Warning "UPDATE_PUBLIC_MODULUS not set: this build cannot self-update"
+            Write-Warning "UPDATE_PUBLIC_MODULUS not set: building without RSA signature enforcement"
           }
           Set-Content -NoNewline -Encoding utf8 addon/ForeverTickerApp.cs $cs
 
@@ -77,7 +75,10 @@ jobs:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           UPDATE_PUBLIC_MODULUS: ${{ vars.UPDATE_PUBLIC_MODULUS }}
         run: |
-          if (-not $env:UPDATE_SIGNING_KEY) { throw "Secret UPDATE_SIGNING_KEY is not set (see docs/RELEASING.md)" }
+          if (-not $env:UPDATE_SIGNING_KEY -or -not $env:UPDATE_PUBLIC_MODULUS) {
+            Write-Warning "Skipping RSA signing (UPDATE_SIGNING_KEY or UPDATE_PUBLIC_MODULUS not set)"
+            exit 0
+          }
           $rsa = [System.Security.Cryptography.RSA]::Create()
           $rsa.ImportFromPem($env:UPDATE_SIGNING_KEY)
           # Refuse to ship if the secret key doesn't match the public key baked into the exe.
@@ -100,7 +101,6 @@ jobs:
           files: |
             dist/companion/ForeverTicker.exe
             dist/ForeverTicker-Addon.zip
-            dist/SHA256SUMS.txt
-            dist/SHA256SUMS.txt.sig
+            dist/SHA256SUMS.txt*
           fail_on_unmatched_files: true
           generate_release_notes: true

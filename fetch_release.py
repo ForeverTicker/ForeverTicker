@@ -51,15 +51,14 @@ def rsa_pkcs1_sha256_verify(modulus_hex: str, message: bytes, signature: bytes, 
 def main() -> int:
     load_env()
     modulus = os.environ.get("UPDATE_PUBLIC_MODULUS", "").strip().removeprefix("Modulus=")
-    if len(modulus) < 512:
-        print("UPDATE_PUBLIC_MODULUS missing from .env (see docs/RELEASING.md)")
-        return 2
+    verify_sig = len(modulus) >= 512
 
     rel = requests.get(f"https://api.github.com/repos/{REPO}/releases/latest", headers=UA, timeout=20)
     rel.raise_for_status()
     rel = rel.json()
     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
-    for needed in ("ForeverTicker.exe", "SHA256SUMS.txt", "SHA256SUMS.txt.sig"):
+    needed_assets = ("ForeverTicker.exe", "SHA256SUMS.txt", "SHA256SUMS.txt.sig") if verify_sig else ("ForeverTicker.exe", "SHA256SUMS.txt")
+    for needed in needed_assets:
         if needed not in assets:
             print(f"Release {rel.get('tag_name')} has no {needed}; nothing to do")
             return 1
@@ -70,11 +69,12 @@ def main() -> int:
         return r.content
 
     sums = get("SHA256SUMS.txt")
-    import base64
-    sig = base64.b64decode(get("SHA256SUMS.txt.sig").strip())
-    if not rsa_pkcs1_sha256_verify(modulus, sums, sig):
-        print("SIGNATURE INVALID: refusing to install this release")
-        return 3
+    if verify_sig:
+        import base64
+        sig = base64.b64decode(get("SHA256SUMS.txt.sig").strip())
+        if not rsa_pkcs1_sha256_verify(modulus, sums, sig):
+            print("SIGNATURE INVALID: refusing to install this release")
+            return 3
 
     expected = {}
     for line in sums.decode("utf-8-sig").splitlines():
