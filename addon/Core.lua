@@ -19,24 +19,27 @@ local PROF_ORDER = {
   "Engineering", "First Aid", "Leatherworking", "Tailoring"
 }
 
+-- Tooltip lines, in display order. Shown under a "ForeverTicker" header, so labels don't need an "FT" prefix.
+-- shiftOnly lines appear while Shift is held (when "Keep tooltips short" is on).
 local METRIC_DEFS = {
-  { key = "localScan", defaultLabel = "FT Local Scan",    defaultOn = true,  shiftOnly = false, note = "Price from your own in-game AH scan saved on this PC." },
-  { key = "p5",        defaultLabel = "FT P5 Floor",      defaultOn = true,  shiftOnly = false, note = "5th-percentile price — skips 1c bait listings for a real floor." },
-  { key = "min",       defaultLabel = "FT Min Buyout",    defaultOn = true,  shiftOnly = false, note = "Lowest active buyout from the latest synced snapshot." },
-  { key = "craft",     defaultLabel = "FT Craft Cost",    defaultOn = true,  shiftOnly = false, note = "Reagent cost to craft (shows [Makes Nx] batch yield)." },
-  { key = "profit",    defaultLabel = "FT Net Profit",    defaultOn = true,  shiftOnly = false, note = "Estimated profit after the 5% AH cut and ROI %." },
-  { key = "vendor",    defaultLabel = "FT Vendor Sell",   defaultOn = true,  shiftOnly = true,  note = "Guaranteed merchant sell price — safe floor check." },
-  { key = "ahNet",     defaultLabel = "FT 5% Net",        defaultOn = false, shiftOnly = true,  note = "Take-home value after Blizzard's 5% auction house fee." },
-  { key = "market",    defaultLabel = "FT Market Value",  defaultOn = false, shiftOnly = true,  note = "Realm market baseline from synced market data." },
-  { key = "region",    defaultLabel = "FT Region Avg",    defaultOn = false, shiftOnly = true,  note = "Broader regional average sale price." },
-  { key = "saleRate",  defaultLabel = "FT Sale Rate",     defaultOn = false, shiftOnly = true,  note = "How reliably listings sell — higher means faster turnover." },
-  { key = "qty",       defaultLabel = "FT AH Supply",     defaultOn = false, shiftOnly = true,  note = "Total units currently listed on this auction house." },
-  { key = "crowd24h",  defaultLabel = "FT Crowd 24h",     defaultOn = true,  shiftOnly = false, note = "Community 24h average from opt-in anonymous ForeverTicker scans (zero ads, zero tracking)." },
-  { key = "crowd3d",   defaultLabel = "FT Crowd 3d",      defaultOn = false, shiftOnly = true,  note = "Community 3-day rolling average price." },
-  { key = "crowd7d",   defaultLabel = "FT Crowd 7d",      defaultOn = true,  shiftOnly = true,  note = "Community 7-day rolling average price (spot drops & spikes)." },
-  { key = "crowd30d",  defaultLabel = "FT Crowd 30d",     defaultOn = false, shiftOnly = true,  note = "Community 30-day rolling baseline price." },
-  { key = "crowdSold", defaultLabel = "FT Verified Sold", defaultOn = true,  shiftOnly = true,  note = "Realized 7d sales & avg sale price shared anonymously by opt-in players." },
+  { key = "localScan", defaultLabel = "Your AH scan",    defaultOn = true,  shiftOnly = false, note = "Price from your own Auction House scan (falls back to the synced AH price when you haven't scanned)." },
+  { key = "avg7",      defaultLabel = "7-day avg",       defaultOn = true,  shiftOnly = false, note = "Average AH price over the last 7 days, and how today's price compares." },
+  { key = "craft",     defaultLabel = "Craft cost",      defaultOn = true,  shiftOnly = false, note = "What it costs to craft. Hold Shift for each material and its current price." },
+  { key = "de",        defaultLabel = "Disenchant",      defaultOn = true,  shiftOnly = false, note = "Average value of the materials from disenchanting it, and profit vs. buying it." },
+  { key = "sellRate",  defaultLabel = "Sell rate",       defaultOn = true,  shiftOnly = false, note = "How many sell per day and how many listings sell, so you know it will actually sell." },
+  { key = "p5",        defaultLabel = "AH price (synced)", defaultOn = true, shiftOnly = true, note = "Live AH price from the last ForeverTicker sync (skips 1c bait listings)." },
+  { key = "min",       defaultLabel = "Lowest listing",  defaultOn = false, shiftOnly = true,  note = "Single cheapest buyout in the last sync, bait listings included." },
+  { key = "profit",    defaultLabel = "Craft profit",    defaultOn = true,  shiftOnly = true,  note = "Profit from crafting and selling it, after the 5% AH cut, and ROI %." },
+  { key = "vendor",    defaultLabel = "Vendor sell",     defaultOn = true,  shiftOnly = true,  note = "What a vendor pays for it: the price never worth listing below." },
+  { key = "qty",       defaultLabel = "Listed now",      defaultOn = true,  shiftOnly = true,  note = "How many are listed on your Auction House right now." },
+  { key = "ahNet",     defaultLabel = "You'd receive",   defaultOn = false, shiftOnly = true,  note = "AH price minus Blizzard's 5% cut." },
+  { key = "market",    defaultLabel = "TSM realm value", defaultOn = false, shiftOnly = true,  note = "TradeSkillMaster market value for your realm." },
+  { key = "region",    defaultLabel = "TSM region value", defaultOn = false, shiftOnly = true, note = "TradeSkillMaster market value across the region." },
+  { key = "crowdSold", defaultLabel = "Players sold",    defaultOn = true,  shiftOnly = true,  note = "Real sales shared by players on your realm in the last 7 days, and their average price." },
+  { key = "crowd24h",  defaultLabel = "Players' 24h avg", defaultOn = false, shiftOnly = true, note = "Average of the AH scans players shared in the last 24 hours." },
+  { key = "crowd30d",  defaultLabel = "Players' 30d avg", defaultOn = false, shiftOnly = true, note = "Average of the AH scans players shared in the last 30 days." },
 }
+local TOOLTIP_LAYOUT_VERSION = 2
 
 local DEFAULTS = {
   shiftExpand = true,
@@ -57,6 +60,7 @@ local DEFAULTS = {
   lastSuccessScan = { ts = 0, count = 0 },
   crowdExport = { scanTs = 0, trades = {}, disenchants = {} },
   lines = {},
+  tooltipLayout = TOOLTIP_LAYOUT_VERSION,
 }
 
 for _, m in ipairs(METRIC_DEFS) do
@@ -116,6 +120,15 @@ local function ftMigrateSharing()
   db.crowdPromptSeen, db.deNoticeSeen, db.gdNoticeSeen = nil, nil, nil
 end
 
+local function ftMigrateTooltipLayout()
+  local db = ForeverTickerDB
+  if type(db) ~= "table" or (db.tooltipLayout or 0) >= TOOLTIP_LAYOUT_VERSION then return end
+  local hadOld = type(db.lines) == "table" and next(db.lines) ~= nil
+  db.lines = {}
+  db.tooltipLayout = TOOLTIP_LAYOUT_VERSION
+  if hadOld then db.tooltipLayoutNotice = true end
+end
+
 local styleDarkFrame -- defined with the other UI helpers below; declared here so the sharing prompt can use it
 local queueAnonTrade -- defined with the crowd trade logging below; used by the Loss Guard hooks
 local DATA_STALE_S = 6 * 3600 -- synced prices older than this get an "old data" warning
@@ -130,8 +143,8 @@ local function fmtGold(c)
   local cp = c % 100
   local parts = {}
   if g > 0 then table.insert(parts, string.format("|cffffd100%dg|r", g)) end
-  if s > 0 or g > 0 then table.insert(parts, string.format("|cffc7d7e2%ds|r", s)) end
-  table.insert(parts, string.format("|cffeda55f%dc|r", cp))
+  if s > 0 then table.insert(parts, string.format("|cffc7d7e2%ds|r", s)) end
+  if cp > 0 or #parts == 0 then table.insert(parts, string.format("|cffeda55f%dc|r", cp)) end
   local out = table.concat(parts, " ")
   return neg and ("-" .. out) or out
 end
@@ -197,15 +210,6 @@ end
 local SHIFT_ONLY = {}
 for _, m in ipairs(METRIC_DEFS) do SHIFT_ONLY[m.key] = m.shiftOnly end
 
-local function addMetricLine(tooltip, key, valueText)
-  local cfg = getLineCfg(key)
-  if not cfg or not cfg.enabled or not valueText then return false end
-  -- "Hold Shift for more": extended lines only appear while Shift is held (when that option is on)
-  if SHIFT_ONLY[key] and ForeverTickerDB.shiftExpand and not IsShiftKeyDown() then return false end
-  tooltip:AddDoubleLine("|cff38bdf8" .. (cfg.label or key) .. "|r", valueText, 0.9, 0.95, 1.0)
-  return true
-end
-
 local function ensureHeader(tooltip, addedAny, stack)
   if addedAny then return true end
   tooltip:AddLine(" ")
@@ -266,6 +270,67 @@ local function enrichTooltip(tooltip, itemId, overrideStack)
   end
 end
 
+-- Disenchant value: classify the item in game (quality, item level, weapon/armor) and look up its band in the
+-- server's de_bands table. Returns (value per DE after the 5% cut, odds are mostly WoW Forever data) or nil.
+local FT_NO_DE_SLOTS = { INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_AMMO = true, INVTYPE_BAG = true, INVTYPE_QUIVER = true, [""] = true }
+local function ftDisenchantValue(itemId)
+  local bands = ForeverTickerData and ForeverTickerData.de_bands
+  if not bands then return nil end
+  local _, _, quality, ilvl, _, _, _, _, equipLoc = ftGetItemInfo(itemId)
+  quality, ilvl = tonumber(quality), tonumber(ilvl)
+  if not quality or quality < 2 or quality > 4 or not ilvl or ilvl <= 0 or FT_NO_DE_SLOTS[equipLoc or ""] then return nil end
+  local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local classID = fn and select(6, fn(itemId))
+  if classID ~= 2 and classID ~= 4 then return nil end
+  local kind = (quality == 4 and "epic") or (quality == 3 and "rare") or (classID == 2 and "weapon") or "armor"
+  for _, b in ipairs(bands[kind] or {}) do
+    if ilvl >= b[1] and ilvl <= b[2] then
+      local ev = tonumber(b[3]) or 0
+      if ev > 0 then return ev, b[4] == 1 end
+      return nil
+    end
+  end
+  return nil
+end
+
+-- "Will it sell?": players' own sales on this realm when there are enough, otherwise TSM region data
+local function ftSellRateText(row, crow)
+  local csold7 = crow and tonumber(crow[8]) or 0
+  local perDay, scope
+  if csold7 >= 3 then
+    perDay, scope = csold7 / 7, "this realm"
+  else
+    perDay, scope = row and tonumber(row.rg_spd) or 0, "region"
+  end
+  local rate = row and tonumber(row.rg_rate) or 0
+  if rate > 1 then rate = rate / 100 end
+  if perDay <= 0 and rate <= 0 then return nil end
+  local speed
+  if perDay >= 5 and rate >= 0.25 then speed = "|cff4ade80Fast|r"
+  elseif perDay < 0.5 or (rate > 0 and rate < 0.08) then speed = "|cfff87171Slow|r"
+  else speed = "|cfffbbf24Steady|r" end
+  local perDayTxt = perDay >= 10 and tostring(math.floor(perDay + 0.5)) or string.format("%.1f", perDay)
+  local rateTxt = rate > 0 and string.format(" • %d%% of listings sell", math.floor(rate * 100 + 0.5)) or ""
+  return string.format("%s |cffe2e8f0%s/day|r |cff94a3b8(%s)%s|r", speed, perDayTxt, scope, rateTxt)
+end
+
+-- Best current unit price for a reagent: your own AH scan when it's newer than the last sync
+local function ftCurrentUnitPrice(itemId, syncedUnit)
+  local ls = ForeverTickerDB.localScan
+  local loc = ls and ls.items and ls.items[itemId]
+  local updated = ForeverTickerData and tonumber(ForeverTickerData.updated) or 0
+  if loc and (tonumber(ls.ts) or 0) > updated then
+    local p = tonumber(loc.p5) or tonumber(loc.min) or 0
+    if p > 0 then return p, true end
+  end
+  return tonumber(syncedUnit) or 0, false
+end
+
+local function ftSigned(c)
+  if c >= 0 then return "|cff4ade80+" .. fmtGold(c) .. "|r" end
+  return "|cfff87171-" .. fmtGold(-c) .. "|r"
+end
+
 enrichTooltipBody = function(tooltip, itemId, overrideStack)
   itemId = tonumber(itemId)
   if not itemId or itemId <= 0 or not tooltip or not tooltip.AddDoubleLine then return end
@@ -286,128 +351,119 @@ enrichTooltipBody = function(tooltip, itemId, overrideStack)
   end
 
   local data = ForeverTickerData
-  local addedAny = false
+  local added = false
+  -- One tooltip line: skipped when turned off in /ft, or Shift-only while Shift isn't held
+  local function line(key, text, label)
+    if not text then return end
+    local cfg = getLineCfg(key)
+    if not (cfg and cfg.enabled) then return end
+    if SHIFT_ONLY[key] and ForeverTickerDB.shiftExpand and not shiftHeld then return end
+    if not added then added = ensureHeader(tooltip, false, stack) end
+    tooltip:AddDoubleLine("|cff38bdf8" .. (label or cfg.label or key) .. "|r", text, 0.9, 0.95, 1.0)
+  end
 
   local row = data and data.items and data.items[itemId]
-  local locRow = ForeverTickerDB.localScan and ForeverTickerDB.localScan.items and ForeverTickerDB.localScan.items[itemId]
   local craft = data and data.crafts and data.crafts[itemId]
   local crow = data and data.crowd and data.crowd[itemId]
+  local syncedAge = (data and tonumber(data.updated) or 0) > 0 and fmtAge(data.updated) or nil
+  local p5 = row and tonumber(row.p5) or 0
+  local mn = row and tonumber(row.min) or 0
+  local synced = (p5 > 0 and p5) or mn
 
-  if locRow then
-    local lMin = tonumber(locRow.min) or 0
-    local lP5 = tonumber(locRow.p5) or 0
-    local lQty = tonumber(locRow.qty) or 1
-    local lPrice = (lP5 > 0 and lP5) or lMin
-    if lPrice > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      local ageStr = " |cff4ade80[" .. fmtAge(ForeverTickerDB.localScan.ts) .. ", " .. lQty .. " listed]|r"
-      addMetricLine(tooltip, "localScan", fmtGold(lPrice * stack) .. ageStr)
-    end
+  -- 1. Your AH scan (or the synced AH price when you haven't scanned this item)
+  local ls = ForeverTickerDB.localScan
+  local locRow = ls and ls.items and ls.items[itemId]
+  local localPrice = locRow and ((tonumber(locRow.p5) or 0) > 0 and tonumber(locRow.p5) or tonumber(locRow.min) or 0) or 0
+  local nowPrice = 0
+  if localPrice > 0 then
+    nowPrice = localPrice
+    line("localScan", fmtGold(localPrice * stack) .. " |cff94a3b8[" .. fmtAge(ls.ts) .. ", " .. (tonumber(locRow.qty) or 0) .. " listed]|r")
+  elseif synced > 0 then
+    nowPrice = synced
+    -- no scan of your own for this item: show the synced AH price in the same spot
+    line("localScan", fmtGold(synced * stack) .. " |cff94a3b8[synced " .. (syncedAge or "?") .. "]|r", "AH price")
   end
 
-  if row then
-    local p5 = tonumber(row.p5) or 0
-    local mn = tonumber(row.min) or 0
-    local qty = tonumber(row.qty) or 0
-    local mv = tonumber(row.rm_mv) or 0
-    local regAvg = tonumber(row.rg_mv) or 0
-    local saleRate = tonumber(row.rg_rate) or 0
-    if p5 > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "p5", fmtGold(p5 * stack))
+  -- 2. 7-day average (and today's price against it)
+  local a7 = row and tonumber(row.a7) or 0
+  if a7 <= 0 and crow then a7 = tonumber(crow[6]) or 0 end
+  if a7 > 0 then
+    local cmp = ""
+    if nowPrice > 0 then
+      local pct = math.floor((nowPrice - a7) / a7 * 100 + 0.5)
+      if pct >= 1 then cmp = string.format(" |cff94a3b8(now %d%% above)|r", pct)
+      elseif pct <= -1 then cmp = string.format(" |cff94a3b8(now %d%% below)|r", -pct)
+      else cmp = " |cff94a3b8(now about the same)|r" end
     end
-    if mn > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "min", fmtGold(mn * stack))
-    end
-    if mv > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "market", fmtGold(mv * stack))
-    end
-    if regAvg > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "region", fmtGold(regAvg * stack))
-    end
-    if saleRate > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      local pct = saleRate <= 1 and (saleRate * 100) or saleRate
-      addMetricLine(tooltip, "saleRate", string.format("|cff4ade80%.1f%%|r", pct))
-    end
-    if qty > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "qty", "|cffe2e8f0" .. tostring(qty) .. "|r")
-    end
-
-    local bestPrice = (p5 > 0) and p5 or mn
-    if bestPrice > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "ahNet", fmtGold(bestPrice * 0.95 * stack))
-    end
+    line("avg7", fmtGold(a7 * stack) .. cmp)
   end
 
-  local _, _, _, _, _, _, _, _, _, _, sellPrice = ftGetItemInfo(itemId)
-  if sellPrice and sellPrice > 0 then
-    addedAny = ensureHeader(tooltip, addedAny, stack)
-    addMetricLine(tooltip, "vendor", fmtGold(sellPrice * stack))
-  end
-
+  -- 3. Craft cost (Shift: each material at its current price)
   if craft then
-    addedAny = ensureHeader(tooltip, addedAny, stack)
     local cost, profit, roi, yld, _, part = unpack(craft, 1, 6)
-    local yieldTag = (yld and yld > 1) and (" |cff4ade80[Makes " .. yld .. "x]|r") or ""
-    local partTag = (part == 1) and " |cfff87171(Partial)|r" or ""
-    local ageTag = (data.updated and data.updated > 0) and (" |cff64748b(" .. fmtAge(data.updated) .. ")|r") or ""
-    addMetricLine(tooltip, "craft", fmtGold(cost) .. yieldTag .. partTag .. ageTag)
-
-    if profit then
-      local roiTxt = roi and string.format(" |cff94a3b8(%s%d%%)|r", roi >= 0 and "+" or "", roi) or ""
-      addMetricLine(tooltip, "profit", fmtGold(profit) .. roiTxt)
-    end
-
-    if shiftHeld and data.craft_reagents and data.craft_reagents[itemId] then
-      tooltip:AddLine("  |cff94a3b8FT Reagents (as of last scan):|r")
-      for _, rInfo in ipairs(data.craft_reagents[itemId]) do
+    local yieldTag = (yld and yld > 1) and (" |cff94a3b8(makes " .. yld .. ")|r") or ""
+    local partTag = (part == 1) and " |cfffbbf24(some mats unpriced)|r" or ""
+    line("craft", fmtGold(cost) .. yieldTag .. partTag)
+    local reagents = data.craft_reagents and data.craft_reagents[itemId]
+    if shiftHeld and reagents and getLineCfg("craft").enabled then
+      for _, rInfo in ipairs(reagents) do
         local rId, rQty, rCost = rInfo[1], rInfo[2], rInfo[3]
+        local unit, fromScan = ftCurrentUnitPrice(rId, rCost)
         local rName = ftGetItemInfo(rId) or ("Item #" .. rId)
-        local lineCost = (rCost and rCost > 0) and fmtGold(rCost * rQty) or "|cff64748bN/A|r"
-        tooltip:AddDoubleLine("    • " .. rName .. " x" .. rQty, lineCost, 0.78, 0.85, 0.92, 0.9, 0.9, 0.9)
+        local lineCost = (unit > 0) and (fmtGold(unit * rQty) .. (fromScan and " |cff4ade80(your scan)|r" or "")) or "|cff64748bno price|r"
+        tooltip:AddDoubleLine("   " .. rQty .. "x " .. rName, lineCost, 0.78, 0.85, 0.92, 0.9, 0.9, 0.9)
       end
     end
+    if profit then
+      local roiTxt = roi and string.format(" |cff94a3b8(%s%d%%)|r", roi >= 0 and "+" or "", roi) or ""
+      line("profit", ftSigned(profit) .. roiTxt)
+    end
   end
 
+  -- 4. Disenchant value, and profit vs. buying it at today's price
+  local deEv, deForever = ftDisenchantValue(itemId)
+  if deEv then
+    local vsBuy = ""
+    if nowPrice > 0 then
+      local diff = deEv - nowPrice
+      vsBuy = diff >= 0 and (" |cff4ade80(+" .. fmtGold(diff) .. " profit vs buying)|r")
+        or (" |cff94a3b8(" .. fmtGold(-diff) .. " less than buying it)|r")
+    end
+    local est = deForever and "" or " |cff64748b est.|r"
+    line("de", "~" .. fmtGold(deEv * stack) .. est .. vsBuy)
+  end
+
+  -- 5. Sell rate: will it actually sell?
+  line("sellRate", ftSellRateText(row, crow))
+
+  -- Shift: the rest
+  if localPrice > 0 and synced > 0 then line("p5", fmtGold(synced * stack) .. " |cff94a3b8[" .. (syncedAge or "?") .. "]|r") end
+  if mn > 0 then line("min", fmtGold(mn * stack)) end
+  local _, _, _, _, _, _, _, _, _, _, sellPrice = ftGetItemInfo(itemId)
+  if sellPrice and sellPrice > 0 then line("vendor", fmtGold(sellPrice * stack)) end
+  local qty = row and tonumber(row.qty) or 0
+  if qty > 0 then line("qty", "|cffe2e8f0" .. qty .. "|r") end
+  if nowPrice > 0 then line("ahNet", fmtGold(nowPrice * 0.95 * stack)) end
+  local mv = row and tonumber(row.rm_mv) or 0
+  if mv > 0 then line("market", fmtGold(mv * stack)) end
+  local rg = row and tonumber(row.rg_mv) or 0
+  if rg > 0 then line("region", fmtGold(rg * stack)) end
   if crow then
-    local cp5, cmn, cqty, c24, c3, c7, c30, csold7, csoldAvg, cts = unpack(crow)
-    if c24 and c24 > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      local ageTag = (cts and cts > 0) and (" |cff4ade80[" .. fmtAge(cts) .. "]|r") or ""
-      addMetricLine(tooltip, "crowd24h", fmtGold(c24 * stack) .. ageTag)
-    end
-    if c3 and c3 > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "crowd3d", fmtGold(c3 * stack))
-    end
-    if c7 and c7 > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "crowd7d", fmtGold(c7 * stack))
-    end
-    if c30 and c30 > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "crowd30d", fmtGold(c30 * stack))
-    end
+    local _, _, _, c24, _, _, c30, csold7, csoldAvg, cts = unpack(crow)
     if csold7 and csold7 > 0 and csoldAvg and csoldAvg > 0 then
-      addedAny = ensureHeader(tooltip, addedAny, stack)
-      addMetricLine(tooltip, "crowdSold", fmtGold(csoldAvg * stack) .. " |cff94a3b8(" .. csold7 .. " sold / 7d)|r")
+      line("crowdSold", csold7 .. " sold, avg " .. fmtGold(csoldAvg))
     end
+    if c24 and c24 > 0 then line("crowd24h", fmtGold(c24 * stack) .. ((cts and cts > 0) and (" |cff94a3b8[" .. fmtAge(cts) .. "]|r") or "")) end
+    if c30 and c30 > 0 then line("crowd30d", fmtGold(c30 * stack)) end
   end
 
   local floorUnit, floorReason = getItemFloorCost(itemId)
-  if floorUnit and ForeverTickerDB.failSafeEnabled and (shiftHeld or not ForeverTickerDB.shiftExpand) then
-    addedAny = ensureHeader(tooltip, addedAny, stack)
-    tooltip:AddDoubleLine("|cfff87171FT Min Floor|r", fmtGold(floorUnit * stack) .. (floorReason and (" |cff94a3b8(" .. floorReason .. ")|r") or ""))
+  if floorUnit and ForeverTickerDB.failSafeEnabled and (shiftHeld or not ForeverTickerDB.shiftExpand) and added then
+    tooltip:AddDoubleLine("|cfff87171Loss Guard floor|r", fmtGold(floorUnit * stack) .. (floorReason and (" |cff94a3b8(" .. string.lower(floorReason) .. ")|r") or ""))
   end
 
-  if addedAny and ForeverTickerDB.shiftExpand and not shiftHeld then
-    tooltip:AddLine("|cff64748bHold Shift for more (market, region, crowd, reagents, Loss Guard floor)|r")
+  if added and ForeverTickerDB.shiftExpand and not shiftHeld then
+    tooltip:AddLine("|cff64748bShift: materials, AH details & more|r")
   end
 
   tooltip._ftBusy = false
@@ -1915,6 +1971,7 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "ADDON_LOADED" and arg1 == ADDON_NAME then
     if ForeverTickerGuideFrame then ForeverTickerGuideFrame:Hide() end
     ftMigrateSharing()
+    ftMigrateTooltipLayout()
     copyDefaults(ForeverTickerDB, DEFAULTS)
     hookTooltip(GameTooltip)
     hookTooltip(ItemRefTooltip)
@@ -1963,6 +2020,12 @@ evFrame:SetScript("OnEvent", function(_, event, arg1)
     if ForeverTicker_RefreshUI then ForeverTicker_RefreshUI() end
   elseif event == "PLAYER_LOGIN" then
     C_Timer.After(4, function() pcall(showSharingPrompt) end)
+    if ForeverTickerDB.tooltipLayoutNotice then
+      ForeverTickerDB.tooltipLayoutNotice = nil
+      C_Timer.After(6, function()
+        print("|cff38bdf8ForeverTicker:|r New tooltip: your scan, 7-day avg, craft cost, disenchant value and sell rate. Hold Shift for more. Change lines in /ft.")
+      end)
+    end
   elseif event == "CHAT_MSG_SYSTEM" and pendingBuy and pendingBuy.kind == "classic" then
     local won = ERR_AUCTION_WON_S and string.format(ERR_AUCTION_WON_S, "")
     if arg1 == ERR_AUCTION_BID_PLACED or (won and won ~= "" and type(arg1) == "string" and arg1:find(won:sub(1, 12), 1, true)) then

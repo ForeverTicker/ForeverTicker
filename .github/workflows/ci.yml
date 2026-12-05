@@ -19,7 +19,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
+      - run: sudo apt-get install -y --no-install-recommends liblua5.4-0   # runs addon/Core.lua in tests/test_addon_lua.py
       - run: python -m pytest -q -rs tests
+        env:
+          FT_REQUIRE_LUA: "1"
 
   # Same tests against the newest FastAPI/Starlette/uvicorn. Allowed to fail: a red X here
   # means "don't upgrade the server yet", not "this PR is broken".

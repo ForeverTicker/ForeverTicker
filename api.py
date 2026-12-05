@@ -1235,6 +1235,36 @@ def _format_leveling_map(conn, house_id: int, reg: str, mode: str) -> str:
     return "{\n" + "\n".join(entries) + "\n  }"
 
 
+def _addon_avg7(conn, house_id: int, now_ts: int) -> dict[int, int]:
+    """7-day average clean-floor (p5) price per item on this house, from Blizzard AH snapshots."""
+    return {int(i): int(a or 0) for i, a in conn.execute(
+        "SELECT item_id, AVG(p5_copper) FROM hourly_ticks WHERE house_id = ? AND ts >= ? AND p5_copper > 0 GROUP BY item_id",
+        (house_id, now_ts - 7 * 86400),
+    )}
+
+
+def _addon_de_bands(conn, house_id: int) -> dict[str, list[tuple[int, int, int, int]]]:
+    """Expected disenchant value per (kind, iLvl band) on this house: [(ilvl_min, ilvl_max, ev_c, forever_odds)].
+
+    ev_c = average copper per disenchant after the 5% AH cut, at live material prices (7-day average when a
+    material has no live price). forever_odds = 1 when the band's odds come mostly from logged WoW Forever
+    results. The addon classifies items itself (quality, item level, weapon/armor) with GetItemInfo, so one
+    small table covers every disenchantable item, listed on the AH or not.
+    """
+    _disenchant.refresh_observations(conn)
+    out: dict[str, list[tuple[int, int, int, int]]] = {}
+    for kind, bands in _disenchant.KINDS.items():
+        rows = []
+        for lo, hi, _outcomes in bands:
+            prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, lo))
+            unit = {i: (p[0] or p[1]) for i, p in prices.items() if (p[0] or p[1])}
+            ev, _sd = _disenchant.expected_value(kind, lo, unit)
+            model = _disenchant.band_model(kind, lo)
+            rows.append((int(lo), int(hi), int(ev), 1 if model and model["source"] == "forever" else 0))
+        out[kind] = rows
+    return out
+
+
 def _build_data_lua(conn, house_id: int) -> str:
     reg = house_region(house_id)
     now_ts = int(time.time())
@@ -1248,6 +1278,8 @@ def _build_data_lua(conn, house_id: int) -> str:
     if table_exists(conn, "tsm_region"):
         reg_map = {r["item_id"]: r for r in conn.execute(
             "SELECT item_id, market_value, historical, sale_rate, sold_per_day FROM tsm_region WHERE region = ?", (reg,))}
+
+    avg7 = _addon_avg7(conn, house_id, now_ts)
 
     lines = [
         f"-- ForeverTicker market data for house {house_id} ({HOUSES[house_id]})",
@@ -1264,7 +1296,8 @@ def _build_data_lua(conn, house_id: int) -> str:
             f"  [{iid}] = {{ min={min_c}, p5={p5_c}, qty={t[2] if t else 0}, ts={t[3] if t else now_ts}, "
             f"rm_mv={int(rm['market_value'] or 0) if rm else 0}, rm_hist={int(rm['historical'] or 0) if rm else 0}, "
             f"rg_mv={int(rg['market_value'] or 0) if rg else 0}, rg_hist={int(rg['historical'] or 0) if rg else 0}, "
-            f"rg_rate={float(rg['sale_rate'] or 0.0) if rg else 0.0:.4f}, rg_spd={float(rg['sold_per_day'] or 0.0) if rg else 0.0:.2f} }},"
+            f"rg_rate={float(rg['sale_rate'] or 0.0) if rg else 0.0:.4f}, rg_spd={float(rg['sold_per_day'] or 0.0) if rg else 0.0:.2f}"
+            + (f", a7={avg7[iid]}" if avg7.get(iid) else "") + " },"
         )
     lines.append("},")
 
@@ -1314,6 +1347,16 @@ def _build_data_lua(conn, house_id: int) -> str:
         ):
             vals = ",".join(str(int(v or 0)) for v in tuple(cr)[1:])
             lines.append(f"    [{int(cr['item_id'])}] = {{ {vals} }},")
+    lines.append("  },")
+    # Disenchant value per (kind, iLvl band). Layout read by Core.lua: de_bands[kind] = { {ilvl_min, ilvl_max, ev_c, forever_odds}, ... }
+    try:
+        de_bands = _addon_de_bands(conn, house_id)
+    except Exception as exc:  # never let the DE estimate break the whole addon feed
+        print(f"[foreverticker] Data.lua de_bands failed: {exc}")
+        de_bands = {}
+    lines.append("  de_bands = {")
+    for kind, rows in de_bands.items():
+        lines.append(f"    {kind} = {{ " + ", ".join(f"{{{a},{b},{c},{d}}}" for a, b, c, d in rows) + " },")
     lines.append("  },")
     lines.append("  leveling = " + _format_leveling_map(conn, house_id, reg, "cheapest") + ",")
     lines.append("  leveling_smart = " + _format_leveling_map(conn, house_id, reg, "smart") + ",")
