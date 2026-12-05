@@ -119,6 +119,21 @@ def test_data_lua_layout(db):
     assert txt.count("{") == txt.count("}")
 
 
+def test_data_lua_avg7_and_de_bands(db):
+    import api
+    import disenchant
+    txt = api._build_data_lua(db, HOUSE)
+    # 7-day average of item 4's ticks (2000 now, 1800 an hour ago)
+    assert re.search(r"\[4\] = \{ min=1900, p5=2000, [^}]*a7=1900 \},", txt)
+    block = txt.split("de_bands = {", 1)[1].split("\n  },", 1)[0]
+    for kind, bands in disenchant.KINDS.items():
+        row = re.search(kind + r" = \{ (.*) \},", block).group(1)
+        cells = re.findall(r"\{(\d+),(\d+),(\d+),([01])\}", row)
+        assert len(cells) == len(bands)
+        assert [(int(a), int(b)) for a, b, _c, _d in cells] == [(lo, hi) for lo, hi, _o in bands]
+    assert txt.count("{") == txt.count("}")
+
+
 def test_data_lua_crowd_requires_min_contributors(db):
     import api
     import crowd
@@ -130,7 +145,7 @@ def test_data_lua_crowd_requires_min_contributors(db):
     db.commit()
     crowd.recompute_crowd_rollups(db, HOUSE, {1, 2})
     txt = api._build_data_lua(db, HOUSE)
-    crowd_block = txt.split("crowd = {", 1)[1].split("},\n  leveling", 1)[0]
+    crowd_block = txt.split("crowd = {", 1)[1].split("},\n  de_bands", 1)[0]
     assert "[1] = {" in crowd_block      # two contributors
     assert "[2] = {" not in crowd_block  # only one contributor
     row = re.search(r"\[1\] = \{ ([\d,]+) \}", crowd_block).group(1).split(",")
