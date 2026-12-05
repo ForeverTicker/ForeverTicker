@@ -307,7 +307,7 @@ function renderMargins(d) {
 
   if (d.related_crafts && d.related_crafts.length > 0) {
     title.textContent = `What's Moving ${d.name} — Live Crafting Margins`;
-    sub.textContent = `${d.related_crafts.length} Master Sheet recipes use ${d.name} • Net profit includes 5% AH cut`;
+    sub.textContent = `${d.related_crafts.length} recipes use ${d.name} • Net profit after the 5% AH cut`;
     head.innerHTML = `<tr><th>Craft & Role</th><th class="num">Craft Cost</th><th class="num">AH Sell Price</th><th class="num">Net Profit (5% Cut)</th><th class="num">Status</th></tr>`;
     body.innerHTML = d.related_crafts.map(c => `
       <tr class="click-row" data-open-item="${Number(c.item_id || 0)}">
@@ -528,27 +528,49 @@ function openItem(id) {
   window._ftRenderWatchlist(id, "", false);
   if (!id) return;
   currentItemId = id;
+  showView("terminal");  // new history entry first, so Back returns to the page the item was opened from
   syncUrlParams();
-  showView("terminal");
   loadTicker();
 }
 
 let allEnchants = [];
 let expandedEnchantName = null;
 
-function showView(v) {
-  document.getElementById("viewTerminal").classList.toggle("hidden", v !== "terminal");
-  document.getElementById("viewCrafts").classList.toggle("hidden", v !== "crafts");
-  document.getElementById("viewEnchants").classList.toggle("hidden", v !== "enchants");
-  document.getElementById("tabTerminal").classList.toggle("active", v === "terminal");
-  document.getElementById("tabCrafts").classList.toggle("active", v === "crafts");
-  document.getElementById("tabEnchants").classList.toggle("active", v === "enchants");
-  document.getElementById("viewLeveling").classList.toggle("hidden", v !== "leveling");
-  document.getElementById("tabLeveling").classList.toggle("active", v === "leveling");
+// Pages live in the URL (?tab=crafts|enchants|leveling) so refresh, shared links and the Back button work.
+const VIEWS = { terminal: "Terminal", crafts: "Crafts", enchants: "Enchants", leveling: "Leveling" };
+let currentView = "terminal";
+
+function showView(v, opts = {}) {
+  if (!VIEWS[v]) v = "terminal";
+  for (const [key, suffix] of Object.entries(VIEWS)) {
+    document.getElementById("view" + suffix).classList.toggle("hidden", v !== key);
+    const tab = document.getElementById("tab" + suffix);
+    tab.classList.toggle("active", v === key);
+    if (v === key) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+  }
+  const changed = v !== currentView;
+  currentView = v;
+  if (opts.push !== false) {
+    const url = new URL(window.location);
+    if (v === "terminal") url.searchParams.delete("tab"); else url.searchParams.set("tab", v);
+    if (url.href !== window.location.href) window.history.pushState({ view: v }, "", url);
+  }
+  if (changed && opts.scroll !== false) window.scrollTo({ top: 0 });
   if (v === "leveling") loadLeveling();
   if (v === "crafts") loadCrafts();
-  if (v === "enchants") loadEnchants();
+  if (v === "enchants") { loadEnchants(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
 }
+
+window.addEventListener("popstate", () => {
+  const q = new URLSearchParams(window.location.search);
+  const item = parseInt(q.get("item"), 10);
+  if (item > 0 && item !== currentItemId) {
+    currentItemId = item;
+    window._ftRenderWatchlist?.(currentItemId, "", false);
+    loadTicker();
+  }
+  showView(q.get("tab") || "terminal", { push: false });
+});
 
 async function loadEnchants() {
   const r = await fetch(`/api/enchants/${currentHouseId}?raw=${!useP5}`);
@@ -591,10 +613,11 @@ function renderEnchantsTable() {
   body.querySelectorAll("tr[data-enchant-name]").forEach(tr => { tr.onclick = () => toggleEnchantRow(tr.dataset.enchantName); });
 }
 
-document.getElementById("tabTerminal").addEventListener("click", () => showView("terminal"));
-document.getElementById("tabCrafts").addEventListener("click", () => showView("crafts"));
-document.getElementById("tabEnchants").addEventListener("click", () => showView("enchants"));
-document.getElementById("tabLeveling").addEventListener("click", () => showView("leveling"));
+document.querySelectorAll(".nav-tab[data-view]").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
+{
+  const startView = new URLSearchParams(window.location.search).get("tab");
+  if (startView && startView !== "terminal" && VIEWS[startView]) setTimeout(() => showView(startView, { push: false, scroll: false }), 0);
+}
 document.getElementById("enchantFilter").addEventListener("input", renderEnchantsTable);
 document.getElementById("craftFilter").addEventListener("input", renderCraftsTable);
 
@@ -738,8 +761,9 @@ document.getElementById("house").addEventListener("change", (e) => {
   
   window._ftRenderWatchlist?.(currentItemId, "", false);
   loadTicker();
-  if (!document.getElementById("viewCrafts").classList.contains("hidden")) loadCrafts();
-  if (!document.getElementById("viewLeveling").classList.contains("hidden")) loadLeveling();
+  if (currentView === "crafts") loadCrafts();
+  if (currentView === "leveling") loadLeveling();
+  if (currentView === "enchants") loadEnchants();
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
@@ -773,7 +797,9 @@ document.getElementById("btnFmt").addEventListener("click", () => {
   
   window._ftRenderWatchlist?.(currentItemId, "", false);
   loadTicker();
-  if (!document.getElementById("viewCrafts").classList.contains("hidden")) renderCraftsTable();
+  if (currentView === "crafts") renderCraftsTable();
+  if (currentView === "enchants") renderEnchantsTable();
+  if (currentView === "leveling") loadLeveling();
 });
 document.getElementById("btnTheme").addEventListener("click", () => {
   const html = document.documentElement;
@@ -1187,7 +1213,7 @@ function renderItemDisenchant(d) {
   const craftBtn = document.getElementById("deBasisCraft");
   if (craftBtn) {
     craftBtn.disabled = !craftC;
-    craftBtn.title = craftC ? "Cost = Master Sheet craft cost of this item"
+    craftBtn.title = craftC ? "Cost = what it costs to craft this item at live reagent prices"
       : (d?.this_recipe ? "Craft cost unavailable: some reagents have no price on this house" : "No known recipe for this item");
   }
   if (!craftC && _deBasis === "craft") _deBasis = "buy";
@@ -1252,7 +1278,7 @@ function deFillBands() {
 
 async function recalcDeShuffle() {
   const cardEl = document.getElementById("deShuffleCard");
-  if (!cardEl || cardEl.offsetParent === null) return; // only while the Leveling view is visible
+  if (!cardEl || cardEl.offsetParent === null) return; // only while the Enchanting view is visible
   const note = document.getElementById("deShuffleNote");
   if (!(await deLoadTable())) { if (note) note.textContent = "Could not load disenchant tables."; return; }
   if (!document.getElementById("deBand")?.options.length) deFillBands();
@@ -1311,11 +1337,7 @@ function useSelectedItemCraftCost() {
     brand.addEventListener("click", (event) => {
       if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
-        const u = new URL(window.location.href);
-        u.pathname = "/";
-        u.searchParams.delete("item");
-        window.history.replaceState({}, "", u.toString());
-        document.querySelector(".nav-tab[data-tab=terminal]")?.click();
+        showView("terminal");
       }
     });
   }

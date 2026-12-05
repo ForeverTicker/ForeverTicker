@@ -21,21 +21,22 @@
     <div class="brand-row">
       <video autoplay loop muted playsinline poster="/static/assets/logo.png" class="ft-s-1"><source src="/static/assets/logo.mp4" type="video/mp4"></video>
       <div class="ft-s-2">
-        <a href="/" class="brand ft-s-3" title="Return to ForeverTicker home" id="brandHomeLink"/";u.searchParams.delete("item");window.history.replaceState({},"",u.toString());document.querySelector(".nav-tab[data-tab=terminal]")?.click();}"><span class="ft-s-4">Forever</span><span class="ft-s-5">Ticker</span></a>
+        <a href="/" class="brand ft-s-3" title="Back to the Market Terminal" id="brandHomeLink"><span class="ft-s-4">Forever</span><span class="ft-s-5">Ticker</span></a>
         <span class="ft-s-6">100% Free &bull; Zero Ads &bull; No Login &mdash; <em class="ft-s-7">Forever.</em></span>
       </div>
       <span class="live-pill">Build • Development Build (Beta)</span>
-      <div class="nav-tabs">
-        <button class="nav-tab active" id="tabTerminal">Market Terminal</button>
-        <button class="nav-tab" id="tabCrafts">Crafting Profits</button>
-        <button class="nav-tab" id="tabEnchants">Enchant Costs</button>
-        <button class="nav-tab" id="tabLeveling">Leveling Guide</button>
-      </div>
+      <nav class="nav-tabs" aria-label="Pages">
+        <button class="nav-tab active" id="tabTerminal" data-view="terminal">Market</button>
+        <button class="nav-tab" id="tabCrafts" data-view="crafts">Crafting<span class="tab-long"> Profits</span></button>
+        <button class="nav-tab" id="tabEnchants" data-view="enchants" title="Enchant costs and the disenchant calculator">Enchanting</button>
+        <button class="nav-tab" id="tabLeveling" data-view="leveling">Leveling<span class="tab-long"> Guide</span></button>
+      </nav>
     </div>
     <div class="controls">
-      <input id="search" type="text" placeholder="Search any item (e.g. Black Lotus)..." autocomplete="off" />
+      <input id="search" type="search" placeholder="Search any item…" autocomplete="off" aria-label="Search items" />
       <div id="results"></div>
-      <select id="house">
+      <label class="realm-pick" for="house"><span>Realm</span>
+      <select id="house" title="Prices are for this realm and faction">
         <optgroup label="Americas (US)">
           <option value="113">US PvP • Horde</option>
           <option value="110">US PvP • Alliance</option>
@@ -69,9 +70,12 @@
           <option value="30111">TW PvE • Alliance</option>
         </optgroup>
       </select>
-      <button id="btnFmt" title="Toggle Gold/Silver vs Decimal">10g 21s</button>
-      <button id="btnAddon" title="Download WoW: Forever In-Game Addon" class="ft-s-8">Addon</button>
+      </label>
+      <div class="ctl-btns">
+      <button id="btnFmt" title="Show prices as 10g 21s or as 10.21g">10g 21s</button>
+      <button id="btnAddon" title="Download WoW: Forever In-Game Addon" class="ft-s-8">Get the Addon</button>
       <button id="btnTheme" title="Toggle Dark/Light">☀ Light</button>
+      </div>
     </div>
   </div>
 
@@ -86,7 +90,7 @@
             <span class="item-title" id="itemName">Loading...</span>
             <span class="id-tag" id="itemIdTag">#13468</span>
           </div>
-          <div class="item-sub" id="itemMeta">Connecting to live SQLite feed...</div>
+          <div class="item-sub" id="itemMeta">Loading prices…</div>
         </div>
       </div>
       <div class="price-block">
@@ -107,7 +111,7 @@
           <button class="tf" data-mode="14D">14D</button>
           <button class="tf" data-mode="30D">30D</button>
           <span class="ft-s-9"></span>
-          <span class="ft-s-10">OVERLAYS (CLICK)</span>
+          <span class="ft-s-10">SHOW</span>
           <button id="btnMA" class="overlay-toggle ma-active" title="Click to toggle rolling average of this server's AH prices">● Avg Server Price</button>
           <button id="btnUSAvg" class="overlay-toggle us-active" title="Click to toggle avg sale price across all US realms &amp; factions">┄ US Realm Avg</button>
           <button id="btnCraft" class="overlay-toggle ft-s-11" title="Click to toggle live server reagent craft cost">┄ Server Craft Cost</button>
@@ -151,7 +155,7 @@
     <div class="card" id="marginCard">
       <div class="table-head">
         <div class="table-title" id="marginTitle">Live Crafting Margins</div>
-        <div class="table-sub" id="marginSub">Net profit includes 5% AH cut • Powered by your Master Sheet</div>
+        <div class="table-sub" id="marginSub">Net profit after the 5% AH cut</div>
       </div>
       <div class="ft-s-16">
         <table>
@@ -170,7 +174,7 @@
         <div class="de-controls">
           <div class="btn-group" id="deBasisGroup">
             <button type="button" class="active" data-basis="buy" title="Cost = this item's current Clean Floor AH price">Buy on AH</button>
-            <button type="button" data-basis="craft" id="deBasisCraft" title="Cost = Master Sheet craft cost of this item">Craft It</button>
+            <button type="button" data-basis="craft" id="deBasisCraft" title="Cost = what it costs to craft this item at live reagent prices">Craft It</button>
           </div>
           <label>Batch
             <input id="deItemBatch" type="number" min="10" max="1000" step="1" value="10" title="Number of items disenchanted (10 minimum — fewer than that is mostly luck)" />
@@ -189,13 +193,13 @@
     </div>
   </div>
 
-  <!-- VIEW 3: ENCHANT COSTS -->
+  <!-- VIEW: ENCHANTING (enchant costs + disenchant calculator) -->
   <div id="viewEnchants" class="hidden">
     <div class="card">
       <div class="table-head">
         <div>
-          <div class="table-title">Enchanting Reagent Cost Calculator</div>
-          <div class="table-sub">Live Blizzard AH + Vendor + TSM fallback • Click a row to expand materials</div>
+          <div class="table-title">Enchant Costs</div>
+          <div class="table-sub">What each WoW Forever enchant costs in materials at live prices • Click a row to see the materials</div>
         </div>
         <div class="ft-s-18">
           <select id="enchantSlot">
@@ -227,15 +231,44 @@
         </table>
       </div>
     </div>
+    <div class="card" id="deShuffleCard">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Disenchant Calculator — Expected Value &amp; Safe Profit</div>
+          <div class="table-sub">DE odds × live AH on this house (5% cut). Every item rolls independently, so results are simulated over the whole batch (10 minimum).</div>
+        </div>
+        <div class="de-controls">
+          <select id="deType" aria-label="Item type">
+            <option value="armor">Uncommon Armor</option>
+            <option value="weapon">Uncommon Weapon</option>
+            <option value="rare">Rare (Blue)</option>
+            <option value="epic">Epic (Purple)</option>
+          </select>
+          <select id="deBand" aria-label="Item level band"></select>
+          <label>Batch <input id="deBatchQty" type="number" min="10" max="1000" step="1" value="25" /></label>
+          <label>Cost / Item (g) <input id="deCostG" type="number" min="0" step="0.01" value="0" class="ft-s-36" /></label>
+          <button type="button" id="deUseSelected" title="Use the terminal's selected item: its craft cost if it has a recipe, otherwise its Clean Floor AH price">Use Selected Item</button>
+        </div>
+      </div>
+      <div class="de-warn" id="deShuffleWarn" hidden></div>
+      <div class="stats-grid de-stats" id="deShuffleSummary"></div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>DE Outcome</th><th class="num">Chance</th><th class="num">Qty / DE</th><th class="num">Clean Floor</th><th class="num">7D Avg</th><th class="num">Net (5% Cut)</th><th class="num">EV / DE</th><th class="num">Expected in Batch</th></tr></thead>
+          <tbody id="deShuffleBody"></tbody>
+        </table>
+      </div>
+      <div class="table-sub ft-s-17" id="deShuffleNote"></div>
+    </div>
   </div>
 
-  <!-- VIEW 2: ALL 288 CRAFTING PROFITS -->
+  <!-- VIEW: LEVELING GUIDE -->
   <div id="viewLeveling" class="hidden">
     <div class="card ft-s-20">
       <div class="table-head">
         <div>
-          <div class="table-title">Dynamic 1–300 Profession Leveling Calculator</div>
-          <div class="table-sub">Live WoW: Forever AH prices • Cost-per-point solver with overpay guardrails &amp; TSM export</div>
+          <div class="table-title">Profession Leveling Guide (1–300)</div>
+          <div class="table-sub">The cheapest route to your target skill at live WoW Forever prices • Shopping list with max-buy caps • TSM export</div>
         </div>
         <button id="btnCopyTsm" class="ft-s-21">Copy TSM Shopping String</button>
       </div>
@@ -313,6 +346,7 @@
           <tbody id="lvlBracketsBody"></tbody>
         </table>
       </div>
+      <div class="table-scroll-hint">Swipe sideways for more columns →</div>
     </div>
 
     <div class="card">
@@ -326,45 +360,17 @@
           <tbody id="lvlShopBody"></tbody>
         </table>
       </div>
+      <div class="table-scroll-hint">Swipe sideways for more columns →</div>
     </div>
 
-    <div class="card ft-s-35" id="deShuffleCard">
-      <div class="table-head">
-        <div>
-          <div class="table-title">Disenchant (DE) Shuffle — Expected Value &amp; Safe Profit</div>
-          <div class="table-sub">DE odds × live AH on this house (5% cut). Every item rolls independently, so results are simulated over the whole batch (10 minimum).</div>
-        </div>
-        <div class="de-controls">
-          <select id="deType" aria-label="Item type">
-            <option value="armor">Uncommon Armor</option>
-            <option value="weapon">Uncommon Weapon</option>
-            <option value="rare">Rare (Blue)</option>
-            <option value="epic">Epic (Purple)</option>
-          </select>
-          <select id="deBand" aria-label="Item level band"></select>
-          <label>Batch <input id="deBatchQty" type="number" min="10" max="1000" step="1" value="25" /></label>
-          <label>Cost / Item (g) <input id="deCostG" type="number" min="0" step="0.01" value="0" class="ft-s-36" /></label>
-          <button type="button" id="deUseSelected" title="Use the terminal's selected item: its craft cost if it has a recipe, otherwise its Clean Floor AH price">Use Selected Item</button>
-        </div>
-      </div>
-      <div class="de-warn" id="deShuffleWarn" hidden></div>
-      <div class="stats-grid de-stats" id="deShuffleSummary"></div>
-      <div class="ft-s-16">
-        <table>
-          <thead><tr><th>DE Outcome</th><th class="num">Chance</th><th class="num">Qty / DE</th><th class="num">Clean Floor</th><th class="num">7D Avg</th><th class="num">Net (5% Cut)</th><th class="num">EV / DE</th><th class="num">Expected in Batch</th></tr></thead>
-          <tbody id="deShuffleBody"></tbody>
-        </table>
-      </div>
-      <div class="table-sub ft-s-17" id="deShuffleNote"></div>
-    </div>
   </div>
 
   <div id="viewCrafts" class="hidden">
     <div class="card">
       <div class="table-head">
         <div>
-          <div class="table-title">Master Sheet Live Crafting Profits (All 8 Professions • Skill 125–300)</div>
-          <div class="table-sub">Calculated live from your SQLite Blizzard API ticks + Master Sheet vendor prices (click any row to open its chart)</div>
+          <div class="table-title">Crafting Profits</div>
+          <div class="table-sub">Every WoW Forever recipe: cost to craft at live prices vs. what it sells for, after the 5% AH cut • Click a row to open its chart</div>
         </div>
         <div class="ft-s-18"><select id="demandFilter"><option value="0">All Demand</option><option value="0.01">Active (&gt;0/day)</option><option value="1">Fast (&ge;1/day)</option><option value="5">High Vol (&ge;5/day)</option></select><select id="craftSort"><option value="profit">Sort: Net Profit</option><option value="sold">Sort: Sold/Day</option><option value="rate">Sort: Sale Rate</option><option value="roi">Sort: ROI %</option></select><input id="craftFilter" type="text" placeholder="Filter craft name..." class="ft-s-37" /></div>
       </div>
@@ -387,6 +393,7 @@
           <tbody id="craftsBody"></tbody>
         </table>
       </div>
+      <div class="table-scroll-hint">Swipe sideways for more columns →</div>
     </div>
   </div>
 
