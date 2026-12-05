@@ -420,3 +420,66 @@ def test_liquidity_slow_and_expected_profit():
     ev2 = {"status": "PROFIT", "net_profit_c": 20000}
     pricing.apply_liquidity(ev2, sold_per_day=12, sale_rate=0.4, vendor_sell_c=None)
     assert ev2["status"] == "PROFIT" and ev2["deposit_c"] is None
+
+
+# ---------------------------------------------------------------- site audit fixes (Dec 2026)
+def test_craft_lists_rank_real_opportunities_first():
+    import pricing
+    rows = [
+        {"status": "SLOW", "net_profit_c": 2_830_000},   # e.g. 2 listings at 999g, never sells
+        {"status": "NO DATA", "net_profit_c": 0},
+        {"status": "PROFIT", "net_profit_c": 50_000},
+        {"status": "LOSS", "net_profit_c": -10_000},
+        {"status": "TIGHT", "net_profit_c": 5_000},
+        {"status": "PROFIT", "net_profit_c": 90_000},
+    ]
+    rows.sort(key=pricing.craft_sort_key)
+    assert [(r["status"], r["net_profit_c"]) for r in rows] == [
+        ("PROFIT", 90_000), ("PROFIT", 50_000), ("TIGHT", 5_000), ("SLOW", 2_830_000), ("LOSS", -10_000), ("NO DATA", 0)]
+
+
+def test_item_page_crafts_get_sales_speed_like_crafting_page(db, monkeypatch):
+    import api
+    monkeypatch.setattr(api, "get_item_details", lambda conn, iid: {"name": "Linen Cloth", "icon_url": None})
+    t = api.get_ticker(HOUSE, 1, 14)
+    bolt = next(c for c in t["related_crafts"] if c["name"] == "Bolt of Linen Cloth")
+    # no TSM sales data in the fixture -> profitable on paper but SLOW, same as /api/crafts
+    assert "sold_per_day" in bolt and bolt["status"] in ("SLOW", "LOSS", "NO DATA")
+    assert "cooldown" in bolt
+    crafts = {c["name"]: c for c in api.list_crafts(HOUSE, "All")}
+    assert crafts["Bolt of Linen Cloth"]["status"] == bolt["status"]
+
+
+def test_cooldown_flag():
+    import api
+    assert api._is_cooldown_recipe("Mooncloth") and api._is_cooldown_recipe("Transmute: Arcanite")
+    assert not api._is_cooldown_recipe("Bolt of Linen Cloth")
+
+
+def test_unknown_realm_is_404_for_craft_lists():
+    import api
+    for fn in (lambda: api.list_crafts(999, "All"), lambda: api.list_enchants(999)):
+        with pytest.raises(api.HTTPException) as e:
+            fn()
+        assert e.value.status_code == 404
+
+
+def test_root_icons_served():
+    import os
+    import api
+    for name in ("favicon.ico", "apple-touch-icon.png"):
+        assert os.path.isfile(os.path.join(api.STATIC_DIR, name))
+        resp = api.serve_root_icon(SimpleNamespace(url=SimpleNamespace(path="/" + name)))
+        assert resp.media_type in ("image/x-icon", "image/png")
+
+
+def test_index_has_link_preview_tags_and_small_logo():
+    import os
+    import api
+    html = open(os.path.join(api.STATIC_DIR, "index.html"), encoding="utf-8").read()
+    for tag in ('name="description"', 'property="og:title"', 'property="og:image"', 'rel="apple-touch-icon"'):
+        assert tag in html
+    assert "logo.mp4" not in html and "logo.png" not in html
+    for f in ("logo-120.webm", "logo-120.mp4", "logo-120.webp", "og-image.jpg"):
+        path = os.path.join(api.STATIC_DIR, "assets", f)
+        assert os.path.getsize(path) < 250_000, f

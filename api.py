@@ -25,7 +25,7 @@ import crowd
 import disenchant as _disenchant
 import pricing
 from forever_data import forever_recipe_filter
-from leveling import solve_leveling
+from leveling import _is_cooldown_recipe, solve_leveling
 from netutil import client_ip
 from pricing import house_region, table_exists
 
@@ -412,6 +412,18 @@ def serve_index():
         return HTMLResponse(content=f.read())
 
 
+_ROOT_ICONS = {"favicon.ico": "image/x-icon", "apple-touch-icon.png": "image/png"}
+
+
+@app.get("/favicon.ico")
+@app.get("/apple-touch-icon.png")
+def serve_root_icon(request: Request):
+    """Browsers and phones ask for these at the site root, whatever the page's <link> tags say."""
+    name = request.url.path.lstrip("/")
+    return FileResponse(os.path.join(STATIC_DIR, name), media_type=_ROOT_ICONS[name],
+                        headers={"Cache-Control": "public, max-age=604800"})
+
+
 # ---------------------------------------------------------------------------
 # Search & item details
 # ---------------------------------------------------------------------------
@@ -722,10 +734,13 @@ def get_ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365))
                     this_recipe = ev
         by_id, by_name = _reagent_index(conn)
         rel_idx = set(by_id.get(item_id, [])) | set(by_name.get(lname, []))
-        related_crafts = [pricing.cost_recipe(recs[i], book) for i in rel_idx]
-        related_crafts.sort(key=lambda x: x["net_profit_c"], reverse=True)
-
         tsm_by_id, tsm_by_name = _tsm_region_stats(conn, house_id)
+        vendor_sell = _vendor_sell_map(conn)
+        related_crafts = [_with_liquidity(pricing.cost_recipe(recs[i], book), tsm_by_id, tsm_by_name, vendor_sell)
+                          for i in rel_idx]
+        related_crafts.sort(key=pricing.craft_sort_key)
+        if this_recipe:
+            _with_liquidity(this_recipe, tsm_by_id, tsm_by_name, vendor_sell)
         tsm_info = tsm_by_id.get(item_id) or tsm_by_name.get(lname) or {"avg_sale_price": 0, "sold_per_day": 0.0, "sale_rate": 0.0}
 
         try:
@@ -787,8 +802,22 @@ def _vendor_sell_map(conn) -> dict[int, int]:
     return _cached(("vendor_sell",), count, build)
 
 
+def _with_liquidity(ev: dict, tsm_by_id: dict, tsm_by_name: dict, vendor_sell: dict) -> dict:
+    """Add sales speed (TSM region), SLOW status and the cooldown flag to a cost_recipe() result.
+    Used by every craft list (Crafting Profits and the item page) so they agree."""
+    td = tsm_by_id.get(ev["item_id"]) or tsm_by_name.get((ev.get("name") or "").strip().lower()) or {}
+    ev["sold_per_day"] = td.get("sold_per_day", 0.0)
+    ev["sale_rate"] = td.get("sale_rate", 0.0)
+    ev["avg_sale_price"] = td.get("avg_sale_price", 0)
+    pricing.apply_liquidity(ev, ev["sold_per_day"], ev["sale_rate"], vendor_sell.get(ev["item_id"]))
+    ev["cooldown"] = _is_cooldown_recipe(ev.get("name") or "")
+    return ev
+
+
 @app.get("/api/crafts/{house_id}")
 def list_crafts(house_id: int, profession: str = "All"):
+    if house_id not in HOUSES:
+        raise HTTPException(status_code=404, detail="Unknown realm.")
     conn = get_db()
     try:
         version = _house_version(conn, house_id)
@@ -802,13 +831,8 @@ def list_crafts(house_id: int, profession: str = "All"):
             for rec in _recipes(conn):
                 ev = pricing.cost_recipe(rec, book)
                 ev["icon_url"] = icons.get(ev["item_id"]) if ev["item_id"] else None
-                td = tsm_by_id.get(ev["item_id"]) or tsm_by_name.get((ev.get("name") or "").strip().lower()) or {}
-                ev["sold_per_day"] = td.get("sold_per_day", 0.0)
-                ev["sale_rate"] = td.get("sale_rate", 0.0)
-                ev["avg_sale_price"] = td.get("avg_sale_price", 0)
-                pricing.apply_liquidity(ev, ev["sold_per_day"], ev["sale_rate"], vendor_sell.get(ev["item_id"]))
-                results.append(ev)
-            results.sort(key=lambda x: x["net_profit_c"], reverse=True)
+                results.append(_with_liquidity(ev, tsm_by_id, tsm_by_name, vendor_sell))
+            results.sort(key=pricing.craft_sort_key)
             return results
 
         results = _cached(("crafts", house_id), (version, len(_recipes(conn))), build)
@@ -821,6 +845,8 @@ def list_crafts(house_id: int, profession: str = "All"):
 
 @app.get("/api/enchants/{house_id}")
 def list_enchants(house_id: int, raw: bool = False):
+    if house_id not in HOUSES:
+        raise HTTPException(status_code=404, detail="Unknown realm.")
     conn = get_db()
     try:
         if not table_exists(conn, "enchants"):

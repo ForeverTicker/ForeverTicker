@@ -424,3 +424,6 @@
   .table-scroll-hint { display: block; font-size: 0.72rem; color: var(--muted); padding: 4px 2px 0; }
 }
 @media (max-width: 480px) { .tab-long { display: none; } }
+
+.crafts-more { text-align: center; padding: 12px 8px; }
+.crafts-more button { min-width: 220px; }

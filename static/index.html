@@ -8,9 +8,21 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="ForeverTicker" />
 <link rel="manifest" href="/static/manifest.webmanifest" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-<link rel="apple-touch-icon" href="/static/icon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <title>ForeverTicker — WoW: Forever Market Terminal</title>
+<meta name="description" content="Free WoW: Forever auction house prices for every realm: live charts, crafting profits, enchant costs, disenchant value and the cheapest 1–300 profession leveling routes. No ads, no login." />
+<link rel="canonical" href="https://foreverticker.com/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="ForeverTicker" />
+<meta property="og:title" content="ForeverTicker — WoW: Forever Market Terminal" />
+<meta property="og:description" content="Live AH prices, crafting profits, disenchant value and cheapest leveling routes for every WoW: Forever realm. Free, no ads, no login." />
+<meta property="og:url" content="https://foreverticker.com/" />
+<meta property="og:image" content="https://foreverticker.com/static/assets/og-image.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
 <script data-cfasync="false" src="/static/lightweight-charts.standalone.production.js"></script>
 
   <link rel="stylesheet" href="/static/styles.css" />
@@ -19,7 +31,7 @@
 <div class="wrap">
   <div class="topbar">
     <div class="brand-row">
-      <video autoplay loop muted playsinline poster="/static/assets/logo.png" class="ft-s-1"><source src="/static/assets/logo.mp4" type="video/mp4"></video>
+      <video id="brandLogo" autoplay loop muted playsinline preload="metadata" width="40" height="40" poster="/static/assets/logo-120.webp" class="ft-s-1" aria-hidden="true"><source src="/static/assets/logo-120.webm" type="video/webm"><source src="/static/assets/logo-120.mp4" type="video/mp4"></video>
       <div class="ft-s-2">
         <a href="/" class="brand ft-s-3" title="Back to the Market Terminal" id="brandHomeLink"><span class="ft-s-4">Forever</span><span class="ft-s-5">Ticker</span></a>
         <span class="ft-s-6">100% Free &bull; Zero Ads &bull; No Login &mdash; <em class="ft-s-7">Forever.</em></span>
@@ -372,7 +384,7 @@
           <div class="table-title">Crafting Profits</div>
           <div class="table-sub">Every WoW Forever recipe: cost to craft at live prices vs. what it sells for, after the 5% AH cut • Click a row to open its chart</div>
         </div>
-        <div class="ft-s-18"><select id="demandFilter"><option value="0">All Demand</option><option value="0.01">Active (&gt;0/day)</option><option value="1">Fast (&ge;1/day)</option><option value="5">High Vol (&ge;5/day)</option></select><select id="craftSort"><option value="profit">Sort: Net Profit</option><option value="sold">Sort: Sold/Day</option><option value="rate">Sort: Sale Rate</option><option value="roi">Sort: ROI %</option></select><input id="craftFilter" type="text" placeholder="Filter craft name..." class="ft-s-37" /></div>
+        <div class="ft-s-18"><select id="demandFilter" title="Hide items nobody is buying"><option value="0">All Demand</option><option value="0.01" selected>Selling (&gt;0/day)</option><option value="1">Fast (&ge;1/day)</option><option value="5">High Vol (&ge;5/day)</option></select><select id="craftSort"><option value="profit">Sort: Net Profit</option><option value="sold">Sort: Sold/Day</option><option value="rate">Sort: Sale Rate</option><option value="roi">Sort: ROI %</option></select><input id="craftFilter" type="text" placeholder="Filter craft name..." class="ft-s-37" /></div>
       </div>
       <div class="prof-filters" id="profFilters"></div>
       <div class="ft-s-16">
