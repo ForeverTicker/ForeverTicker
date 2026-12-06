@@ -219,8 +219,8 @@ def test_refuses_to_write_when_almost_nothing_matches(mod, monkeypatch, db, tmp_
 
 def test_a_retail_export_is_refused_not_imported(mod, monkeypatch, db, tmp_path):
     """Retail has the same table and column names, so it parses cleanly and would silently
-    import the wrong numbers. Forever caps every profession at 300; retail's later tiers
-    (First Aid grays at 800, Tailoring at 655) are the tell."""
+    import the wrong numbers. The tell is how high the grays go: Forever build 1.60.1.71309
+    tops out at 365, retail 12.1.7.71087 grays First Aid at 800 and Tailoring at 655."""
     _seed(db, [(9101 + i, f"Retail Recipe {i}", 1, 1, 1, 1, "") for i in range(10)])
     rows = [row(i, 100 + i, 500, 655, f"Retail Recipe {i}") for i in range(10)]
     p = write_csv(tmp_path / "sla.csv", rows, HEADER)
@@ -231,10 +231,12 @@ def test_a_retail_export_is_refused_not_imported(mod, monkeypatch, db, tmp_path)
     assert db.execute("SELECT gray_skill FROM master_recipes WHERE recipe_id = 9101").fetchone()[0] == 1
 
 
-def test_a_few_curves_above_the_cap_do_not_trip_the_guard(mod, monkeypatch, db, tmp_path, capsys):
-    """Forever could legitimately carry an odd high-grey row; one in twenty is tolerated."""
+def test_grays_above_300_are_normal_and_do_not_trip_the_guard(mod, monkeypatch, db, tmp_path, capsys):
+    """A recipe learned near the cap can gray at a rank nobody can reach: Enchant Weapon -
+    Crusader grays at 360 in the real Forever export, Runecloth Shoulders at 305. Treating
+    300 as a ceiling would reject the correct file."""
     _seed(db, [(9200 + i, f"Recipe {i}", 1, 1, 1, 1, "") for i in range(40)])
-    rows = [row(i, 100 + i, 100, 140, f"Recipe {i}") for i in range(39)]
+    rows = [row(i, 100 + i, 320, 360, f"Recipe {i}") for i in range(39)]
     rows.append(row(99, 999, 300, 320, "Recipe 39"))
     p = write_csv(tmp_path / "sla.csv", rows, HEADER)
     _run(mod, monkeypatch, db, p, ["--apply"])

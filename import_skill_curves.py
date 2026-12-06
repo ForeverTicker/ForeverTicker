@@ -50,12 +50,17 @@ SKILL_LINE_PROFESSIONS = {
 # Abort rather than write a near-empty import over good data (same guard as the catalog sync).
 MIN_MATCH_RATIO = 0.25
 
-# WoW Forever caps every profession at 300. A retail export has the same table and the same column
-# names, so it parses cleanly and silently imports the wrong numbers; its later-expansion tiers give
-# it away (First Aid grays at 800, Tailoring at 655). wago.tools defaults to the newest retail build,
-# which makes this an easy mistake to make.
-FOREVER_SKILL_CAP = 300
-MAX_ABOVE_CAP_RATIO = 0.05
+# A retail export has the same table and the same column names, so it parses cleanly and would
+# silently import the wrong numbers. wago.tools defaults to the newest retail build, which makes
+# this an easy mistake to make, and the tell is how high the gray ranks go.
+#
+# Not a 300 cap: plenty of legitimate Forever recipes gray above it, because a recipe learned near
+# the cap can have a gray rank you can never actually reach (Enchant Weapon - Crusader grays at 360,
+# Runecloth Shoulders at 305). Build 1.60.1.71309 tops out at 365 across all eight professions and
+# has nothing above 400. Retail reaches far past that on its later tiers: in build 12.1.7.71087,
+# First Aid grays at 800 and Tailoring and Leatherworking at 655.
+MAX_PLAUSIBLE_GRAY = 400
+MAX_ABOVE_CAP_RATIO = 0.02
 
 
 def _norm(s: str) -> str:
@@ -255,14 +260,15 @@ def main() -> None:
         "SELECT COUNT(*) FROM master_recipes WHERE COALESCE(gray_skill, 1) <= 1").fetchone()[0]
     print(f"\n[before] {still_placeholder:,} recipes have no usable curve")
 
-    above_cap = [c for c in curves if c["gray"] > FOREVER_SKILL_CAP]
+    above_cap = [c for c in curves if c["gray"] > MAX_PLAUSIBLE_GRAY]
     if curves and len(above_cap) / len(curves) > MAX_ABOVE_CAP_RATIO:
         worst = max(above_cap, key=lambda c: c["gray"])
         sys.exit(
-            f"{len(above_cap):,} of {len(curves):,} curves gray above skill {FOREVER_SKILL_CAP} "
+            f"{len(above_cap):,} of {len(curves):,} curves gray above skill {MAX_PLAUSIBLE_GRAY} "
             f"(highest: {worst['profession']} '{worst['name']}' at {worst['gray']}).\n"
-            "WoW Forever caps every profession at 300, so this is a retail export, not a Forever "
-            "build. wago.tools defaults to the newest retail build: pick the Forever one (1.60.x).")
+            "No Forever profession reaches that; retail's later tiers do. This looks like a retail "
+            "export, not a Forever build. wago.tools defaults to the newest retail build: pick the "
+            "Forever one (1.60.x).")
 
     if ratio < MIN_MATCH_RATIO:
         sys.exit(f"only {ratio:.0%} of client curves matched a recipe (floor is {MIN_MATCH_RATIO:.0%}); "
