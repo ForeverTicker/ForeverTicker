@@ -176,13 +176,44 @@ def test_dry_run_writes_nothing(mod, monkeypatch, db, tmp_path, capsys):
     assert "DRY RUN" in capsys.readouterr().out
 
 
-def test_learn_is_clamped_to_yellow(mod, monkeypatch, db, tmp_path):
-    """A recipe is orange below yellow, so a learn level above yellow is incoherent."""
-    _seed(db, [(9101, "Bolt of Woolen Cloth", 250, 1, 1, 1, "")])
-    p = write_csv(tmp_path / "sla.csv", [row(1, 100, 100, 140, "Bolt of Woolen Cloth")], HEADER)
+def test_a_real_learn_level_above_yellow_is_kept(mod, monkeypatch, db, tmp_path):
+    """Arcanite Skeleton Key is taught at 275 and grays at 260: it never grants a skill-up.
+    That is a real utility recipe, not broken data, and pulling learn down to yellow would
+    invent a 250-260 window nobody can use."""
+    _seed(db, [(9101, "Arcanite Skeleton Key", 275, 1, 1, 1, "")])
+    p = write_csv(tmp_path / "sla.csv", [row(1, 100, 250, 260, "Arcanite Skeleton Key")], HEADER)
     _run(mod, monkeypatch, db, p, ["--apply"])
 
-    assert db.execute("SELECT learn_skill FROM master_recipes WHERE recipe_id = 9101").fetchone()[0] == 100
+    got = db.execute("SELECT learn_skill, yellow_skill, gray_skill FROM master_recipes "
+                     "WHERE recipe_id = 9101").fetchone()
+    assert tuple(got) == (275, 250, 260)
+
+    import leveling
+    assert leveling._skill_up_prob(275, 275, 250, 255, 260) == 0.0, "already gray when you learn it"
+
+
+def test_an_unknown_learn_level_defaults_to_yellow(mod, monkeypatch, db, tmp_path):
+    """Left at 1, a recipe that turns yellow at 280 would read as a guaranteed skill-up at
+    skill 1 and the solver would route a level-one tailor through Felcloth Bags."""
+    _seed(db, [(9101, "Felcloth Bag", 1, 1, 1, 1, "")])
+    p = write_csv(tmp_path / "sla.csv", [row(1, 100, 260, 290, "Felcloth Bag")], HEADER)
+    _run(mod, monkeypatch, db, p, ["--apply"])
+
+    got = db.execute("SELECT learn_skill, yellow_skill, gray_skill FROM master_recipes "
+                     "WHERE recipe_id = 9101").fetchone()
+    assert tuple(got) == (260, 260, 290)
+
+    import leveling
+    assert leveling._skill_up_prob(50, 260, 260, 275, 290) == 0.0, "not craftable at skill 50"
+
+
+def test_min_skill_line_rank_fills_an_unknown_learn_when_it_says_something(mod, monkeypatch, db, tmp_path):
+    _seed(db, [(9101, "Bolt of Woolen Cloth", 1, 1, 1, 1, "")])
+    p = write_csv(tmp_path / "sla.csv",
+                  [row(1, 100, 100, 140, "Bolt of Woolen Cloth", min_rank=75)], HEADER)
+    _run(mod, monkeypatch, db, p, ["--apply"])
+
+    assert db.execute("SELECT learn_skill FROM master_recipes WHERE recipe_id = 9101").fetchone()[0] == 75
 
 
 def test_player_confirmed_curves_are_kept_and_disagreements_reported(mod, monkeypatch, db, tmp_path, capsys):

@@ -27,10 +27,19 @@ Learn levels have to come from somewhere else:
   CC BY-SA 4.0.
 
 This matters because yellow and gray drive the *cost* of a bracket (how many crafts per skill
-point) while the learn level decides whether a recipe is *available yet*. Importing curves without
-learn levels leaves `learn_skill` at 1 for untouched rows, and a recipe that turns yellow at 280
-would read as orange — a guaranteed skill-up — at skill 50. The importer clamps `learn_skill` to at
-most the yellow rank and never invents one.
+point) while the learn level decides whether a recipe is *available yet*.
+
+How the importer handles it:
+
+* **A learn level already above 1 is kept exactly as it is**, even when it sits above yellow. That
+  combination is meaningful, not broken: Arcanite Skeleton Key is taught at 275 and grays at 260,
+  so it never grants a skill-up — a utility recipe, not a leveling one. Pulling its learn level
+  down to yellow would invent a 250-260 window nobody can use.
+* **An unknown learn level (1) defaults to the yellow rank**, not left at 1. A recipe that turns
+  yellow at 280 would otherwise read as orange — a guaranteed skill-up — at skill 1, and the solver
+  would route a level-one tailor through Felcloth Bags. The cost of being conservative is that such
+  a recipe loses its orange window and routes read slightly more expensive than reality. Importing
+  real learn levels recovers it.
 
 ## Getting the CSV
 

@@ -225,10 +225,18 @@ def main() -> None:
                     f"vs client {c['yellow']}/{c['gray']}")
             continue
         # MinSkillLineRank is unreliable; only use it when it says something and we have nothing.
+        #
+        # A real learn level is kept exactly as it is, even above yellow, because that combination
+        # is meaningful rather than broken: Arcanite Skeleton Key is taught at 275 but grays at 260,
+        # so it never grants a skill-up at all. It is a utility recipe, not a leveling one, and
+        # pulling its learn level down to yellow would invent a 250-260 window nobody can use.
+        #
+        # Only an unknown learn level is defaulted, and then to yellow rather than left at 1: a
+        # recipe that turns yellow at 280 would otherwise read as a guaranteed skill-up at skill 1
+        # and the solver would route a level-one tailor through Felcloth Bags.
         learn = cur["learn"]
-        if learn <= 1 and c["min_rank"] > 1:
-            learn = c["min_rank"]
-        learn = min(learn, c["yellow"])          # a recipe is orange below yellow, never above it
+        if learn <= 1:
+            learn = c["min_rank"] if c["min_rank"] > 1 else c["yellow"]
         new = (learn, c["yellow"], c["green"], c["gray"])
         if new == (cur["learn"], cur["yellow"], cur["green"], cur["gray"]):
             unchanged += 1
