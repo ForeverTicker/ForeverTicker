@@ -77,6 +77,8 @@
   .item-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .item-title { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; }
   .id-tag { font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); }
+  /* A role's first-choice enchant, so the one to actually buy stands out from its alternatives. */
+  .id-tag.ft-bis { background: var(--up-bg); color: var(--up); border-color: var(--up); }
   .item-sub { color: var(--muted); font-size: 0.85rem; margin-top: 3px; }
   .price-block { text-align: right; }
   .price-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }

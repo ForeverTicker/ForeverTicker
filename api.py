@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+import bis_enchants
 import crowd
 import disenchant as _disenchant
 import pricing
@@ -864,6 +865,8 @@ def list_enchants(house_id: int, raw: bool = False):
                 out.append({
                     "name": er["name"], "slot": er["slot"], "skill": er["skill"],
                     "note": er["note"], "total_cost_c": total_c, "missing_price": missing, "breakdown": breakdown,
+                    # Which roles want this enchant, so the page can say which of 170 are worth buying.
+                    "bis": bis_enchants.for_enchant(er["name"]),
                 })
             return out
 

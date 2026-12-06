@@ -620,13 +620,28 @@ function toggleEnchantRow(name) {
   renderEnchantsTable();
 }
 
+// A role's pick for a slot, then its alternatives, then everything else: when someone filters to
+// "Healer" the enchant they should buy is the first row, not alphabetically wherever it lands.
+function bisRank(e, role) {
+  const picks = e.bis || [];
+  if (role === "bis") return picks.length ? Math.min(...picks.map(p => p.rank)) : 99;
+  const mine = picks.filter(p => p.role === role);
+  return mine.length ? Math.min(...mine.map(p => p.rank)) : 99;
+}
+
 function renderEnchantsTable() {
   const q = (document.getElementById("enchantFilter")?.value || "").trim().toLowerCase();
   const slot = document.getElementById("enchantSlot")?.value || "All";
-  const list = allEnchants.filter(e =>
+  const role = document.getElementById("enchantRole")?.value || "All";
+  let list = allEnchants.filter(e =>
     (slot === "All" || e.slot === slot) &&
     (!q || e.name.toLowerCase().includes(q) || e.breakdown.some(b => b.name.toLowerCase().includes(q)))
   );
+  if (role !== "All") {
+    list = list.filter(e => bisRank(e, role) < 99)
+               .sort((a, b) => bisRank(a, role) - bisRank(b, role) || a.slot.localeCompare(b.slot)
+                               || a.name.localeCompare(b.name));
+  }
   const body = document.getElementById("enchantsBody");
   if (!body) return;
   body.innerHTML = list.map(e => {
@@ -637,9 +652,18 @@ function renderEnchantsTable() {
         <span><b>${b.qty}x</b> ${esc(b.name)} <small class="ft-s-49">(${esc(b.source)} • ${fmtGold(b.unit_copper)} ea)</small></span>
         <b>${b.unit_copper ? fmtGold(b.subtotal_copper) : "Missing"}</b>
       </div>`).join("");
+    // "Tank pick" for a role's first choice, bare role names for the rest. The reason text comes
+    // from the server and is the only place that says why, so it rides along under the name.
+    const picks = e.bis || [];
+    const best = picks.length ? Math.min(...picks.map(p => p.rank)) : 99;
+    const tags = picks.map(p =>
+      `<span class="id-tag${p.rank === 1 ? " ft-bis" : ""}">${esc(p.label)}${p.rank === 1 ? " pick" : ""}</span>`
+    ).join(" ");
+    const why = picks.length ? (picks.find(p => p.rank === best) || picks[0]).why : "";
+    const sub = [esc(e.note || ""), why ? esc(why) : ""].filter(Boolean).join(" • ");
     return `
       <tr class="click-row" data-enchant-name="${esc(e.name)}">
-        <td><b>${esc(e.name)}</b><div class="ft-s-48">${esc(e.note || "")}</div></td>
+        <td><b>${esc(e.name)}</b> ${tags}<div class="ft-s-48">${sub}</div></td>
         <td><span class="id-tag">${esc(e.slot)}</span></td>
         <td class="num">${e.skill || "--"}</td>
         <td class="num ft-s-54">${e.total_cost_c ? fmtGold(e.total_cost_c) : "--"}</td>
@@ -1387,6 +1411,9 @@ function useSelectedItemCraftCost() {
     });
   }
   document.getElementById("enchantSlot")?.addEventListener("change", () => {
+    if (typeof renderEnchantsTable === "function") renderEnchantsTable();
+  });
+  document.getElementById("enchantRole")?.addEventListener("change", () => {
     if (typeof renderEnchantsTable === "function") renderEnchantsTable();
   });
   document.getElementById("demandFilter")?.addEventListener("change", () => {
