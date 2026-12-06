@@ -23,17 +23,39 @@ def _req(host="127.0.0.1", headers=None):
 
 
 # ---------------------------------------------------------------- pricing
+def test_unlimited_vendor_staple_ignores_a_cheaper_ah(db):
+    """Thread, dye, vials and the like can't run out, so the vendor price is the cost.
+
+    A few listed a copper under vendor doesn't make hundreds of them an auction
+    purchase: that is what put Tailoring 1-300 at 721g of mostly thread.
+    """
+    import pricing
+    book = pricing.load_price_book(db, HOUSE)
+    # Coarse Thread: vendor 10c, AH 8c with 20 listed -> vendor still wins
+    assert book.reagent_unit(3, "Coarse Thread") == (10, pricing.SRC_VENDOR_UNVERIFIED)
+    assert book.is_unlimited(3, "Coarse Thread")
+    # Seen at a real Forever vendor: same rule, better label
+    book.vendor_ids[3] = 9
+    assert book.reagent_unit(3, "Coarse Thread") == (9, pricing.SRC_VENDOR)
+
+
 def test_reagent_prefers_cheaper_of_vendor_and_ah(db):
     import pricing
     book = pricing.load_price_book(db, HOUSE)
-    # Coarse Thread: vendor 10c, AH 8c -> AH wins
-    assert book.reagent_unit(3, "Coarse Thread") == (8, pricing.SRC_LIVE)
     # Empty Vial: only on the old vendor name list -> unverified until seen at a Forever vendor
     assert book.reagent_unit(6, "Empty Vial") == (50, pricing.SRC_VENDOR_UNVERIFIED)
     book.vendor_ids[6] = 45   # seen at a WoW Forever vendor
     assert book.reagent_unit(6, "Empty Vial") == (45, pricing.SRC_VENDOR)
     # Peacebloom: no live price -> TSM region fallback
     assert book.reagent_unit(5, "Peacebloom") == (300, pricing.SRC_TSM_REGION)
+    # A vendor item that is NOT an unlimited staple still loses to a cheaper AH:
+    # you can clear a limited vendor out, so the market has to be compared.
+    db.execute("INSERT INTO items (item_id, name) VALUES (99, 'Elemental Flux')")
+    db.execute("INSERT INTO vendor_prices VALUES ('Elemental Flux', 400)")
+    db.execute("INSERT OR REPLACE INTO latest_ticks VALUES (?, 99, ?, 250, 240, 5)", (HOUSE, NOW))
+    book = pricing.load_price_book(db, HOUSE)
+    assert not book.is_unlimited(99, "Elemental Flux")
+    assert book.reagent_unit(99, "Elemental Flux") == (250, pricing.SRC_LIVE)
 
 
 def test_cost_recipe_yield_math(db):
@@ -41,12 +63,12 @@ def test_cost_recipe_yield_math(db):
     book = pricing.load_price_book(db, HOUSE)
     rec = db.execute("SELECT * FROM recipes WHERE name = 'Healing Potion'").fetchone()
     ev = pricing.cost_recipe(rec, book)
-    # batch = 300 + 50 + 8 = 358 for 2 potions
-    assert ev["batch_cost_c"] == 358
-    assert ev["craft_cost_c"] == 179
+    # batch = Peacebloom 300 + Empty Vial 50 + Coarse Thread 10 (vendor, unlimited) = 360 for 2
+    assert ev["batch_cost_c"] == 360
+    assert ev["craft_cost_c"] == 180
     assert ev["sell_price_c"] == 2000
-    assert ev["net_profit_c"] == 1900 - 179
-    assert ev["batch_profit_c"] == round(2000 * 2 * 0.95) - 358
+    assert ev["net_profit_c"] == 1900 - 180
+    assert ev["batch_profit_c"] == round(2000 * 2 * 0.95) - 360
     assert ev["status"] == "TIGHT"  # profit < 1g
     assert not ev["missing_price"]
 
@@ -112,10 +134,11 @@ def test_data_lua_layout(db):
     assert txt.startswith("-- ForeverTicker market data")
     # keyed item rows, as Core.lua reads row.p5 / row.rm_mv
     assert re.search(r"\[4\] = \{ min=1900, p5=2000, qty=30,", txt)
-    # craft row for Healing Potion: batch cost 358, yield 2, not partial
-    assert re.search(r"\[4\] = \{358,\d+,\d+,2,0,0\},", txt)
-    # craft_reagents use resolved item ids
-    assert "{3,1,8}" in txt
+    # craft row for Healing Potion: batch cost 360, yield 2, not partial
+    assert re.search(r"\[4\] = \{360,\d+,\d+,2,0,0\},", txt)
+    # craft_reagents use resolved item ids; Coarse Thread at its vendor price, not the AH's 8c,
+    # so the in-game Shift tooltip quotes what the material actually costs to buy
+    assert "{3,1,10}" in txt
     assert txt.count("{") == txt.count("}")
 
 
@@ -193,10 +216,10 @@ def test_ticker_and_crafts_agree_with_addon(db, monkeypatch):
     import api
     monkeypatch.setattr(api, "get_item_details", lambda conn, iid: {"name": "Healing Potion", "icon_url": None})
     t = api.get_ticker(HOUSE, 4, 14)
-    assert t["this_recipe"]["batch_cost_c"] == 358
+    assert t["this_recipe"]["batch_cost_c"] == 360
     crafts = api.list_crafts(HOUSE, "All")
     pot = next(c for c in crafts if c["name"] == "Healing Potion")
-    assert pot["craft_cost_c"] == 179
+    assert pot["craft_cost_c"] == 180
 
 
 def test_items_lookup():

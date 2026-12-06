@@ -13,7 +13,8 @@ Runs daily from foreverticker-catalog.timer. Safe to re-run at any time:
 
 Blizzard has no data for: recipe skill levels, which items a vendor actually sells (every item has
 a purchase_price), and disenchant odds. Those stay as maintained data (master_recipes skill columns,
-the vendor_prices name list, disenchant.py prior + crowd results). Vendor *prices* come from Blizzard.
+the vendor_prices name list seeded from vendor_staples.py, disenchant.py prior + crowd results).
+Vendor *prices* come from Blizzard.
 
     venv/bin/python sync_forever_catalog.py [--dry-run] [--skip-items] [--skip-recipes]
 """
@@ -28,6 +29,7 @@ import requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import api  # noqa: E402  (token, DB connection, single-item fetch)
 from forever_data import is_sod_category, SOD_CATEGORY  # noqa: E402
+from vendor_staples import UNLIMITED_VENDOR_STAPLES  # noqa: E402
 
 REGION = os.environ.get("BNET_REGION", "us")
 NS = f"static-forever-{REGION}"
@@ -290,28 +292,59 @@ def rebuild_recipes_from_master(conn, *, commit: bool = True) -> tuple[int, int]
 
 # ---------------------------------------------------------------- vendor prices + enchant reagents
 def sync_vendor_prices(conn, items: dict):
-    """Which items vendors sell is maintained (Blizzard can't say); the price is Blizzard's purchase_price."""
+    """Which items vendors sell is maintained (Blizzard can't say); the price is Blizzard's purchase_price.
+
+    Also adds any unlimited-stock staple (vendor_staples.py) that isn't on the
+    list yet, so thread and dye never get priced off the auction house just
+    because nobody typed the name into the table.
+    """
+    def unit_price(d) -> int:
+        return max(1, round(int(d["purchase_price"]) / max(1, int(d.get("purchase_quantity") or 1))))
+
     by_name = {}
     for iid, d in (items or {}).items():
         n = en(d.get("name")).strip().lower()
         if n and int(d.get("purchase_price") or 0) > 0:
             by_name.setdefault(n, []).append(d)
+
     changes, unmatched = [], []
+    known = set()
     for name, old in conn.execute("SELECT name, price_copper FROM vendor_prices").fetchall():
+        known.add(name.strip().lower())
         cands = by_name.get(name.strip().lower())
         if not cands:
             unmatched.append(name)
             continue
-        d = min(cands, key=lambda x: x["id"])
-        unit = max(1, round(int(d["purchase_price"]) / max(1, int(d.get("purchase_quantity") or 1))))
+        unit = unit_price(min(cands, key=lambda x: x["id"]))
         if unit != old:
             changes.append((unit, name, old))
+
+    additions, missing_staples = [], []
+    for staple in sorted(UNLIMITED_VENDOR_STAPLES):
+        if staple in known:
+            continue
+        cands = by_name.get(staple)
+        if not cands:
+            missing_staples.append(staple)   # not in the Forever catalog, or Blizzard lists no purchase_price
+            continue
+        d = min(cands, key=lambda x: x["id"])
+        additions.append((en(d.get("name")).strip(), unit_price(d)))
+
     print(f"[vendor] {len(changes)} prices corrected from Blizzard purchase_price; unmatched: {unmatched or 'none'}")
     for unit, name, old in changes:
         print(f"    {name}: {old}c -> {unit}c")
-    if changes and not DRY:
-        with conn:
+    print(f"[vendor] {len(additions)} unlimited staples added; "
+          f"no Blizzard purchase_price for: {missing_staples or 'none'}")
+    for name, unit in additions:
+        print(f"    + {name}: {unit}c")
+
+    if DRY:
+        return
+    with conn:
+        if changes:
             conn.executemany("UPDATE vendor_prices SET price_copper=? WHERE name=?", [(u, n) for u, n, _ in changes])
+        if additions:
+            conn.executemany("INSERT INTO vendor_prices (name, price_copper) VALUES (?, ?)", additions)
 
 
 def sync_enchant_list(conn, min_expected: int = 20):
