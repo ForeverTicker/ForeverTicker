@@ -503,41 +503,38 @@ def _warnings(mode, gaps, brackets, skipped, leftovers, shopping, age, total_raw
         add("ROUTE_GAP", "danger", f"No usable recipe for {len(gaps)} skill point(s), first at {gaps[0]}. "
                                    "The route is incomplete there.")
     if any(b["pattern_source"] == "Trainer?" for b in brackets):
-        add("TRAINER_ASSUMED", "info", "'Trainer?' recipes aren't on the wiki and have no pattern item, so they're "
-                                       "assumed to be taught by your trainer.")
+        add("TRAINER_ASSUMED", "info", "Steps marked 'Trainer?' aren't on the wiki, so we assume your trainer "
+                                       "teaches them.")
     if any(b["pattern_source"] == "Vendor" for b in brackets):
         unknown = [b["name"] for b in brackets if b["pattern_source"] == "Vendor" and not b["pattern_price_known"]]
-        add("VENDOR_PATTERNS", "info", "Vendor patterns use Blizzard's listed vendor price (unconfirmed in game). "
-                                       "Some vendors need reputation or sell limited stock."
+        add("VENDOR_PATTERNS", "info", "Priced at Blizzard's listed vendor price. Some need reputation or are "
+                                       "limited stock: use Skip if you can't get one."
             + (f" Price unknown for: {', '.join(sorted(set(unknown))[:3])}." if unknown else ""))
-    add("DATA_SOURCES", "info", "Skill colours come from the WoW: Forever client; learn levels and pattern sources "
-                                "from Warcraft Wiki (CC BY-SA 4.0). Training fees aren't tracked yet.")
+    add("DATA_SOURCES", "info", "Skill colours from the WoW: Forever client; learn levels and pattern "
+                                "sources from Warcraft Wiki (CC BY-SA 4.0). Training fees not included yet.")
     if skipped["by_you"]:
         add("SKIPPED_BY_YOU", "info", f"{len(skipped['by_you'])} recipe(s) you skipped are left out of this route.")
     if skipped["drop"]:
-        add("DROP_PATTERNS_SKIPPED", "info", f"{len(skipped['drop'])} recipes need a drop or quest pattern that "
-                                             "isn't listed in the latest AH data within 10% of its fair price "
-                                             "(7-day average, or the region average when it has no history here), "
-                                             "and were left out.")
+        add("DROP_PATTERNS_SKIPPED", "info", f"{len(skipped['drop'])} recipes left out: their drop or quest pattern "
+                                             "isn't on the AH right now at a fair price.")
     if skipped["cooldown"]:
         add("COOLDOWNS_EXCLUDED", "info",
-            "Cooldown crafts are left out of routes (" + ", ".join(sorted(set(skipped["cooldown"]))[:4]) + ").")
+            "Left out (" + ", ".join(sorted(set(skipped["cooldown"]))[:4]) + ").")
     if skipped["no_skill"] or skipped["no_price"]:
-        add("RECIPES_SKIPPED", "info", f"Left out: {skipped['no_skill']} recipes with no skill data, "
-                                       f"{skipped['no_price']} with a material that has no usable price on this realm.")
+        add("RECIPES_SKIPPED", "info", f"{skipped['no_skill']} with no skill data, "
+                                       f"{skipped['no_price']} with a material that has no usable price here.")
     if any(b["reused_c"] for b in brackets):
-        add("REUSED_CRAFTS", "info", "Materials you craft along the way (bolts, bars, leather) are used in later "
-                                     "steps instead of being bought or made again.")
+        add("REUSED_CRAFTS", "info", "Things you craft along the way (bolts, bars, leather) are used in later "
+                                     "steps, not bought again.")
     if leftovers:
         top = ", ".join(f"{l['qty']}x {l['name']}" for l in leftovers[:3])
         worth = sum(l["value_c"] for l in leftovers)
-        add("LEFTOVERS", "info", f"You'll finish holding {top}" + (" and more" if len(leftovers) > 3 else "")
-            + f", worth about {worth // 10000}g {worth // 100 % 100}s if sold"
-            + (" (credited above)." if mode == "recover" else " (not taken off the flat total)."))
+        add("LEFTOVERS", "info", f"You'll end with {top}" + (" and more" if len(leftovers) > 3 else "")
+            + f", worth about {worth // 10000}g {worth // 100 % 100}s"
+            + (" (already credited)." if mode == "recover" else " if sold (not taken off the total)."))
     if mode == "recover":
-        add("RECOVER_RULES", "info", "Recover mode sells leftovers on the AH only for deep, steady markets; "
-                                     "everything else at vendor price. Fuller AH resale needs sales data from the "
-                                     "v2 addon.")
+        add("RECOVER_RULES", "info", "Leftovers are credited at AH price only for busy, steady markets; "
+                                     "everything else at vendor price.")
     if age is None or age > 75:
         add("STALE_SYNC", "warning", "No recent AH snapshot for this realm." if age is None
             else f"Prices for this realm are {age} min old.")
@@ -548,8 +545,8 @@ def _warnings(mode, gaps, brackets, skipped, leftovers, shopping, age, total_raw
             + (f" (driven by {', '.join(spiked)})" if spiked else "") + ".")
     oos = [m["name"] for m in shopping if m["avail_qty"] == 0]
     if oos:
-        add("OUT_OF_STOCK", "danger", "Nothing listed right now for: " + ", ".join(oos[:4]))
+        add("OUT_OF_STOCK", "danger", "Nothing listed right now: " + ", ".join(oos[:4]))
     low = [f"{m['name']} (need {m['qty_needed']}, {m['avail_qty']} listed)" for m in shopping if m["low_stock"]]
     if low:
-        add("LOW_STOCK", "info", "Thin AH supply on: " + "; ".join(low[:4]))
+        add("LOW_STOCK", "info", "" + "; ".join(low[:4]))
     return w

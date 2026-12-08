@@ -450,3 +450,10 @@
 .profits-pending { margin-top: 8px; }
 .profits-pending summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
 .profits-slow { font-size: 0.75rem; margin-top: 6px; }
+
+.ft-warn-compact { padding: 6px 10px; font-size: 0.8rem; line-height: 1.35; }
+.lvl-notes { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.lvl-notes summary { cursor: pointer; font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+.lvl-notes ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.lvl-notes li { font-size: 0.8rem; line-height: 1.4; color: var(--muted); }
+.lvl-notes li b { color: var(--text, inherit); margin-right: 4px; }

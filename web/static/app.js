@@ -1076,6 +1076,18 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
   if (location.hash === "#addon") openModal();
 })();
 
+// Plain titles for route notes (the API sends codes).
+const LVL_NOTE_TITLES = {
+  ROUTE_GAP: "Gap in route", STALE_SYNC: "Old prices", PRICE_SPIKE: "Prices are high right now",
+  OUT_OF_STOCK: "Out of stock", LOW_STOCK: "Low stock", LEFTOVERS: "Leftovers",
+  TRAINER_ASSUMED: "Trainer recipes", VENDOR_PATTERNS: "Vendor patterns", DATA_SOURCES: "Where the data comes from",
+  DROP_PATTERNS_SKIPPED: "Drop patterns", COOLDOWNS_EXCLUDED: "Cooldowns", RECIPES_SKIPPED: "Recipes left out",
+  REUSED_CRAFTS: "Reused crafts", RECOVER_RULES: "Recover mode", SKIPPED_BY_YOU: "Your skips",
+};
+const LVL_ALERT_CODES = new Set(["LOW_STOCK", "OUT_OF_STOCK", "ROUTE_GAP", "PRICE_SPIKE", "STALE_SYNC"]);
+function lvlNoteTitle(code) {
+  return LVL_NOTE_TITLES[code] || String(code || "").toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+}
 // Recipes the player chose to skip, per profession. Kept in this browser only.
 const LVL_SKIP_KEY = "ft_lvl_skip_v2";
 function lvlSkipMap() { try { const m = JSON.parse(localStorage.getItem(LVL_SKIP_KEY) || "{}"); return (m && typeof m === "object") ? m : {}; } catch { return {}; } }
@@ -1181,10 +1193,22 @@ async function loadLeveling() {
         riskBar.style.display = "none";
       }
     }
-    wBox.innerHTML = (d.warnings || []).map(w => {
+    // Things you need to act on sit above the route, one line each; the rest
+    // (how the route was built) folds away below it.
+    const ws = d.warnings || [];
+    const isAlert = w => w.severity === "danger" || w.severity === "warning" || LVL_ALERT_CODES.has(w.code);
+    wBox.innerHTML = ws.filter(isAlert).map(w => {
       const wCls = w.severity === "danger" ? "ft-warn-danger" : (w.severity === "warning" ? "ft-warn-warning" : "ft-warn-info");
-      return `<div class="ft-warn ${wCls}"><b>${esc(w.code)}:</b> ${esc(w.message)}</div>`;
+      return `<div class="ft-warn ft-warn-compact ${wCls}"><b>${esc(lvlNoteTitle(w.code))}:</b> ${esc(w.message)}</div>`;
     }).join("");
+    const notes = ws.filter(w => !isAlert(w) && w.code !== "SKIPPED_BY_YOU");
+    const notesEl = document.getElementById("lvlNotes");
+    if (notesEl) {
+      notesEl.classList.toggle("hidden", !notes.length);
+      document.getElementById("lvlNotesSum").textContent = `About this route (${notes.length} note${notes.length === 1 ? "" : "s"})`;
+      document.getElementById("lvlNotesList").innerHTML = notes.map(w =>
+        `<li><b>${esc(lvlNoteTitle(w.code))}</b> ${esc(w.message)}</li>`).join("");
+    }
 
     const lvlBracketsEl = document.getElementById("lvlBracketsBody");
     lvlBracketsEl.innerHTML = (d.brackets || []).map((b, idx) => {
