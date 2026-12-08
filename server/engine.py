@@ -313,9 +313,11 @@ def compute_crafts(conn, started):
         base = {}                                   # item -> (unit cost, how, confidence)
         for iid, (m, conf) in prices.items():
             base[iid] = (m, "buy", conf)
+        # Vendor staples (thread, dye, vials, flux, spices, bait) are always bought
+        # from the vendor at its fixed price: always in stock, and an AH listing a
+        # few copper cheaper isn't worth relying on.
         for iid, p in vendor.items():
-            if iid not in base or p < base[iid][0]:
-                base[iid] = (p, "vendor", 1.0)
+            base[iid] = (p, "vendor", 1.0)
         # A crafter only makes intermediates with their own profession, and never
         # through cooldown recipes (Mooncloth, transmutes). Everything else is bought.
         for prof, rids in by_prof.items():

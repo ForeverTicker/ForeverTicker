@@ -13,7 +13,7 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `server/import_skill_curves.py`: recipe skill colours from the WoW: Forever client's SkillLineAbility + SpellName tables (export from wago.tools for the Forever build). Run after a new game build.
 - `server/import_recipe_sources.py`: learn levels and pattern sources (trainer / vendor / drop / quest) from Warcraft Wiki's Forever pattern pages (CC BY-SA 4.0, credited on the legal page).
 - `server/import_vendor_items.py`: which recipe materials vendors sell (wiki intro says so AND its price matches Blizzard's Forever buy price), into `game.vendor_item`; runs after each daily sync for new items.
-- `sql/migrations/`: schema changes in order; run each by hand once.
+- `sql/migrations/`: schema changes in order; run each by hand once, as postgres. New tables need grants for `ftapp` (collector, engine, gamesync) and `ftweb` (site); 005 sets default privileges so tables postgres creates get them.
 - `web/leveling.py`: leveling routes (flat / recover), from engine craft costs and client skill colours.
 - `web/profits.py`: the Crafts tab's top 20 per profession (50s+ on the first post, still positive after a repost, sells on 55%+ of posts).
 - `web/api.py` + `web/static/`: the website, FastAPI on `127.0.0.1:8080` behind a Cloudflare Tunnel, read-only DB role `ftweb`.
