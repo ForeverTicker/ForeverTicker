@@ -19,6 +19,9 @@ Not touched here (Blizzard's API does not have them; they come from the addon,
 observed in WoW: Forever): recipe skill-up colours, trainer costs, which
 vendors actually sell an item, disenchant odds.
 
+Runs daily (ft-gamesync.timer, 05:20 UTC) so a Tuesday or Wednesday patch is
+picked up the next morning, and lists what it added.
+
 Run:  gamesync.py            new and changed items only (items already stored
                              are skipped unless older than 30 days)
       gamesync.py --full     re-fetch everything
@@ -283,6 +286,12 @@ def main() -> int:
             log(f"items fetched: {len(items):,} ({len(items) - from_fb:,} from Forever, {from_fb:,} from Classic Era "
                 f"because Forever's list lacks them), in no Blizzard data: {len(missing):,}")
 
+            known_recipes = {x for (x,) in conn.execute("SELECT recipe_id FROM game.recipe")}
+            known_items = {x for (x,) in conn.execute(
+                "SELECT item_id FROM game.item WHERE NOT coalesce((meta->>'missing')::boolean, false)")}
+            new_recipes = [r for r in recipes if r["id"] not in known_recipes]
+            new_items = [(i, d["name"]) for i, d in items.items() if i not in known_items]
+
             with conn.transaction():
                 for pid, name in profs:
                     conn.execute("INSERT INTO game.profession (profession_id, name) VALUES (%s, %s) "
@@ -321,6 +330,19 @@ def main() -> int:
                 conn.execute("UPDATE ops.job_run SET ended_at = now(), status = 'ok', rows = %s WHERE run_id = %s",
                              (len(items) + len(recipes), run_id))
             log(f"recipes hidden (an item is neither in Forever's data nor ever seen on a Forever AH): {hidden:,}")
+            # What a patch added. New recipes join profit lists at once (prices are all
+            # they need); leveling routes use them only after the next skill-colour
+            # import (wago.tools client tables) and pattern-source import (wiki).
+            pname = dict(profs)
+            log(f"new recipes this run: {len(new_recipes):,}")
+            for r in new_recipes[:50]:
+                log(f"  + recipe {r['id']}: {r['name']} ({pname.get(r['prof'], r['prof'])})")
+            log(f"new items this run: {len(new_items):,}")
+            for i, n in sorted(new_items)[:50]:
+                log(f"  + item {i}: {n}")
+            if new_recipes:
+                log("NOTE new recipes need skill colours: re-run import_skill_curves.py with the new client "
+                    "tables, then import_recipe_sources.py, before they appear in leveling routes")
             log(f"done in {time.monotonic() - t0:.0f}s, {api.calls:,} API calls")
             return 0
         except Exception as e:

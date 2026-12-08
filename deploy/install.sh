@@ -24,6 +24,10 @@ rm -rf "$OPT/web/static.old"
 
 install -m 644 deploy/systemd/ft-*.service deploy/systemd/ft-*.timer /etc/systemd/system/
 systemctl daemon-reload
+# pick up changed schedules on timers that are already running
+for t in /etc/systemd/system/ft-*.timer; do
+  n=$(basename "$t"); systemctl is-active --quiet "$n" && systemctl restart "$n"
+done
 systemctl restart ft-web
 
 echo "installed $(git rev-parse --short HEAD)"

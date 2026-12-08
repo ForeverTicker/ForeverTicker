@@ -8,7 +8,7 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `sql/retention.sql`: nightly cleanup (drop old hourly chunks), run from the postgres crontab.
 - `server/collect.py`: Blizzard AH snapshots for all 24 houses every 10 minutes (`ft-collector.timer`), writes `market.*`. Also follows each listing between snapshots (`market.listing_live`) and records what sold or expired (`market.sale_daily`).
 - `server/engine.py`: pricing engine 5 minutes after each collector run (`ft-engine.timer`): `calc.item_value`, `calc.item_trend`, `calc.craft`.
-- `server/gamesync.py`: weekly WoW: Forever items, professions, recipes (`ft-gamesync.timer`).
+- `server/gamesync.py`: daily WoW: Forever items, professions, recipes, patterns (`ft-gamesync.timer`, 05:20 UTC); logs what each patch added.
 - `server/backup.sh`: nightly restic backup to Cloudflare R2.
 - `server/import_skill_curves.py`: recipe skill colours from the WoW: Forever client's SkillLineAbility + SpellName tables (export from wago.tools for the Forever build). Run after a new game build.
 - `server/import_recipe_sources.py`: learn levels and pattern sources (trainer / vendor / drop / quest) from Warcraft Wiki's Forever pattern pages (CC BY-SA 4.0, credited on the legal page).

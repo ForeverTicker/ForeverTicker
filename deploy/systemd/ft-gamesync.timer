@@ -1,8 +1,9 @@
 [Unit]
-Description=Sync WoW: Forever game data weekly (after the Tuesday reset)
+Description=Sync WoW: Forever game data daily (patches land Tuesday or Wednesday; new items, recipes and patterns are picked up the next morning)
 
 [Timer]
-OnCalendar=Wed *-*-* 05:20:00 UTC
+OnCalendar=*-*-* 05:20:00 UTC
+RandomizedDelaySec=10min
 Persistent=true
 
 [Install]
