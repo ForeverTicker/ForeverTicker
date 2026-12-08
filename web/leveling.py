@@ -8,7 +8,7 @@ Same method as v1, on WoW: Forever data:
   * at every skill point the cheapest expected cost wins; a pattern bought on
     the AH is spread over the points the recipe can still cover and charged once,
   * to keep the number of recipes to learn down, the route stays on its current
-    recipe unless another is over 10% cheaper for the point and saves 5s+,
+    recipe unless another is over 10% cheaper for the point (and 50c+),
   * consecutive points on one recipe become a bracket; materials add up into a
     shopping list with a max-buy price (baseline x (1 + overpay tolerance)).
 Craft costs come from the engine (calc.craft), never recalculated here.
@@ -34,7 +34,7 @@ PATTERN_PREFIX = {
 
 
 SWITCH_MARGIN = 1.10     # switch recipe only when it is over 10% cheaper per point...
-SWITCH_MIN_C = 500       # ...and saves at least 5 silver for that point
+SWITCH_MIN_C = 50        # ...and saves at least 50 copper for that point
 
 
 def skill_up_chance(skill: int, learn: int, yellow: int, gray: int) -> float:
@@ -162,7 +162,7 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
             gaps.append(s)
             continue
         # Fewer recipes to learn: stay on the current recipe unless switching saves
-        # more than 10% of the point's cost and at least 5 silver.
+        # more than 10% of the point's cost and at least 50 copper.
         if (current_cost is not None and best[2] is not current and current_cost[0][:2] == best[0][:2]
                 and current_cost[0][2] <= best[0][2] * SWITCH_MARGIN + SWITCH_MIN_C):
             best = current_cost
