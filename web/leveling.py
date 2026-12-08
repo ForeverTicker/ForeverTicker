@@ -10,6 +10,9 @@ How a route is planned
     point. A pattern is spread over the points the recipe can still cover and
     charged once. The route stays on its current recipe unless another is over
     10% cheaper for the point and saves 50c+, so there are fewer to learn.
+  * An AH pattern counts only if it is listed in the latest data drop at no
+    more than 10% over its rolling 7-day average; otherwise the route takes
+    whatever is cheaper.
   * Craft costs come from the engine (calc.craft). A material the engine would
     craft is only crafted once the route's skill reaches its recipe's learn
     level; before that it is bought (or the recipe waits).
@@ -43,6 +46,7 @@ AH_CUT = 0.05
 MIN_CONFIDENCE = 0.3      # same floor the engine uses for a usable price
 LIQUID_CONFIDENCE = 0.9   # a crafted item counts as easy to resell on the AH when its price is
 LIQUID_QTY = 100          # trustworthy and about 100+ are listed on average
+PATTERN_MAX_OVER_7D = 0.10  # an AH pattern counts only if listed now at most 10% over its 7-day average
 SWITCH_MARGIN = 1.10      # switch recipe only when it is over 10% cheaper per point...
 SWITCH_MIN_C = 50         # ...and saves at least 50 copper for that point
 CREDIT_PASSES = 3         # route -> material demand -> route, until it settles
@@ -90,7 +94,8 @@ def load(conn, house_id: int, profession: str, baseline: str = "realm") -> dict 
     for iid, iname, vsell, binding in conn.execute(
             "SELECT item_id, name, vendor_sell_c, meta->>'binding' FROM game.item WHERE item_id = ANY(%s)", (ids,)):
         items[iid] = {"name": iname, "vendor_sell": vsell or 0, "bop": binding == "ON_ACQUIRE",
-                      "market": None, "confidence": 0.0, "troll": False, "avg_qty": 0.0, "listed": 0, "base": None}
+                      "market": None, "confidence": 0.0, "troll": False, "avg_qty": 0.0, "listed": 0, "base": None,
+                      "latest": None, "avg7": None}
     for iid, market, conf, avg_qty, troll, region in conn.execute("""
             SELECT item_id, market_c, confidence, (inputs->>'avg_qty_72h')::numeric,
                    coalesce(inputs->'flags' ? 'far_above_region', false), region_c
@@ -98,16 +103,19 @@ def load(conn, house_id: int, profession: str, baseline: str = "realm") -> dict 
         if iid in items:
             items[iid].update(market=market, confidence=float(conf or 0), avg_qty=float(avg_qty or 0),
                               troll=bool(troll), base=region if baseline == "region" else None)
-    if baseline != "region":
-        for iid, avg7 in conn.execute(
-                "SELECT item_id, avg_7d_c FROM calc.item_trend WHERE house_id = %s AND item_id = ANY(%s)",
-                (house_id, ids)):
-            if iid in items:
+    for iid, avg7 in conn.execute(
+            "SELECT item_id, avg_7d_c FROM calc.item_trend WHERE house_id = %s AND item_id = ANY(%s)",
+            (house_id, ids)):
+        if iid in items:
+            items[iid]["avg7"] = avg7
+            if baseline != "region":
                 items[iid]["base"] = avg7
-    for iid, qty in conn.execute(
-            "SELECT item_id, qty FROM market.price_latest WHERE house_id = %s AND item_id = ANY(%s)", (house_id, ids)):
+    for iid, qty, p5 in conn.execute(
+            "SELECT item_id, qty, p5_c FROM market.price_latest WHERE house_id = %s AND item_id = ANY(%s)",
+            (house_id, ids)):
         if iid in items:
             items[iid]["listed"] = qty
+            items[iid]["latest"] = p5 if qty else None
     snap = conn.execute("SELECT max(seen_at) FROM market.price_latest WHERE house_id = %s AND source = 'blizzard'",
                         (house_id,)).fetchone()[0]
     return {"recipes": recs, "items": items, "patterns": patterns,
@@ -152,12 +160,23 @@ def resale(item: dict | None) -> tuple[int, str]:
     return (item["vendor_sell"], "Vendor") if item["vendor_sell"] else (0, "")
 
 
+def pattern_ah_price(it: dict | None) -> int | None:
+    """A pattern's AH price if it can be bought now at a fair price: listed in the
+    latest data drop, at most 10% over its rolling 7-day average (cheaper is fine).
+    No 7-day history means no way to judge the price, so it doesn't count."""
+    if not it or not it.get("listed") or not it.get("latest") or not it.get("avg7"):
+        return None
+    if it["latest"] > it["avg7"] * (1 + PATTERN_MAX_OVER_7D):
+        return None
+    return int(it["latest"])
+
+
 def pattern_source(rec: dict, pat: dict | None, items: dict) -> dict | None:
     """How a recipe is learned and what that costs. None = not obtainable on this
     realm right now (a drop or quest pattern with nothing listed)."""
     it = items.get(pat["item_id"]) if pat else None
-    ah_c = usable_price(it) if it and it["listed"] > 0 else None     # buyable now, not just recently
-    base = lambda c: (it.get("base") if it else None) or c
+    ah_c = pattern_ah_price(it)
+    base = lambda c: (it.get("avg7") if it else None) or c
     src = rec["learned_from"]
     if src == "trainer":
         return {"source": "Trainer", "item_id": None, "name": None, "live_c": 0, "base_c": 0, "price_known": True}
@@ -367,9 +386,9 @@ def plan(data: dict, start: int, target: int, mode: str = "flat", max_overpay_pc
             shop[f"p:{rec['id']}"] = {
                 "item_id": pat["item_id"], "name": pat["name"], "source": f"{pat['source']} Pattern", "qty_needed": 1,
                 "unit_live_c": pat["live_c"], "unit_base_c": pat["base_c"],
-                "max_buy_c": int(round(pat["base_c"] * overpay_mult)) if pat["source"] == "AH" else pat["live_c"],
+                "max_buy_c": int(round(pat["base_c"] * (1 + PATTERN_MAX_OVER_7D))) if pat["source"] == "AH" else pat["live_c"],
                 "overpay_pct": round((pat["live_c"] - pat["base_c"]) / pat["base_c"] * 100, 1) if pat["base_c"] else 0.0,
-                "is_spiked": pat["source"] == "AH" and pat["live_c"] > pat["base_c"] * overpay_mult,
+                "is_spiked": False,     # spiked patterns never make it into a route
                 "avail_qty": (items.get(pat["item_id"]) or {}).get("listed") if pat["source"] == "AH" else None}
         mats_out = []
         for (how, unit), m in zip(b["hows"], rec["mats"]):
@@ -478,7 +497,8 @@ def _warnings(mode, gaps, brackets, skipped, leftovers, shopping, age, total_raw
                                 "from Warcraft Wiki (CC BY-SA 4.0). Training fees aren't tracked yet.")
     if skipped["drop"]:
         add("DROP_PATTERNS_SKIPPED", "info", f"{len(skipped['drop'])} recipes need a drop or quest pattern that "
-                                             "isn't listed on this AH right now and were left out.")
+                                             "isn't listed in the latest AH data within 10% of its 7-day average, "
+                                             "and were left out.")
     if skipped["cooldown"]:
         add("COOLDOWNS_EXCLUDED", "info",
             "Cooldown crafts are left out of routes (" + ", ".join(sorted(set(skipped["cooldown"]))[:4]) + ").")

@@ -10,9 +10,13 @@ import leveling as L  # noqa: E402
 LINEN, BOLT, THREAD, SHIRT, VEST, RUNE, RBOLT, RBAG, PAT = 2589, 2996, 2320, 2576, 2568, 14047, 14048, 14046, 9000
 
 
-def item(name, market=None, listed=500, conf=1.0, vendor_sell=0, avg_qty=500, troll=False, bop=False, base=None):
+def item(name, market=None, listed=500, conf=1.0, vendor_sell=0, avg_qty=500, troll=False, bop=False, base=None,
+         latest="market", avg7="market"):
+    latest = market if latest == "market" else latest
+    avg7 = market if avg7 == "market" else avg7
     return {"name": name, "vendor_sell": vendor_sell, "bop": bop, "market": market, "confidence": conf,
-            "troll": troll, "avg_qty": avg_qty, "listed": listed, "base": base}
+            "troll": troll, "avg_qty": avg_qty, "listed": listed, "base": base,
+            "latest": latest if listed else None, "avg7": avg7}
 
 
 def recipe(rid, name, out, learn, yellow, gray, cost, mats, yld=1, src="trainer", cooldown=False):
@@ -118,11 +122,11 @@ def test_recipe_waits_when_its_material_cannot_be_had_yet():
 
 
 # --- patterns -------------------------------------------------------------------
-def with_pattern(src, listed=5, market=900, vendor_c=None, troll=False):
+def with_pattern(src, listed=5, market=900, vendor_c=None, troll=False, latest="market", avg7="market"):
     d = tailoring()
     d["recipes"][1]["learned_from"] = src
     d["patterns"] = {"white linen shirt": {"item_id": PAT, "name": "Pattern: White Linen Shirt", "vendor_c": vendor_c}}
-    d["items"][PAT] = item("Pattern: White Linen Shirt", market, listed=listed, troll=troll)
+    d["items"][PAT] = item("Pattern: White Linen Shirt", market, listed=listed, troll=troll, latest=latest, avg7=avg7)
     return d
 
 
@@ -133,8 +137,33 @@ def test_drop_pattern_not_listed_now_is_left_out():
 
 
 def test_troll_priced_pattern_is_not_used():
-    r = L.plan(with_pattern("drop", troll=True), 1, 80)
+    r = L.plan(with_pattern("drop", latest=99999999999, avg7=900), 1, 80)
     assert all(b["name"] != "White Linen Shirt" for b in r["brackets"])
+
+
+@pytest.mark.parametrize("latest,avg7,ok", [
+    (990, 900, True),       # exactly +10%: allowed
+    (991, 900, False),      # over +10%: skipped
+    (500, 900, True),       # a deal: allowed
+    (900, None, False),     # no 7-day history: can't judge, skipped
+])
+def test_ah_pattern_within_10_percent_of_7_day_average(latest, avg7, ok):
+    it = item("Pattern", 900, listed=1, latest=latest, avg7=avg7)
+    assert (L.pattern_ah_price(it) is not None) == ok
+    if ok:
+        assert L.pattern_ah_price(it) == latest
+
+
+def test_overpriced_ah_pattern_falls_back_to_vendor():
+    d = tailoring()
+    d["recipes"][0]["gray"] = 40
+    del d["recipes"][2]
+    d["recipes"][1]["learned_from"] = "vendor"
+    d["patterns"] = {"white linen shirt": {"item_id": PAT, "name": "Pattern: White Linen Shirt", "vendor_c": 1200}}
+    d["items"][PAT] = item("Pattern", 900, listed=1, latest=1500, avg7=900)    # 67% over its average
+    r = L.plan(d, 1, 60)
+    shirt = next(b for b in r["brackets"] if b["name"] == "White Linen Shirt")
+    assert shirt["pattern_source"] == "Vendor" and shirt["pattern_price_c"] == 1200
 
 
 def test_vendor_pattern_price_unknown_is_flagged_not_hidden():
