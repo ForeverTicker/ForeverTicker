@@ -423,7 +423,101 @@ async function loadTicker() {
   if (typeof renderItemDisenchant === "function") renderItemDisenchant(d);
 }
 
+// Crafts tab: "Top 20 to sell" (default) or every recipe.
+let craftsMode = "top";
+let profitsData = null;
+
+function setCraftsMode(m) {
+  craftsMode = m;
+  for (const [id, on] of [["craftsModeTop", m === "top"], ["craftsModeAll", m === "all"]]) {
+    const b = document.getElementById(id);
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+  document.getElementById("profitsTop").classList.toggle("hidden", m !== "top");
+  document.getElementById("craftsAllTable").classList.toggle("hidden", m !== "all");
+  document.getElementById("craftsAllControls").classList.toggle("hidden", m !== "all");
+  document.getElementById("craftsSub").textContent = m === "top"
+    ? "The best crafts to sell right now, per profession: at least 50s profit if it sells on the first post, still profitable after a repost, and selling on most posts • Click a row to open its chart"
+    : "Every WoW Forever recipe: cost to craft at live prices vs. what it sells for, after the 5% AH cut • Click a row to open its chart";
+  loadCrafts();
+}
+document.getElementById("craftsModeTop")?.addEventListener("click", () => setCraftsMode("top"));
+document.getElementById("craftsModeAll")?.addEventListener("click", () => setCraftsMode("all"));
+
+function renderProfFilters(profs) {
+  if (!profs.includes(selectedProf)) selectedProf = "All";
+  document.getElementById("profFilters").innerHTML = profs.map(p =>
+    `<button class="${p===selectedProf?'active':''}" data-prof="${esc(p)}" aria-pressed="${p===selectedProf}">${esc(p)}</button>`
+  ).join("");
+  document.querySelectorAll("#profFilters button[data-prof]").forEach(b => { b.onclick = () => setProf(b.dataset.prof); });
+}
+
+async function loadProfits() {
+  const box = document.getElementById("profitsTop");
+  try {
+    const r = await fetch(`/api/profits/${currentHouseId}`);
+    if (!r.ok) throw new Error(r.status);
+    profitsData = await r.json();
+  } catch {
+    box.innerHTML = `<div class="ft-muted profits-note">Couldn't load profits right now. Try again in a minute.</div>`;
+    return;
+  }
+  renderProfFilters(["All", ...Object.keys(profitsData.professions)]);
+  renderProfits();
+}
+
+function pct(x) { return x == null ? "--" : Math.round(x * 100) + "%"; }
+
+function profitsRows(list, measured) {
+  return list.map((e, i) => `
+    <tr class="click-row" data-open-item="${Number(e.item_id || 0)}">
+      <td class="num ft-muted">${measured ? i + 1 : ""}</td>
+      <td>
+        <div class="ft-s-51">
+          ${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" decoding="async" width="28" height="28"/>` : ""}
+          <div><b>${esc(e.name)}</b>${cooldownTag(e)}<div class="ft-s-52">${esc(e.category || "")}${e.yield > 1 ? ` • makes ${esc(String(e.yield))}` : ""}</div></div>
+        </div>
+      </td>
+      <td class="num">${fmtGold(e.unit_cost_c)}</td>
+      <td class="num" title="${e.sell_c < e.market_c ? "Today's cheapest listings are under the market value, so this is what you'd list at" : "Market value"}">${fmtGold(e.sell_c)}</td>
+      <td class="num ft-profit-up">+${fmtGold(e.profit_first_c)}</td>
+      <td class="num ${e.profit_second_c >= 0 ? "" : "ft-profit-down"}" title="If the first post doesn't sell: one 24h deposit (${esc(fmtGold(e.deposit_c))}) lost">${e.profit_second_c >= 0 ? "+" : ""}${fmtGold(e.profit_second_c)}</td>
+      <td class="num ${measured ? "ft-up" : "ft-muted"}" title="${measured ? `Sells within two posts about ${esc(pct(e.within_two_posts))} of the time` : "Not measured yet"}">${measured ? pct(e.sell_rate) : "--"}</td>
+      <td class="num">${e.sold_per_day == null ? "--" : Number(e.sold_per_day).toFixed(1)}</td>
+    </tr>`).join("");
+}
+
+function renderProfits() {
+  const box = document.getElementById("profitsTop");
+  const d = profitsData;
+  if (!d) return;
+  const profs = Object.keys(d.professions).filter(p => selectedProf === "All" || p === selectedProf);
+  const days = Number(d.sales_days_tracked || 0);
+  const head = `<thead><tr><th class="num">#</th><th>Craft Item</th><th class="num">Cost Each</th><th class="num">List At</th>
+    <th class="num" title="After the 5% AH cut, if it sells on the first post">Profit (1st Post)</th>
+    <th class="num" title="If it takes a second post: one 24h deposit lost">If Reposted</th>
+    <th class="num" title="Share of listings near the market price that sold, last 7 days">Sells Per Post</th>
+    <th class="num">Sold/Day</th></tr></thead>`;
+  const note = days < 1
+    ? `<div class="profits-note">Sales tracking started recently (${esc(days.toFixed(1))} days). Crafts show under "Not ranked yet" until enough listings on this realm have sold or expired to measure them.</div>`
+    : "";
+  box.innerHTML = note + (profs.length ? profs.map(p => {
+    const x = d.professions[p];
+    const ranked = x.ranked.length
+      ? `<div class="ft-s-16"><table>${head}<tbody>${profitsRows(x.ranked, true)}</tbody></table></div>`
+      : `<div class="ft-muted profits-note">No ${esc(p)} craft meets every rule right now.</div>`;
+    const pending = x.unmeasured.length
+      ? `<details class="profits-pending"><summary>Not ranked yet: ${x.unmeasured.length} profitable craft${x.unmeasured.length === 1 ? "" : "s"} with too few finished listings to measure how well they sell</summary>
+         <div class="ft-s-16"><table>${head}<tbody>${profitsRows(x.unmeasured, false)}</tbody></table></div></details>`
+      : "";
+    const slow = x.slow ? `<div class="ft-muted profits-slow">${x.slow} more profitable craft${x.slow === 1 ? "" : "s"} left out: they sell on fewer than ${Math.round(d.rules.min_sell_rate * 100)}% of posts.</div>` : "";
+    return `<section class="profits-prof"><h3 class="profits-title">${esc(p)}</h3>${ranked}${pending}${slow}</section>`;
+  }).join("") : `<div class="ft-muted profits-note">No craft clears 50s profit on this realm right now.</div>`);
+}
+
 async function loadCrafts() {
+  if (craftsMode === "top") return loadProfits();
   const r = await fetch(`/api/crafts/${currentHouseId}`);
   allCrafts = await r.json();
   const profs = ["All", ...new Set(allCrafts.map(c => c.profession))];
@@ -437,6 +531,7 @@ async function loadCrafts() {
 function setProf(p) {
   selectedProf = p;
   document.querySelectorAll("#profFilters button").forEach(b => { const on = b.dataset.prof === p; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  if (craftsMode === "top") { renderProfits(); return; }
   renderCraftsTable();
 }
 

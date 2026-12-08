@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import leveling
+import profits
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -240,6 +241,60 @@ def crafts(house_id: int, profession: str = "All"):
     if profession and profession != "All":
         res = [r for r in res if r["profession"] == profession]
     return res
+
+
+PROFITS_SQL = """
+    SELECT c.recipe_id, c.cost_c, c.mats, r.name, r.category, r.output_item_id AS item_id, r.cooldown_h,
+           p.name AS profession, o.icon,
+           coalesce(o.meta->>'binding', '') = 'ON_ACQUIRE' AS bop,
+           v.market_c, v.confidence, v.sell_through AS sell_rate, v.sold_per_day,
+           coalesce(v.inputs->'flags' ? 'far_above_region', false) AS far_above_region,
+           v.inputs->'sales' AS sales,
+           l.p5_c AS latest_c, l.qty AS listed_qty
+    FROM calc.craft c
+    JOIN game.recipe r USING (recipe_id)
+    JOIN game.profession p USING (profession_id)
+    JOIN game.item o ON o.item_id = r.output_item_id
+    LEFT JOIN calc.item_value v ON v.house_id = c.house_id AND v.item_id = r.output_item_id
+    LEFT JOIN market.price_latest l ON l.house_id = c.house_id AND l.item_id = r.output_item_id
+    WHERE c.house_id = %s AND r.output_item_id IS NOT NULL
+"""
+
+
+@app.get("/api/profits/{house_id}")
+def top_profits(house_id: int):
+    """Top crafts per profession: 50s+ on the first post, still positive after a
+    second, and selling on most posts (see web/profits.py)."""
+    check_house(house_id)
+    with db() as conn:
+        def build():
+            cs = rows(conn, PROFITS_SQL, (house_id,))
+            for c in cs:
+                c["yield"] = float(c["mats"].get("avg_yield") or 1)
+                c["deposit_c"] = c["mats"].get("deposit_24h_c")
+                c["cooldown"] = bool(c["mats"].get("cooldown"))
+                c["icon_url"] = icon_url(c.pop("icon"))
+                c.pop("mats")
+            ranked = profits.rank(cs)
+            st = conn.execute("SELECT tracking_since, last_taken FROM market.listing_state WHERE house_id = %s",
+                              (house_id,)).fetchone()
+            days = round((st[1] - st[0]).total_seconds() / 86400, 1) if st else 0.0
+
+            def slim(e):
+                return {k: e.get(k) for k in (
+                    "recipe_id", "name", "category", "item_id", "icon_url", "cooldown", "cooldown_h",
+                    "unit_cost_c", "sell_c", "market_c", "profit_first_c", "profit_second_c", "deposit_c",
+                    "sell_rate", "within_two_posts", "sold_per_day", "yield", "confidence")}
+            return {
+                "rules": {"min_profit_c": profits.MIN_PROFIT_C, "min_sell_rate": profits.MIN_SELL_RATE,
+                          "top_n": profits.TOP_N, "ah_cut": profits.AH_CUT},
+                "sales_days_tracked": days,
+                "professions": {prof: {"ranked": [slim(e) for e in p["ranked"]],
+                                       "unmeasured": [slim(e) for e in p["unmeasured"]],
+                                       "slow": p["slow"]}
+                                for prof, p in sorted(ranked.items())},
+            }
+        return cached(("profits", house_id), engine_version(conn), build)
 
 
 def _enchant_slot(name: str) -> str:

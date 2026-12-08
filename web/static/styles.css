@@ -440,3 +440,13 @@
 .lvl-skipped-label { font-size: 0.75rem; opacity: 0.75; }
 .lvl-restore { padding: 2px 8px; font-size: 0.72rem; border-radius: 999px; border: 1px solid rgba(248,113,113,0.5); background: rgba(248,113,113,0.08); color: inherit; cursor: pointer; }
 .lvl-restore:hover { background: rgba(248,113,113,0.2); }
+
+.crafts-mode { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.crafts-mode button { padding: 6px 12px; font-size: 0.8rem; background: transparent; color: var(--muted); border: 0; cursor: pointer; }
+.crafts-mode button.active { background: var(--surface2); color: inherit; font-weight: 700; }
+.profits-prof { margin-bottom: 22px; }
+.profits-title { font-size: 1rem; margin: 6px 0 8px; }
+.profits-note { font-size: 0.8rem; color: var(--muted); margin: 6px 0 12px; }
+.profits-pending { margin-top: 8px; }
+.profits-pending summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
+.profits-slow { font-size: 0.75rem; margin-top: 6px; }

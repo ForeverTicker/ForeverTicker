@@ -23,9 +23,18 @@ Rules, so every number can be explained:
     lone_listing (fewer than 2 units listed on average).
   * Confidence 0..1 = share of the 72 hours with data, x0.2 if far_above_region,
     x0.7 if lone_listing.
-  * Sales are not guessed: sold_per_day / sell_through / sold_7d stay NULL
-    until the addon's sales data exists. A change that cannot be measured
-    (for example 7d before we have 7 days) is NULL, not an estimate.
+  * Sales are measured, not guessed, from listings followed between snapshots
+    (market.sale_daily, written by the collector). A listing that vanishes with
+    time left counts as bought; cancellations look the same, so sales read a
+    little high. One that vanishes in its last 30 minutes counts as expired.
+      sold_per_day = units bought over the last 7 days / days tracked (NULL
+                     until the house has been tracked a full day)
+      sell_through = share of near-market listings (within 10% of the cheap
+                     end when posted) that sold, last 7 days; NULL until 10
+                     such listings have finished
+      sold_7d      = units bought in the last 7 days, once 7 days are tracked
+    A change that cannot be measured (for example 7d before we have 7 days) is
+    NULL, not an estimate.
 """
 import os
 import sys
@@ -113,6 +122,37 @@ WHERE o.house_id = v.house_id AND o.item_id = v.item_id
 
 PRUNE_VALUE_SQL = "DELETE FROM calc.item_value WHERE computed_at < %s"
 
+MIN_FINISHED_LISTINGS = 10      # near-market listings that sold or expired before a sell rate is shown
+
+SALES_SQL = """
+WITH t AS (   -- days each house has been tracked, up to 7
+    SELECT house_id, least(7.0, extract(epoch FROM (last_taken - tracking_since)) / 86400.0) AS days
+    FROM market.listing_state
+),
+s AS (
+    SELECT house_id, item_id, sum(sold_qty) AS sold_qty,
+           sum(near_sold) AS near_sold, sum(near_sold + near_expired) AS near_done
+    FROM market.sale_daily
+    WHERE day > (now() AT TIME ZONE 'UTC')::date - 7
+    GROUP BY house_id, item_id
+),
+x AS (
+    SELECT v.house_id, v.item_id, t.days, s.sold_qty, s.near_sold, s.near_done
+    FROM calc.item_value v JOIN t USING (house_id) LEFT JOIN s USING (house_id, item_id)
+)
+UPDATE calc.item_value v
+SET sold_per_day = CASE WHEN x.days >= 1 THEN coalesce(x.sold_qty, 0) / x.days END,
+    sell_through = CASE WHEN x.near_done >= %(min_done)s THEN x.near_sold::real / x.near_done END,
+    inputs = v.inputs || jsonb_build_object(
+        'sales', jsonb_build_object('days_tracked', round(x.days::numeric, 1),
+                                    'sold_7d', coalesce(x.sold_qty, 0),
+                                    'near_market_sold', coalesce(x.near_sold, 0),
+                                    'near_market_finished', coalesce(x.near_done, 0),
+                                    'method', 'listings followed between snapshots; cancellations count as sales'))
+FROM x
+WHERE v.house_id = x.house_id AND v.item_id = x.item_id
+"""
+
 TREND_SQL = """
 WITH h AS (
     SELECT house_id, item_id, hour, p5_c
@@ -197,6 +237,20 @@ ON CONFLICT (house_id, item_id) DO UPDATE SET
 """
 
 PRUNE_TREND_SQL = "DELETE FROM calc.item_trend WHERE computed_at < %s"
+
+# Units bought in the last 7 days and the 7 before, once that much is tracked.
+TREND_SALES_SQL = """
+UPDATE calc.item_trend r
+SET sold_7d = CASE WHEN st.last_taken - st.tracking_since >= INTERVAL '7 days' THEN
+                  coalesce((SELECT sum(sold_qty) FROM market.sale_daily d WHERE d.house_id = r.house_id
+                            AND d.item_id = r.item_id AND d.day > (now() AT TIME ZONE 'UTC')::date - 7), 0) END,
+    sold_prev_7d = CASE WHEN st.last_taken - st.tracking_since >= INTERVAL '14 days' THEN
+                  coalesce((SELECT sum(sold_qty) FROM market.sale_daily d WHERE d.house_id = r.house_id
+                            AND d.item_id = r.item_id AND d.day > (now() AT TIME ZONE 'UTC')::date - 14
+                            AND d.day <= (now() AT TIME ZONE 'UTC')::date - 7), 0) END
+FROM market.listing_state st
+WHERE st.house_id = r.house_id AND st.last_taken - st.tracking_since >= INTERVAL '7 days'
+"""
 
 
 # ---------------------------------------------------------------------------
@@ -336,9 +390,11 @@ def main() -> int:
                 n_val = conn.execute(VALUE_SQL).rowcount
                 conn.execute(REGION_SQL)
                 conn.execute(PRUNE_VALUE_SQL, (started,))
+                conn.execute(SALES_SQL, {"min_done": MIN_FINISHED_LISTINGS})
                 t1 = time.monotonic()
                 n_trend = conn.execute(TREND_SQL).rowcount
                 conn.execute(PRUNE_TREND_SQL, (started,))
+                conn.execute(TREND_SALES_SQL)
                 t2 = time.monotonic()
                 n_craft, n_skip = compute_crafts(conn, started)
                 conn.execute("UPDATE ops.job_run SET ended_at = now(), status = 'ok', rows = %s WHERE run_id = %s",

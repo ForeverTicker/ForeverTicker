@@ -118,6 +118,82 @@ def save_feed(conn, key, lm, changed):
         (key, lm, changed, changed))
 
 
+TIME_LEFT = {"SHORT": 1, "MEDIUM": 2, "LONG": 3, "VERY_LONG": 4}
+NEAR_MARKET = 1.10          # a listing within 10% of the item's cheap end (p5) when first seen
+
+# How a listing that vanished between two snapshots is counted. Blizzard's
+# time-left buckets: SHORT < 30 min, MEDIUM 30 min-2 h, LONG 2-12 h, VERY_LONG 12-48 h.
+#   sold    : it still had more time left than the gap between snapshots, so it
+#             didn't run out; it was bought (or cancelled; those look the same)
+#   expired : it was in its last 30 minutes (SHORT); counted as unsold, which errs
+#             on the side of a lower sell rate
+#   unclear : MEDIUM with a gap over 30 minutes, or any gap longer than the time
+#             it had left; not counted either way
+FATE_SQL = """
+    CASE WHEN g.time_left = 4 AND %(gap)s <= INTERVAL '12 hours'   THEN 'sold'
+         WHEN g.time_left = 3 AND %(gap)s <= INTERVAL '2 hours'    THEN 'sold'
+         WHEN g.time_left = 2 AND %(gap)s <= INTERVAL '30 minutes' THEN 'sold'
+         WHEN g.time_left = 1                                       THEN 'expired'
+         ELSE 'unclear' END"""
+
+
+def track_listings(conn, house, taken, live):
+    """Compare this snapshot's listings with the last one and record what happened
+    to the ones that are gone. Runs inside the snapshot's transaction."""
+    state = conn.execute("SELECT last_taken FROM market.listing_state WHERE house_id = %s", (house,)).fetchone()
+    if state and taken <= state[0]:
+        return                                      # an older or repeated snapshot: nothing new
+    conn.execute("CREATE TEMP TABLE IF NOT EXISTS t_live (auction_id bigint, item_id int, unit_c bigint, qty int,"
+                 " time_left smallint) ON COMMIT DELETE ROWS")
+    with conn.cursor().copy("COPY t_live FROM STDIN") as cp:
+        for aid, (item, unit, qty, tl) in live.items():
+            cp.write_row((aid, item, unit, qty, tl))
+    conn.execute("CREATE INDEX IF NOT EXISTS t_live_id ON t_live (auction_id)")
+    day = taken.date()
+    if state:
+        gap = taken - state[0]
+        # partial buys (commodities): the same listing with fewer units
+        conn.execute(
+            "INSERT INTO market.sale_daily (house_id, item_id, day, sold_qty) "
+            "SELECT %(h)s, l.item_id, %(d)s, sum(l.qty - t.qty) FROM market.listing_live l "
+            "JOIN t_live t ON t.auction_id = l.auction_id "
+            "WHERE l.house_id = %(h)s AND t.qty < l.qty GROUP BY l.item_id "
+            "ON CONFLICT (house_id, item_id, day) DO UPDATE SET sold_qty = market.sale_daily.sold_qty + EXCLUDED.sold_qty",
+            {"h": house, "d": day})
+        conn.execute(
+            "WITH g AS (DELETE FROM market.listing_live l WHERE l.house_id = %(h)s "
+            "           AND NOT EXISTS (SELECT 1 FROM t_live t WHERE t.auction_id = l.auction_id) RETURNING l.*), "
+            "f AS (SELECT g.item_id, g.qty, g.near_market, " + FATE_SQL + " AS fate FROM g) "
+            "INSERT INTO market.sale_daily (house_id, item_id, day, sold_qty, sold, expired, near_sold, near_expired, unclear) "
+            "SELECT %(h)s, item_id, %(d)s, coalesce(sum(qty) FILTER (WHERE fate = 'sold'), 0), "
+            "count(*) FILTER (WHERE fate = 'sold'), count(*) FILTER (WHERE fate = 'expired'), "
+            "count(*) FILTER (WHERE fate = 'sold' AND near_market), count(*) FILTER (WHERE fate = 'expired' AND near_market), "
+            "count(*) FILTER (WHERE fate = 'unclear') FROM f GROUP BY item_id "
+            "ON CONFLICT (house_id, item_id, day) DO UPDATE SET "
+            "sold_qty = market.sale_daily.sold_qty + EXCLUDED.sold_qty, sold = market.sale_daily.sold + EXCLUDED.sold, "
+            "expired = market.sale_daily.expired + EXCLUDED.expired, "
+            "near_sold = market.sale_daily.near_sold + EXCLUDED.near_sold, "
+            "near_expired = market.sale_daily.near_expired + EXCLUDED.near_expired, "
+            "unclear = market.sale_daily.unclear + EXCLUDED.unclear",
+            {"h": house, "d": day, "gap": gap})
+        conn.execute(
+            "UPDATE market.listing_live l SET qty = t.qty, time_left = t.time_left FROM t_live t "
+            "WHERE l.house_id = %s AND l.auction_id = t.auction_id AND (l.qty <> t.qty OR l.time_left <> t.time_left)",
+            (house,))
+    else:
+        conn.execute("DELETE FROM market.listing_live WHERE house_id = %s", (house,))
+    conn.execute(
+        "INSERT INTO market.listing_live (house_id, auction_id, item_id, unit_c, qty, time_left, first_seen, near_market) "
+        "SELECT %(h)s, t.auction_id, t.item_id, t.unit_c, t.qty, t.time_left, %(taken)s, "
+        "       t.unit_c <= coalesce(p.p5_c, t.unit_c) * %(near)s "
+        "FROM t_live t LEFT JOIN t_hourly p ON p.item_id = t.item_id "
+        "ON CONFLICT (house_id, auction_id) DO NOTHING",
+        {"h": house, "taken": taken, "near": NEAR_MARKET})
+    conn.execute(
+        "INSERT INTO market.listing_state (house_id, tracking_since, last_taken) VALUES (%s, %s, %s) "
+        "ON CONFLICT (house_id) DO UPDATE SET last_taken = EXCLUDED.last_taken", (house, taken, taken))
+
+
 def collect_house(conn, session, token, region, num, force=False):
     house = REGION_OFFSETS[region] + num
     run_id = conn.execute("INSERT INTO ops.job_run (job, house_id) VALUES ('collect', %s) RETURNING run_id",
@@ -148,18 +224,23 @@ def collect_house(conn, session, token, region, num, force=False):
             com = bnet_get(session, f"{base}/commodities?namespace={ns}", headers)
 
         by_item = defaultdict(list)
+        live = {}                                   # auction id -> (item, unit, qty, time left)
         auctions = 0
         for a in reg.json().get("auctions", []):
             buyout, qty = a.get("buyout"), a.get("quantity", 1)
             if buyout and buyout > 0 and qty > 0:
                 by_item[a["item"]["id"]].append((buyout // qty, qty))
                 auctions += 1
+                if a.get("id") and a.get("time_left") in TIME_LEFT:
+                    live[a["id"]] = (a["item"]["id"], buyout // qty, qty, TIME_LEFT[a["time_left"]])
         if com.status_code == 200:
             for a in com.json().get("auctions", []):
                 unit, qty = a.get("unit_price"), a.get("quantity", 1)
                 if unit and unit > 0 and qty > 0:
                     by_item[a["item"]["id"]].append((unit, qty))
                     auctions += 1
+                    if a.get("id") and a.get("time_left") in TIME_LEFT:
+                        live[a["id"]] = (a["item"]["id"], unit, qty, TIME_LEFT[a["time_left"]])
 
         lm_hdr = reg.headers.get("Last-Modified")
         taken = parsedate_to_datetime(lm_hdr) if lm_hdr else datetime.now(timezone.utc)
@@ -219,6 +300,7 @@ def collect_house(conn, session, token, region, num, force=False):
                 "ON CONFLICT (house_id, item_id, day) DO UPDATE SET open_c=EXCLUDED.open_c, high_c=EXCLUDED.high_c, "
                 "low_c=EXCLUDED.low_c, close_c=EXCLUDED.close_c, avg_qty=EXCLUDED.avg_qty",
                 (day, house, day, day))
+            track_listings(conn, house, taken, live)
             save_feed(conn, reg_key, reg.headers.get("Last-Modified"), True)
             if com.status_code == 200:
                 save_feed(conn, com_key, com.headers.get("Last-Modified"), True)

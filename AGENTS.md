@@ -6,7 +6,7 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 ## Layout
 - `sql/schema.sql`: PostgreSQL 18 + TimescaleDB (Apache edition: hypertables only, no compression or retention policies). Schemas `game`, `market`, `crowd`, `calc`, `ops`. Money is copper in BIGINT.
 - `sql/retention.sql`: nightly cleanup (drop old hourly chunks), run from the postgres crontab.
-- `server/collect.py`: Blizzard AH snapshots for all 24 houses every 10 minutes (`ft-collector.timer`), writes `market.*`.
+- `server/collect.py`: Blizzard AH snapshots for all 24 houses every 10 minutes (`ft-collector.timer`), writes `market.*`. Also follows each listing between snapshots (`market.listing_live`) and records what sold or expired (`market.sale_daily`).
 - `server/engine.py`: pricing engine 5 minutes after each collector run (`ft-engine.timer`): `calc.item_value`, `calc.item_trend`, `calc.craft`.
 - `server/gamesync.py`: weekly WoW: Forever items, professions, recipes (`ft-gamesync.timer`).
 - `server/backup.sh`: nightly restic backup to Cloudflare R2.
@@ -14,6 +14,7 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `server/import_recipe_sources.py`: learn levels and pattern sources (trainer / vendor / drop / quest) from Warcraft Wiki's Forever pattern pages (CC BY-SA 4.0, credited on the legal page).
 - `sql/migrations/`: schema changes in order; run each by hand once.
 - `web/leveling.py`: leveling routes (flat / recover), from engine craft costs and client skill colours.
+- `web/profits.py`: the Crafts tab's top 20 per profession (50s+ on the first post, still positive after a repost, sells on 55%+ of posts).
 - `web/api.py` + `web/static/`: the website, FastAPI on `127.0.0.1:8080` behind a Cloudflare Tunnel, read-only DB role `ftweb`.
 - `deploy/install.sh`: copies everything into `/opt/foreverticker` and restarts the site. Schema changes are run by hand.
 
