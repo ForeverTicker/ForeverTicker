@@ -10,16 +10,30 @@ Most Auction House websites and addons stop at the surface: they show you a snap
 
 ### Why ForeverTicker Exists
 
-Every version of World of Warcraft has suffered from the same economy problem: players have access to listing prices, but almost no access to **real market intelligence**.
+I'm 42, and I've played World of Warcraft since Ahn'Qiraj opened. I raided at a high level through The Burning Crusade, Wrath of the Lich King and Cataclysm, took some long breaks, and always came back. It's low stress, and it's where I've met a lot of great people, some of whom I've since visited in other states. (Shout-out to Demonicus, who opened up his home in Florida to me and my family.)
 
-If you want to know whether crafting a raid consumable, smelting a bar, or flipping a reagent actually makes gold, you normally have to manually account for:
+I'm also a dad of three, and time is valuable, in the game and out of it. Thirty minutes of Auction House analysis I don't have to do is thirty minutes I can log off and spend with my kids. For someone else, it's a dungeon run, or time spent farming the very materials they were pricing. The point of ForeverTicker is to have the answer ready the moment you need it.
+
+I'm not a finance bro, but I've always loved digging into trends and spotting deals on the stock market. That's where the ticker idea comes from: an Auction House you can read like a market, with the charts, highs and lows, and the math already done.
+
+ForeverTicker exists because of three frustrations I've had for years.
+
+**The big addon suites are a pain to set up.** They're powerful, but getting one working is a project of its own, and for players who've never used one, it's a wall. Good market information shouldn't need a weekend of configuration.
+
+**Napkin math costs gold.** I always wanted to dig through the Auction House and find what I could actually make a profit on. But it was always napkin math, and more than once my napkin math was wrong and I made a big, expensive mistake. Getting it right means accounting for all of this, every time:
 - Multi-yield recipes and proc averages
-- Sub-component craft vs. buy trees (is it cheaper to buy the bolt of cloth, or buy the raw cloth and weave it yourself?)
-- NPC vendor price floors and limited-supply vendor arbitrage
-- The 5% Auction House cut and deposit costs
-- Thin-market manipulation vs. genuine historical liquidity
+- Craft-or-buy trees for every material (is it cheaper to buy the bolt of cloth, or buy the cloth and weave it yourself?)
+- Vendor prices and limited-supply vendor items
+- The Auction House cut and deposit costs
+- Thin markets that look cheap but won't fill your order
 
-ForeverTicker does all of that math automatically on the backend and delivers it straight to your browser at **[foreverticker.com](https://foreverticker.com)** and directly into your WoW item tooltips.
+ForeverTicker does that math for you, from the latest scan, down to the copper.
+
+**Every leveling guide is a single road.** The profession leveling guide started as a bonus, but it scratches an old itch. Every guide out there gives you one fixed route, and when the market for one of its key materials is shot, you're back to the napkin trying to work out the cheapest way to max. ForeverTicker recalculates the whole route from live prices, so when something gets expensive it finds the next-cheapest way around it.
+
+**I want to use this myself, everywhere.** I'm building the tool I want for my own play: in game, in the browser, and on the go. The site already works on phones, and I'll keep making the mobile experience smoother, because some of my favorite moments to check the market are away from the game and away from home, like a few minutes of downtime at lunch to see what's moving live. A home-screen app is the next step, and maybe one day a proper Android and iPhone app. That's a stretch goal, but a fun one.
+
+Everything here is free, with no ads, no tracking and no account, on the web at **[foreverticker.com](https://foreverticker.com)** and right in your WoW item tooltips.
 
 ---
 
@@ -27,7 +41,7 @@ ForeverTicker does all of that math automatically on the backend and delivers it
 
 Transparency includes being upfront about where our numbers come from today—and where we are taking them:
 
-- **Current Baseline (Blizzard API & TSM Data):** Right now, ForeverTicker populates server economy baselines using scheduled data pulls from the **Blizzard Auction House API** and **TradeSkillMaster (TSM)** price feeds. Because those external feeds only publish snapshots at fixed intervals, there is always a natural delay between dumps—especially during fast-moving raid nights or reset windows.
+- **Current Baseline (Blizzard API):** Right now, ForeverTicker builds every realm's economy from scheduled pulls of the **Blizzard Auction House API**, and does all of its own math from there: no outside price feeds. Because Blizzard only publishes snapshots at fixed intervals, there is always a natural delay between dumps—especially during fast-moving raid nights or reset windows.
 - **The End Goal (Opt-In Crowdsourced Live Data):** When enough players opt in to sharing anonymized Auction House scan and buy/sold trade data through the addon and companion app, ForeverTicker can bridge the gap between official API dumps and deliver a much closer-to-live market feed—still completely free, ad-free, tracker-free, and with no account registration required.
 
 ---
@@ -47,7 +61,11 @@ Transparency includes being upfront about where our numbers come from today—an
 
 ### About the Builder
 
-ForeverTicker is built and maintained by a longtime World of Warcraft player (currently leveling and gearing an Enhancement Shaman with Leatherworking/Skinning on WoW: Forever) with a background in Tier 3 network troubleshooting and Linux server administration. Tired of bouncing between outdated spreadsheets and ad-heavy AH sites just to figure out whether a craft was profitable, I built the quantitative backend and self-hosted infrastructure I always wished existed—and decided to keep it free and open for everyone else on the realm.
+I've run a homelab for about ten years: building servers, writing code and making things myself, including my own DNS servers with ad and tracker blocking for my family. I've spent months at a time troubleshooting and fixing things on my own, and professionally my background is Tier 3 network troubleshooting and Linux server administration. But I'd never built anything at this scale. On WoW: Forever I'm currently leveling and gearing an Enhancement Shaman with Leatherworking and Skinning.
+
+ForeverTicker is now about **14,500 lines of code across four languages** (Python, JavaScript, Lua and C#). For a dad of three with a full-time job, building and testing all of that by hand, to a standard fit for a public release, simply wasn't possible in the time I have. So I'll be upfront: AI did a lot of the heavy lifting, both cloud AI and AI models I host at home. Yes, the "evil AI slop" a lot of people warn about. It helped me get the math and the code right, or at least on the way to right. We'll get there. I design the features, check the math, test every build in game, run the servers, and take responsibility for every bug. More on how AI is used, and where I draw the line, is under *Radical Transparency* below.
+
+I've also only ever built things on my own, never with a team. I'd love a few people to bounce ideas off and keep the ball rolling: developers, WoW economy nerds, or players who just want to help test. If that's you, open an issue or a discussion here on GitHub.
 
 ---
 
@@ -61,13 +79,15 @@ ForeverTicker is in active **alpha development**. We believe in being upfront ab
 - **Multi-Yield Crafting & Tooltip Loss-Guard:** Live in both the web terminal and standalone addon, with ongoing refinements to sub-component craft-vs-buy trees.
 
 #### Planned Roadmap (Built Around What WoW Players Actually Ask For)
-1. **Near-Live Crowdsourced Market Ticker:** As more players opt in to sharing anonymized AH scans and realized buy/sold trades, shift from periodic Blizzard API / TSM intervals to a continuous, community-powered live feed.
+1. **Near-Live Crowdsourced Market Ticker:** As more players opt in to sharing anonymized AH scans and realized buy/sold trades, shift from periodic Blizzard API intervals to a continuous, community-powered live feed.
 2. **Real Sales Velocity & Liquidity Ratings:** Use opt-in realized trade data to show how fast an item actually sells per day—so you know whether a "500% profit" craft is a genuine gold-maker or a dead item that will expire ten times in your mailbox.
 3. **One-Click Raid Consumable & Gear Prep Calculator:** Select your class/role or paste a raid prep list to see the exact gold cost for a full raid night—automatically comparing raw material craft cost vs. finished AH buyouts.
 4. **Disenchanting, Milling & Prospecting Shuffle EV:** Real-time expected value math for breaking down raw ore, herbs, and crafted greens/blues into enchanting materials or gems.
 5. **Personal Gold & Trade Ledger (In-Game + Web):** Track your own realized profit, AH cuts, deposits, and per-item margins across alts—stored locally by default, with optional sync to your personal terminal view.
-6. **Smart Watchlists & Deal Alerts:** Flag abnormal market dips, vendor-floor arbitrage, and raid-night price spikes without needing complex TSM operation strings.
-7. **Multi-Version & Multi-Realm Expansion:** Expand the same zero-config, ad-free quantitative terminal across Classic, Burning Crusade, and Retail realms as the crowdsourced pipeline matures.
+6. **Smart Watchlists & Deal Alerts:** Flag abnormal market dips, vendor-floor arbitrage, and raid-night price spikes without needing complex addon setup.
+7. **Better Mobile, Then an App:** Keep smoothing the phone experience, then make the site installable to your home screen (a web app with no app store needed), and eventually, as a stretch goal, native Android and iPhone apps.
+8. **Multi-Version & Multi-Realm Expansion:** Expand the same zero-config, ad-free quantitative terminal across Classic, Burning Crusade, and Retail realms as the crowdsourced pipeline matures.
+9. **Stretch Goal: Dungeon & Raid Drop Rates, Our Way:** Opt-in loot logging from dungeon and raid bosses, built only from WoW: Forever drops. Every rate shows how many kills it's based on and how certain it is, and ties straight into the market: what a run is likely worth in gold, at today's prices.
 
 ### Radical Transparency: How & Why This Was Built
 
@@ -76,9 +96,9 @@ I am building ForeverTicker as an independent hobby project with a single goal: 
 Because trust is earned—especially when asking players to run a Windows companion executable—here is the unfiltered truth about how this project is made:
 
 #### 1. Full Disclosure on AI Usage (And Why I Used It)
-ForeverTicker spans **roughly 10,000 lines of production code across four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
+ForeverTicker spans **roughly 14,500 lines of code across four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
 
-In real-world software engineering, a solo developer working an 8-hour day averages roughly 55–100 tested, production-ready lines of code per day once you factor in architecture, API research, debugging, and switching between four languages. Building a multi-stack platform of this size entirely by hand would take roughly **95 to 174 full 8-hour workdays (5 to 8 months of full-time coding)**—or well over a year working nights and weekends around a day job.
+In real-world software engineering, a solo developer working an 8-hour day averages roughly 55–100 tested, production-ready lines of code per day once you factor in architecture, API research, debugging, and switching between four languages. Building a multi-stack platform of this size entirely by hand would take roughly **145 to 265 full 8-hour workdays (about 7 to 12 months of full-time coding)**—or well over a year working nights and weekends around a day job.
 
 Using AI coding tools as an engineering co-pilot is what made it possible for one player to build and ship an entire end-to-end market terminal, addon, and companion ecosystem on personal time—and keep it **100% free** without subscriptions, registration walls, or ads.
 

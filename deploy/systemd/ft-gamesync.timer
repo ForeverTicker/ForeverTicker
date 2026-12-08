@@ -1,0 +1,9 @@
+[Unit]
+Description=Sync WoW: Forever game data weekly (after the Tuesday reset)
+
+[Timer]
+OnCalendar=Wed *-*-* 05:20:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

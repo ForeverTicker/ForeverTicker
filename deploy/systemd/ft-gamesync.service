@@ -1,0 +1,16 @@
+[Unit]
+Description=ForeverTicker game-data sync (WoW: Forever items, professions, recipes)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ftapp
+Group=ftapp
+EnvironmentFile=/etc/foreverticker/collector.env
+ExecStart=/usr/bin/python3 /opt/foreverticker/gamesync/gamesync.py
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+TimeoutStartSec=2h

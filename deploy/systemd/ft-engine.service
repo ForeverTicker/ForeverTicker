@@ -1,0 +1,14 @@
+[Unit]
+Description=ForeverTicker pricing engine (market value and trends)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=ftapp
+Group=ftapp
+ExecStart=/usr/bin/python3 /opt/foreverticker/engine/engine.py
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+TimeoutStartSec=20min

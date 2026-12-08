@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""ForeverTicker v2 web API.
+
+Read-only. Serves the site and JSON from the v2 database (calc / market / game).
+Privacy: no IP addresses, no visit logs, no cookies, no third-party requests from
+the browser (item icons are cached and served from this server).
+"""
+from __future__ import annotations
+
+import math
+import os
+import re
+import threading
+import time
+from contextlib import contextmanager
+
+import psycopg
+import requests
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+DSN = os.environ.get("FT_DSN", "dbname=forever")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+ICON_DIR = os.environ.get("FT_ICON_DIR", "/var/lib/foreverticker/icons")
+ICON_SRC = "https://render.worldofwarcraft.com/us/icons/56/{}.jpg"
+AH_CUT = 0.05
+PROFIT_THRESHOLD_C = 10000      # 1g net per item = PROFIT, below that TIGHT
+STATUS_RANK = {"PROFIT": 0, "TIGHT": 1, "LOSS": 3, "NO DATA": 4}
+QUALITY = {0: "Poor", 1: "Common", 2: "Uncommon", 3: "Rare", 4: "Epic", 5: "Legendary"}
+REGION_NAME = {0: "US", 1: "EU", 2: "KR", 3: "TW"}
+
+HOUSES = {}
+for _off, _reg in ((0, "US"), (10000, "EU"), (20000, "KR"), (30000, "TW")):
+    for _n, _kind in ((113, "PvP • Horde"), (110, "PvP • Alliance"), (114, "PvE • Horde"), (111, "PvE • Alliance"),
+                      (124, "RP-PvP • Horde"), (123, "RP-PvP • Alliance"), (120, "RP • Horde"), (119, "RP • Alliance")):
+        if _reg in ("KR", "TW") and _n not in (110, 111, 113, 114):
+            continue
+        HOUSES[_off + _n] = f"{_reg} {_kind}"
+
+app = FastAPI(title="ForeverTicker v2", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@contextmanager
+def db():
+    # Local socket, peer auth: a connection costs a few milliseconds.
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        yield conn
+
+
+def rows(conn, sql, params=()):
+    cur = conn.execute(sql, params)
+    cols = [c.name for c in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def check_house(house_id: int):
+    if house_id not in HOUSES:
+        raise HTTPException(404, "Unknown realm.")
+
+
+def icon_url(icon: str | None) -> str | None:
+    return f"/icons/{icon}.jpg" if icon else None
+
+
+# Small time-boxed cache keyed by the engine's last run, so a page full of
+# visitors costs one query per engine run, not one per visitor.
+_cache: dict = {}
+_cache_lock = threading.Lock()
+
+
+def engine_version(conn) -> str:
+    r = conn.execute("SELECT max(started_at) FROM ops.job_run WHERE job = 'price' AND status = 'ok'").fetchone()
+    return str(r[0])
+
+
+def cached(key, version, build):
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit and hit[0] == version:
+            return hit[1]
+    val = build()
+    with _cache_lock:
+        _cache[key] = (version, val)
+        if len(_cache) > 200:
+            _cache.pop(next(iter(_cache)))
+    return val
+
+
+# ---------------------------------------------------------------------------
+# Pages and files
+# ---------------------------------------------------------------------------
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(os.path.join(STATIC_DIR, "icon.svg"), media_type="image/svg+xml")
+
+
+@app.get("/transparency", include_in_schema=False)
+def transparency():
+    return FileResponse(os.path.join(STATIC_DIR, "legal.html"), headers={"Cache-Control": "no-cache"})
+
+
+_icon_ok = re.compile(r"^[a-z0-9_\-]{1,100}$")
+
+
+@app.get("/icons/{name}.jpg", include_in_schema=False)
+def icon(name: str):
+    """Item icons, fetched from Blizzard once and served from here, so visitors'
+    browsers never contact a third party."""
+    name = name.lower()
+    if not _icon_ok.match(name):
+        raise HTTPException(404)
+    path = os.path.join(ICON_DIR, name + ".jpg")
+    if not os.path.exists(path):
+        with db() as conn:     # only icons Blizzard named for an item we track
+            if conn.execute("SELECT 1 FROM game.item WHERE icon = %s LIMIT 1", (name,)).fetchone() is None:
+                raise HTTPException(404)
+        r = requests.get(ICON_SRC.format(name), timeout=10)
+        if r.status_code != 200 or not r.content.startswith(b"\xff\xd8"):
+            raise HTTPException(404)
+        os.makedirs(ICON_DIR, exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(r.content)
+        os.replace(tmp, path)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=2592000"})
+
+
+# ---------------------------------------------------------------------------
+# API
+# ---------------------------------------------------------------------------
+@app.get("/api/health")
+def health():
+    with db() as conn:
+        r = conn.execute("""SELECT (SELECT max(seen_at) FROM market.price_latest WHERE source = 'blizzard'),
+                                   (SELECT max(ended_at) FROM ops.job_run WHERE job = 'price' AND status = 'ok')""").fetchone()
+    return {"ok": True, "latest_snapshot": r[0], "engine_ran": r[1]}
+
+
+def _like(q: str) -> str:
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+@app.get("/api/search")
+def search(q: str = Query(..., min_length=2, max_length=80), house_id: int = 110):
+    check_house(house_id)
+    with db() as conn:
+        out = rows(conn, """
+            SELECT i.item_id, i.name, i.icon, i.quality, p.p5_c AS p5_copper, p.qty AS total_qty
+            FROM game.item i
+            LEFT JOIN market.price_latest p ON p.house_id = %s AND p.item_id = i.item_id
+            WHERE i.name ILIKE %s AND NOT coalesce((i.meta->>'missing')::boolean, false)
+            ORDER BY (p.p5_c IS NULL), length(i.name), i.name
+            LIMIT 16""", (house_id, _like(q.strip())))
+    for d in out:
+        d["icon_url"] = icon_url(d.pop("icon"))
+    return out
+
+
+def _craft_row(c: dict, sell_c: int | None) -> dict:
+    """calc.craft row -> the per-item shape the page uses."""
+    avg_yield = float(c["mats"].get("avg_yield") or 1)
+    unit_cost = int(round(c["cost_c"] / avg_yield))
+    breakdown = [{"name": m.get("name") or f"Item {m['item_id']}", "qty": m["qty"], "item_id": m["item_id"],
+                  "unit_copper": m["unit_c"], "subtotal_copper": m["unit_c"] * m["qty"],
+                  "source": {"buy": "AH", "vendor": "Vendor", "craft": "Crafted"}.get(m["how"], m["how"]),
+                  "confidence": m.get("confidence"), "icon_url": icon_url(m.get("icon"))}
+                 for m in c["mats"]["reagents"]]
+    has = bool(sell_c) and c["value_c"] is not None
+    net = int(math.floor(sell_c * (1 - AH_CUT))) - unit_cost if has else 0
+    if not c["output_item_id"]:
+        status = "ENCHANT"
+    elif not has:
+        status = "NO DATA"
+    elif net >= PROFIT_THRESHOLD_C:
+        status = "PROFIT"
+    elif net > 0:
+        status = "TIGHT"
+    else:
+        status = "LOSS"
+    return {
+        "recipe_id": c["recipe_id"], "name": c["recipe_name"], "profession": c["profession"],
+        "category": c["category"], "skill": None, "item_id": c["output_item_id"],
+        "icon_url": icon_url(c.get("out_icon")), "yield_qty": avg_yield,
+        "craft_cost_c": unit_cost, "batch_cost_c": c["cost_c"],
+        "sell_price_c": sell_c or 0, "sell_source": "AH" if has else "No price",
+        "net_profit_c": net, "batch_profit_c": c["profit_c"],
+        "roi_pct": round(net / unit_cost * 100, 1) if has and unit_cost > 0 else 0.0,
+        "break_even_c": c["break_even_c"], "deposit_c": c["mats"].get("deposit_24h_c"),
+        "status": status, "missing_price": False, "cooldown": bool(c["mats"].get("cooldown")),
+        "cooldown_h": c.get("cooldown_h"), "sell_confidence": c.get("out_conf"),
+        "expected_profit_c": None, "sold_per_day": None, "sale_rate": None,
+        "breakdown": breakdown,
+    }
+
+
+CRAFT_SQL = """
+    SELECT c.recipe_id, c.cost_c, c.value_c, c.profit_c, c.break_even_c, c.mats,
+           r.name AS recipe_name, r.category, r.output_item_id, r.cooldown_h, p.name AS profession,
+           o.icon AS out_icon, v.market_c AS out_market, v.confidence AS out_conf
+    FROM calc.craft c
+    JOIN game.recipe r USING (recipe_id)
+    JOIN game.profession p USING (profession_id)
+    LEFT JOIN game.item o ON o.item_id = r.output_item_id
+    LEFT JOIN calc.item_value v ON v.house_id = c.house_id AND v.item_id = r.output_item_id
+    WHERE c.house_id = %s {extra}
+"""
+
+
+def _names_for(conn, crafts):
+    ids = {m["item_id"] for c in crafts for m in c["mats"]["reagents"]}
+    if not ids:
+        return
+    info = {r[0]: (r[1], r[2]) for r in conn.execute(
+        "SELECT item_id, name, icon FROM game.item WHERE item_id = ANY(%s)", (list(ids),))}
+    for c in crafts:
+        for m in c["mats"]["reagents"]:
+            m["name"], m["icon"] = info.get(m["item_id"], (None, None))
+
+
+@app.get("/api/crafts/{house_id}")
+def crafts(house_id: int, profession: str = "All"):
+    check_house(house_id)
+    with db() as conn:
+        def build():
+            cs = rows(conn, CRAFT_SQL.format(extra=""), (house_id,))
+            _names_for(conn, cs)
+            out = [_craft_row(c, c["out_market"]) for c in cs if c["output_item_id"]]
+            out.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
+            return out
+        res = cached(("crafts", house_id), engine_version(conn), build)
+    if profession and profession != "All":
+        res = [r for r in res if r["profession"] == profession]
+    return res
+
+
+def _enchant_slot(name: str) -> str:
+    m = re.match(r"Enchant (?:2H )?([A-Za-z ]+?) - ", name)
+    return m.group(1).strip() if m else "Other"
+
+
+@app.get("/api/enchants/{house_id}")
+def enchants(house_id: int, raw: bool = False):
+    check_house(house_id)
+    with db() as conn:
+        def build():
+            cs = rows(conn, CRAFT_SQL.format(extra="AND r.output_item_id IS NULL AND p.name = 'Enchanting'"), (house_id,))
+            _names_for(conn, cs)
+            out = []
+            for c in cs:
+                e = _craft_row(c, None)
+                out.append({"name": c["recipe_name"], "slot": _enchant_slot(c["recipe_name"]), "skill": None,
+                            "note": None, "total_cost_c": c["cost_c"], "missing_price": False,
+                            "breakdown": e["breakdown"], "bis": []})
+            out.sort(key=lambda e: (e["slot"], e["name"]))
+            return out
+        return cached(("enchants", house_id), engine_version(conn), build)
+
+
+@app.get("/api/ticker/{house_id}/{item_id}")
+def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
+    check_house(house_id)
+    with db() as conn:
+        hourly = rows(conn, """
+            SELECT extract(epoch FROM hour)::bigint AS ts, p5_c AS p5_copper, min_c AS min_copper, qty AS total_qty
+            FROM market.price_hourly
+            WHERE house_id = %s AND item_id = %s AND hour > now() - make_interval(days => %s)
+            ORDER BY hour""", (house_id, item_id, max(2, days)))
+        if not hourly:
+            raise HTTPException(404, "No price data for this item on this realm yet.")
+        item = rows(conn, "SELECT name, quality, item_level, class_id, subclass, icon, meta FROM game.item WHERE item_id = %s",
+                    (item_id,))
+        item = item[0] if item else {"name": f"Item {item_id}", "quality": None, "item_level": None,
+                                     "class_id": None, "subclass": None, "icon": None, "meta": {}}
+        daily = rows(conn, """
+            SELECT day::text AS day, open_c, high_c, low_c, close_c, avg_qty, NULL AS ticks
+            FROM market.price_daily WHERE house_id = %s AND item_id = %s AND day > current_date - %s
+            ORDER BY day""", (house_id, item_id, max(30, days)))
+        val = rows(conn, "SELECT market_c, region_c, confidence, inputs FROM calc.item_value WHERE house_id = %s AND item_id = %s",
+                   (house_id, item_id))
+        trend = rows(conn, "SELECT * FROM calc.item_trend WHERE house_id = %s AND item_id = %s", (house_id, item_id))
+        made = rows(conn, CRAFT_SQL.format(extra="AND r.output_item_id = %s"), (house_id, item_id))
+        uses = rows(conn, CRAFT_SQL.format(extra="AND c.mats->'reagents' @> %s::jsonb AND r.output_item_id IS NOT NULL"),
+                    (house_id, f'[{{"item_id": {item_id}}}]'))
+        _names_for(conn, made + uses)
+        latest_row = conn.execute("SELECT seen_at FROM market.price_latest WHERE house_id = %s AND item_id = %s",
+                                  (house_id, item_id)).fetchone()
+
+    latest = hourly[-1]
+    now_ts = latest["ts"]
+
+    def window(sec):
+        return [h for h in hourly if h["ts"] > now_ts - sec] or hourly
+
+    d1, d7, d14 = window(86400), window(7 * 86400), window(14 * 86400)
+    avg7 = sum(h["p5_copper"] for h in d7) / len(d7)
+    avg7q = sum(h["total_qty"] for h in d7) / len(d7)
+    day_open = d1[0]["p5_copper"]
+    change = latest["p5_copper"] - day_open
+    v = val[0] if val else {}
+    this_recipe = None
+    if made:
+        # Prefer a recipe anyone can repeat; a cooldown recipe only when it is the only way.
+        best = min(made, key=lambda c: (bool(c["mats"].get("cooldown")),
+                                        c["cost_c"] / float(c["mats"].get("avg_yield") or 1)))
+        this_recipe = _craft_row(best, best["out_market"])
+    related = [_craft_row(c, c["out_market"]) for c in uses]
+    related.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
+    region = REGION_NAME.get(house_id // 10000, "Region")
+    return {
+        "house_id": house_id, "house_name": HOUSES[house_id], "item_id": item_id,
+        "name": item["name"], "icon_url": icon_url(item["icon"]),
+        "quality": QUALITY.get(item["quality"], "Common"),
+        "item_class": (item.get("meta") or {}).get("class_name") or "Item", "subclass": item["subclass"] or "",
+        "ilvl": item["item_level"], "item_source": (item.get("meta") or {}).get("source", "forever"),
+        "latest": latest,
+        "snapshot_age_min": None if not latest_row else int((time.time() - latest_row[0].timestamp()) // 60),
+        "change_copper": change,
+        "change_pct": round(change / day_open * 100, 2) if day_open > 0 else 0.0,
+        "day_low": min(h["p5_copper"] for h in d1), "day_high": max(h["p5_copper"] for h in d1),
+        "d14_low": min(h["p5_copper"] for h in d14), "d14_high": max(h["p5_copper"] for h in d14),
+        "avg_7d_copper": int(avg7),
+        "vs_7d_pct": round((latest["p5_copper"] - avg7) / avg7 * 100, 2) if avg7 > 0 else 0.0,
+        "supply_vs_7d_pct": round((latest["total_qty"] - avg7q) / avg7q * 100, 1) if avg7q > 0 else 0.0,
+        "hourly": hourly, "daily": daily,
+        "market_c": v.get("market_c"), "confidence": v.get("confidence"),
+        "flags": (v.get("inputs") or {}).get("flags", []), "value_inputs": v.get("inputs"),
+        "region": region, "region_avg_c": v.get("region_c"),
+        "trend": trend[0] if trend else None,
+        "this_recipe": this_recipe, "related_crafts": related[:12],
+        "disenchant": {"can_de": False, "reason": "Disenchant odds arrive with the v2 addon (WoW: Forever data only)."},
+    }
+
+
+@app.get("/api/movers")
+def movers(house_id: int = 110, limit: int = Query(15, ge=1, le=25)):
+    """Biggest 24h price moves among items that trade in real volume.
+    Replaces v1's "trending", which counted visitor IPs; v2 keeps no visitor data."""
+    check_house(house_id)
+    with db() as conn:
+        def build():
+            return rows(conn, """
+                SELECT t.item_id, i.name, i.icon, t.last_c, t.change_24h
+                FROM calc.item_trend t
+                JOIN calc.item_value v USING (house_id, item_id)
+                JOIN game.item i USING (item_id)
+                WHERE t.house_id = %s AND t.change_24h IS NOT NULL AND v.confidence >= 0.9
+                  AND coalesce(i.class_id, 0) NOT IN (9, 12)      -- no recipe patterns, no quest items
+                  AND i.name NOT LIKE 'Craftsman''s Writ%%'
+                  AND coalesce(i.meta->>'binding', '') <> 'ON_ACQUIRE'
+                  AND (v.inputs->>'avg_qty_72h')::numeric >= 20 AND t.last_c >= 1000
+                ORDER BY abs(t.change_24h) DESC LIMIT %s""", (house_id, limit))
+        out = cached(("movers", house_id, limit), engine_version(conn), build)
+    return {"items": [{"item_id": r["item_id"], "name": r["name"], "icon_url": icon_url(r["icon"]),
+                       "last_c": r["last_c"], "change_24h": r["change_24h"]} for r in out]}
+
+
+@app.get("/api/leveling/{house_id}/{profession}")
+def leveling(house_id: int, profession: str):
+    return JSONResponse({"detail": "Leveling routes return once the v2 addon reports WoW: Forever skill-up "
+                                   "colours. Until then this page is paused rather than guessing."}, status_code=503)
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    resp: Response = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Permissions-Policy"] = "interest-cohort=(), browsing-topics=()"
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "connect-src 'self'; font-src 'self' data:; media-src 'self'; object-src 'none'; "
+        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+    return resp

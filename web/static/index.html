@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1220" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="ForeverTicker" />
+<link rel="manifest" href="/static/manifest.webmanifest" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<title>ForeverTicker — WoW: Forever Market Terminal</title>
+<meta name="description" content="Free WoW: Forever auction house prices for every realm: live charts, crafting profits, enchant costs, disenchant value and the cheapest 1–300 profession leveling routes. No ads, no login." />
+<link rel="canonical" href="https://foreverticker.com/" />
+<meta name="robots" content="noindex" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="ForeverTicker" />
+<meta property="og:title" content="ForeverTicker — WoW: Forever Market Terminal" />
+<meta property="og:description" content="Live AH prices, crafting profits, disenchant value and cheapest leveling routes for every WoW: Forever realm. Free, no ads, no login." />
+<meta property="og:url" content="https://foreverticker.com/" />
+<meta property="og:image" content="https://foreverticker.com/static/assets/og-image.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<script data-cfasync="false" src="/static/lightweight-charts.standalone.production.js"></script>
+
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand-row">
+      <video id="brandLogo" autoplay loop muted playsinline preload="metadata" width="40" height="40" poster="/static/assets/logo-120.webp" class="ft-s-1" aria-hidden="true"><source src="/static/assets/logo-120.webm" type="video/webm"><source src="/static/assets/logo-120.mp4" type="video/mp4"></video>
+      <div class="ft-s-2">
+        <a href="/" class="brand ft-s-3" title="Back to the Market Terminal" id="brandHomeLink"><span class="ft-s-4">Forever</span><span class="ft-s-5">Ticker</span></a>
+        <span class="ft-s-6">100% Free &bull; Zero Ads &bull; No Login &mdash; <em class="ft-s-7">Forever.</em></span>
+      </div>
+      <span class="live-pill">v2 Beta • Building in public</span>
+      <nav class="nav-tabs" aria-label="Pages">
+        <button class="nav-tab active" id="tabTerminal" data-view="terminal">Market</button>
+        <button class="nav-tab" id="tabCrafts" data-view="crafts">Crafting<span class="tab-long"> Profits</span></button>
+        <button class="nav-tab" id="tabEnchants" data-view="enchants" title="Enchant costs and the disenchant calculator">Enchanting</button>
+        <button class="nav-tab" id="tabLeveling" data-view="leveling">Leveling<span class="tab-long"> Guide</span></button>
+      </nav>
+    </div>
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search any item…" autocomplete="off" aria-label="Search items" />
+      <div id="results"></div>
+      <label class="realm-pick" for="house"><span>Realm</span>
+      <select id="house" title="Prices are for this realm and faction">
+        <optgroup label="Americas (US)">
+          <option value="113">US PvP • Horde</option>
+          <option value="110">US PvP • Alliance</option>
+          <option value="114">US PvE • Horde</option>
+          <option value="111">US PvE • Alliance</option>
+          <option value="124">US RP-PvP • Horde</option>
+          <option value="123">US RP-PvP • Alliance</option>
+          <option value="120">US RP • Horde</option>
+          <option value="119">US RP • Alliance</option>
+        </optgroup>
+        <optgroup label="Europe (EU)">
+          <option value="10113">EU PvP • Horde</option>
+          <option value="10110">EU PvP • Alliance</option>
+          <option value="10114">EU PvE • Horde</option>
+          <option value="10111">EU PvE • Alliance</option>
+          <option value="10124">EU RP-PvP • Horde</option>
+          <option value="10123">EU RP-PvP • Alliance</option>
+          <option value="10120">EU RP • Horde</option>
+          <option value="10119">EU RP • Alliance</option>
+        </optgroup>
+        <optgroup label="Korea (KR)">
+          <option value="20113">KR PvP • Horde</option>
+          <option value="20110">KR PvP • Alliance</option>
+          <option value="20114">KR PvE • Horde</option>
+          <option value="20111">KR PvE • Alliance</option>
+        </optgroup>
+        <optgroup label="Taiwan (TW)">
+          <option value="30113">TW PvP • Horde</option>
+          <option value="30110">TW PvP • Alliance</option>
+          <option value="30114">TW PvE • Horde</option>
+          <option value="30111">TW PvE • Alliance</option>
+        </optgroup>
+      </select>
+      </label>
+      <div class="ctl-btns">
+      <button id="btnFmt" title="Show prices as 10g 21s or as 10.21g">10g 21s</button>
+      <button id="btnAddon" title="Download WoW: Forever In-Game Addon" class="ft-s-8">Get the Addon</button>
+      <button id="btnTheme" title="Toggle Dark/Light">☀ Light</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 1: MARKET TERMINAL -->
+  <div id="viewTerminal">
+    <div class="quote-header">
+      <div class="item-id-block">
+        <div class="item-icon-wrap" id="iconWrap"><span>✦</span></div>
+        <div class="item-tooltip" id="itemTooltip"></div>
+        <div>
+          <div class="item-name-row">
+            <span class="item-title" id="itemName">Loading...</span>
+            <span class="id-tag" id="itemIdTag">#13468</span>
+          </div>
+          <div class="item-sub" id="itemMeta">Loading prices…</div>
+        </div>
+      </div>
+      <div class="price-block">
+        <div class="price-row">
+          <span class="price-big" id="priceBig">--</span>
+          <span class="chg-pill up" id="priceChg">--</span>
+        </div>
+        <div class="scan-sub" id="scanSub">--</div>
+      </div>
+    </div>
+
+    <div class="watchlist-bar" id="watchlistBar"></div>
+    <div class="card">
+      <div class="toolbar">
+        <div class="btn-group">
+          <button class="tf active" data-mode="1D">1D</button>
+          <button class="tf" data-mode="7D">7D</button>
+          <button class="tf" data-mode="14D">14D</button>
+          <button class="tf" data-mode="30D">30D</button>
+          <span class="ft-s-9"></span>
+          <span class="ft-s-10">SHOW</span>
+          <button id="btnMA" class="overlay-toggle ma-active" title="Click to toggle rolling average of this server's AH prices">● Avg Server Price</button>
+          <button id="btnUSAvg" class="overlay-toggle us-active" title="Click to toggle the median price across every realm and faction in this region">┄ Region Avg</button>
+          <button id="btnCraft" class="overlay-toggle ft-s-11" title="Click to toggle live server reagent craft cost">┄ Server Craft Cost</button>
+        </div>
+        <div class="btn-group">
+          <span class="ft-s-12">PRICE FILTER</span>
+          <button id="btnP5" class="active" title="Ignores the cheapest 5% of outlier/1c bait listings to show the true buyable market price">Clean Floor (No Bait)</button>
+          <button id="btnRaw" title="Shows the single lowest buyout posted on the AH, including 1-item snipe bait">Lowest Listing</button>
+        </div>
+      </div>
+
+      <div class="ohlc-bar" id="ohlcBar">Hover chart to inspect Live AH, Supply &amp; Averages</div>
+      <div class="chart-wrap"><div id="chart"></div><div id="supplyHoverTip" class="ft-s-13"></div><div class="axis-pill live" id="liveAxisPill"></div><div class="axis-pill srv" id="avgAxisPill"></div><div class="axis-pill us" id="usAxisPill"></div><div class="axis-pill craft" id="craftAxisPill"></div></div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-top"><span>Day Range</span><span>Last 24h</span></div>
+        <div class="stat-main" id="stDayRange">--</div>
+        <div class="range-track"><div class="range-fill ft-s-14" id="barDay"></div></div>
+        <div class="stat-foot"><span>Low</span><b id="pctDay">--</b><span>High</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>14D Range</span><span>Rolling 14d</span></div>
+        <div class="stat-main" id="st14Range">--</div>
+        <div class="range-track"><div class="range-fill ft-s-14" id="bar14"></div></div>
+        <div class="stat-foot"><span>14D Low</span><b id="pct14">--</b><span>14D High</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>Active Supply</span><span>AH Depth</span></div>
+        <div class="stat-main"><span id="stQty">--</span> <span class="ft-s-15">listed</span></div>
+        <div id="stSupDelta" class="stat-foot">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>Market Signal</span><span>vs 7D Avg</span></div>
+        <div id="stSigBadge" class="sig-badge sig-up">--</div>
+        <div class="stat-foot" id="stSigSub">--</div>
+      </div>
+    </div>
+
+    <div class="card" id="marginCard">
+      <div class="table-head">
+        <div class="table-title" id="marginTitle">Live Crafting Margins</div>
+        <div class="table-sub" id="marginSub">Net profit after the 5% AH cut</div>
+      </div>
+      <div class="ft-s-16">
+        <table>
+          <thead id="marginHead"></thead>
+          <tbody id="marginBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card hidden" id="deCard">
+      <div class="table-head">
+        <div>
+          <div class="table-title" id="deTitle">Disenchant Value</div>
+          <div class="table-sub" id="deSub">DE odds × live AH (Clean Floor) • 5% AH cut</div>
+        </div>
+        <div class="de-controls">
+          <div class="btn-group" id="deBasisGroup">
+            <button type="button" class="active" data-basis="buy" title="Cost = this item's current Clean Floor AH price">Buy on AH</button>
+            <button type="button" data-basis="craft" id="deBasisCraft" title="Cost = what it costs to craft this item at live reagent prices">Craft It</button>
+          </div>
+          <label>Batch
+            <input id="deItemBatch" type="number" min="10" max="1000" step="1" value="10" title="Number of items disenchanted (10 minimum — fewer than that is mostly luck)" />
+          </label>
+        </div>
+      </div>
+      <div class="de-warn" id="deItemWarn" hidden></div>
+      <div class="stats-grid de-stats" id="deItemStats"></div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>DE Outcome</th><th class="num">Chance</th><th class="num">Qty / DE</th><th class="num">Clean Floor</th><th class="num">7D Avg</th><th class="num">Net (5% Cut)</th><th class="num">EV / DE</th><th class="num">Expected in Batch</th></tr></thead>
+          <tbody id="deItemBody"></tbody>
+        </table>
+      </div>
+      <div class="table-sub ft-s-17" id="deItemNote"></div>
+    </div>
+  </div>
+
+  <!-- VIEW: ENCHANTING (enchant costs + disenchant calculator) -->
+  <div id="viewEnchants" class="hidden">
+    <div class="card">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Enchant Costs</div>
+          <div class="table-sub">What each WoW Forever enchant costs in materials at live prices • Click a row to see the materials</div>
+        </div>
+        <div class="ft-s-18">
+          <select id="enchantSlot">
+            <option value="All">All Slots</option>
+            <option value="Weapon">Weapon</option>
+            <option value="2H Weapon">2H Weapon</option>
+            <option value="Bracer">Bracer</option>
+            <option value="Gloves">Gloves</option>
+            <option value="Boots">Boots</option>
+            <option value="Chest">Chest</option>
+            <option value="Cloak">Cloak</option>
+            <option value="Shield">Shield</option>
+            <option value="Necklace">Necklace</option>
+            <option value="Off-Hand">Off-Hand</option>
+          </select>
+          <select id="enchantRole" title="Show only the enchants a role actually wants">
+            <option value="All">All Enchants</option>
+            <option value="bis">Best in slot (any role)</option>
+            <option value="tank">Tank</option>
+            <option value="melee">Melee</option>
+            <option value="caster">Caster</option>
+            <option value="healer">Healer</option>
+            <option value="pvp">PvP</option>
+          </select>
+          <input id="enchantFilter" type="text" placeholder="Search enchant (e.g. Crusader)..." class="ft-s-19" />
+        </div>
+      </div>
+      <div class="ft-s-16">
+        <table>
+          <thead>
+            <tr>
+              <th>Enchant</th>
+              <th>Slot</th>
+              <th class="num">Skill</th>
+              <th class="num">Total Mat Cost</th>
+              <th class="num">Materials</th>
+            </tr>
+          </thead>
+          <tbody id="enchantsBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" id="deShuffleCard">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Disenchant Calculator — Expected Value &amp; Safe Profit</div>
+          <div class="table-sub">DE odds × live AH on this house (5% cut). Every item rolls independently, so results are simulated over the whole batch (10 minimum).</div>
+        </div>
+        <div class="de-controls">
+          <select id="deType" aria-label="Item type">
+            <option value="armor">Uncommon Armor</option>
+            <option value="weapon">Uncommon Weapon</option>
+            <option value="rare">Rare (Blue)</option>
+            <option value="epic">Epic (Purple)</option>
+          </select>
+          <select id="deBand" aria-label="Item level band"></select>
+          <label>Batch <input id="deBatchQty" type="number" min="10" max="1000" step="1" value="25" /></label>
+          <label>Cost / Item (g) <input id="deCostG" type="number" min="0" step="0.01" value="0" class="ft-s-36" /></label>
+          <button type="button" id="deUseSelected" title="Use the terminal's selected item: its craft cost if it has a recipe, otherwise its Clean Floor AH price">Use Selected Item</button>
+        </div>
+      </div>
+      <div class="de-warn" id="deShuffleWarn" hidden></div>
+      <div class="stats-grid de-stats" id="deShuffleSummary"></div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>DE Outcome</th><th class="num">Chance</th><th class="num">Qty / DE</th><th class="num">Clean Floor</th><th class="num">7D Avg</th><th class="num">Net (5% Cut)</th><th class="num">EV / DE</th><th class="num">Expected in Batch</th></tr></thead>
+          <tbody id="deShuffleBody"></tbody>
+        </table>
+      </div>
+      <div class="table-sub ft-s-17" id="deShuffleNote"></div>
+    </div>
+  </div>
+
+  <!-- VIEW: LEVELING GUIDE -->
+  <div id="viewLeveling" class="hidden">
+    <div class="card ft-s-20">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Profession Leveling Guide (1–300)</div>
+          <div class="table-sub">The cheapest route to your target skill at live WoW Forever prices • Shopping list with max-buy caps</div>
+        </div>
+      </div>
+
+      <div class="ft-s-22">
+        <div>
+          <div class="ft-s-23">Profession</div>
+          <select id="lvlProf" class="ft-s-24">
+            <option>Alchemy</option><option>Blacksmithing</option><option>Cooking</option>
+            <option>Enchanting</option><option>Engineering</option><option>First Aid</option>
+            <option>Leatherworking</option><option selected>Tailoring</option>
+          </select>
+        </div>
+        <div>
+          <div class="ft-s-23">Start</div>
+          <input id="lvlStart" type="number" min="1" max="299" value="1" class="ft-s-25">
+        </div>
+        <div>
+          <div class="ft-s-23">Target</div>
+          <input id="lvlTarget" type="number" min="2" max="300" value="300" class="ft-s-25">
+        </div>
+        <div>
+          <div class="ft-s-23">Baseline</div>
+          <select id="lvlBase" class="ft-s-24">
+            <option value="realm" selected>Realm 7D Avg</option>
+            <option value="region">Region MV</option>
+          </select>
+        </div>
+        <div>
+          <div class="ft-s-23">Route Mode</div>
+          <select id="lvlMode" class="ft-s-24">
+            <option value="cheapest" selected>Cheapest Mats</option>
+            <option value="smart">Smart Profit / DE</option>
+          </select>
+        </div>
+        <div class="ft-s-26">
+          <div class="ft-s-27">
+            <span>Max Overpay Tolerance</span>
+            <b id="lvlOverpayVal" class="ft-s-28">+25%</b>
+          </div>
+          <input id="lvlOverpay" type="range" min="0" max="100" step="5" value="25" class="ft-s-29">
+        </div>
+      </div>
+
+      <div id="lvlWarnings" class="ft-s-30"></div>
+
+      <div class="ft-s-31">
+        <div class="ft-s-32">
+          <div class="ft-s-33">EST. LIVE ROUTE COST</div>
+          <div id="lvlTotalLive" class="ft-s-34">—</div>
+        </div>
+        <div class="ft-s-32">
+          <div class="ft-s-33">BASELINE ROUTE COST</div>
+          <div id="lvlTotalBase" class="ft-s-34">—</div>
+        </div>
+        <div class="ft-s-32">
+          <div class="ft-s-33">VS. BASELINE</div>
+          <div id="lvlOverpayPct" class="ft-s-34">—</div>
+        </div>
+        <div class="ft-s-32">
+          <div class="ft-s-33">SNAPSHOT AGE</div>
+          <div id="lvlSnapAge" class="ft-s-34">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card ft-s-20">
+      <div class="table-head">
+        <div class="table-title">Optimal Leveling Route</div>
+        <div class="table-sub" id="lvlRouteSub">Includes 15% RNG buffer on yellow/green crafts • Cooldown recipes (Mooncloth, Transmutes) excluded</div>
+      </div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>Skill</th><th>Recipe</th><th>Est. Crafts</th><th>Est. Cost</th><th>Materials</th></tr></thead>
+          <tbody id="lvlBracketsBody"></tbody>
+        </table>
+      </div>
+      <div class="table-scroll-hint">Swipe sideways for more columns →</div>
+    </div>
+
+    <div class="card">
+      <div class="table-head">
+        <div class="table-title">Aggregated Shopping List</div>
+        <div class="table-sub">Max Buy Cap = Baseline × (1 + Max Overpay %)</div>
+      </div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>Material</th><th>Source</th><th>Qty</th><th>Live Unit</th><th>Max Buy Cap</th><th>Subtotal</th><th>Status</th></tr></thead>
+          <tbody id="lvlShopBody"></tbody>
+        </table>
+      </div>
+      <div class="table-scroll-hint">Swipe sideways for more columns →</div>
+    </div>
+
+  </div>
+
+  <div id="viewCrafts" class="hidden">
+    <div class="card">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Crafting Profits</div>
+          <div class="table-sub">Every WoW Forever recipe: cost to craft at live prices vs. what it sells for, after the 5% AH cut • Click a row to open its chart</div>
+        </div>
+        <div class="ft-s-18"><select id="demandFilter" title="Hide items nobody is buying"><option value="0">All Demand</option><option value="0.01" selected>Selling (&gt;0/day)</option><option value="1">Fast (&ge;1/day)</option><option value="5">High Vol (&ge;5/day)</option></select><select id="craftSort"><option value="profit">Sort: Net Profit</option><option value="sold">Sort: Sold/Day</option><option value="rate">Sort: Sale Rate</option><option value="roi">Sort: ROI %</option></select><input id="craftFilter" type="text" placeholder="Filter craft name..." class="ft-s-37" /></div>
+      </div>
+      <div class="prof-filters" id="profFilters"></div>
+      <div class="ft-s-16">
+        <table>
+          <thead>
+            <tr>
+              <th>Craft Item</th>
+              <th>Profession</th>
+              <th class="num">Craft Cost</th>
+              <th class="num">AH Sell Price</th>
+              <th class="num">Net Profit (5% Cut)</th>
+              <th class="num">ROI %</th>
+              <th class="num">Sold/Day</th>
+              <th class="num">Sale Rate</th>
+              <th class="num">Status</th>
+            </tr>
+          </thead>
+          <tbody id="craftsBody"></tbody>
+        </table>
+      </div>
+      <div class="table-scroll-hint">Swipe sideways for more columns →</div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>ForeverTicker &bull; 100% Free, Zero Ads, No Login &mdash; Forever &bull; Blizzard API data, worked out on our own server</span>
+    <span>
+      <a href="/static/legal.html#disclaimers" class="ft-s-38">Disclaimers</a> &bull;
+      <a href="/static/legal.html#privacy" class="ft-s-38">Privacy</a> &bull;
+      <a href="/static/legal.html#terms" class="ft-s-38">Terms</a> &bull;
+      Charts by TradingView Lightweight Charts (Apache 2.0)
+    </span>
+  </div>
+  <div class="footer-legal ft-s-39">
+    World of Warcraft, Warcraft, and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. ForeverTicker is an unofficial fan project and is not affiliated with or endorsed by Blizzard Entertainment. Auction house data comes from the Blizzard Battle.net API; every average, trend and craft cost is calculated by ForeverTicker from that data.
+  </div>
+</div>
+
+
+
+
+
+
+
+<div id="ftAddonModal" role="dialog" aria-modal="true" aria-labelledby="ftAddonTitle">
+  <div class="ft-m-card">
+    <div class="ft-m-hd">
+      <h2 id="ftAddonTitle">ForeverTicker In-Game Addon <span id="ftAddonVer" class="ft-m-badge">WoW: Forever</span></h2>
+      <button class="ft-m-x" id="ftAddonClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="ft-m-bd">
+      <p class="ft-m-sub">The v2 in-game addon is being rebuilt for this version of ForeverTicker. It will show live prices, craft costs and break-even on item tooltips inside WoW: Forever, and it will be free, with no login and nothing shared unless you switch sharing on.</p>
+      <p class="ft-m-sub">Until it is released, the v1 addon keeps working with <a href="https://foreverticker.com/">foreverticker.com</a>.</p>
+    </div>
+    <div class="ft-m-ft">
+      <span>Source code is public on <a href="https://github.com/ForeverTicker/ForeverTicker" target="_blank" rel="noopener">GitHub</a>.</span>
+    </div>
+  </div>
+</div>
+
+
+
+  <script data-cfasync="false" src="/static/app.js"></script>
+</body>
+</html>

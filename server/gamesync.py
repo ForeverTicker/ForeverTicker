@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""ForeverTicker game-data sync: items, professions and recipes, from WoW: Forever only.
+
+Source: Blizzard Game Data API, namespace static-forever-{region}. Professions,
+recipes and reagents are Forever only. Items come from Forever when it has them;
+WoW: Forever reuses original-game items unchanged, so an item missing from
+Forever's list is taken from Classic Era and marked meta.source = 'classic1x'.
+Nothing from retail. Writes:
+
+  game.profession      the professions Forever lists (test entries skipped)
+  game.recipe          every recipe: name, category, crafted item, yield
+  game.recipe_reagent  what each recipe takes
+  game.item            every item a recipe uses or makes, plus every item seen
+                       on a Forever auction house: name, quality, level, class,
+                       vendor sell price, icon, and extras in meta
+
+Not touched here (Blizzard's API does not have them; they come from the addon,
+observed in WoW: Forever): recipe skill-up colours, trainer costs, which
+vendors actually sell an item, disenchant odds.
+
+Run:  gamesync.py            new and changed items only (items already stored
+                             are skipped unless older than 30 days)
+      gamesync.py --full     re-fetch everything
+"""
+import os
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+import psycopg
+import requests
+from psycopg.types.json import Jsonb
+
+DSN = os.environ.get("FT_DSN", "dbname=forever")
+REGION = "us"
+NS = f"static-forever-{REGION}"
+# Items only: WoW: Forever reuses original-game items unchanged, but Blizzard's
+# Forever item list leaves many of them out. When Forever has no entry, the
+# item comes from Classic Era (the original item list) and is marked so.
+ITEM_FALLBACK_NS = [f"static-classic1x-{REGION}"]
+API = f"https://{REGION}.api.blizzard.com"
+WORKERS = 8
+QUALITY = {"POOR": 0, "COMMON": 1, "UNCOMMON": 2, "RARE": 3, "EPIC": 4, "LEGENDARY": 5,
+           "ARTIFACT": 6, "HEIRLOOM": 7}
+
+
+def log(msg: str) -> None:
+    print(f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} {msg}", flush=True)
+
+
+class Bnet:
+    def __init__(self):
+        self.local = threading.local()
+        self.token = None
+        self.token_at = 0.0
+        self.lock = threading.Lock()
+        self.calls = 0
+
+    def _session(self):
+        if not hasattr(self.local, "s"):
+            self.local.s = requests.Session()
+        return self.local.s
+
+    def _token(self):
+        with self.lock:
+            if self.token is None or time.time() - self.token_at > 3000:
+                r = requests.post("https://oauth.battle.net/token", data={"grant_type": "client_credentials"},
+                                  auth=(os.environ["BNET_CLIENT_ID"], os.environ["BNET_CLIENT_SECRET"]), timeout=30)
+                r.raise_for_status()
+                self.token, self.token_at = r.json()["access_token"], time.time()
+            return self.token
+
+    def get(self, path: str, ns: str = NS):
+        """JSON for a path, None for 404. Retries 429 / 5xx / network errors."""
+        sep = "&" if "?" in path else "?"
+        url = f"{API}{path}{sep}namespace={ns}&locale=en_US"
+        for attempt in range(6):
+            try:
+                r = self._session().get(url, headers={"Authorization": f"Bearer {self._token()}"}, timeout=30)
+            except requests.RequestException:
+                time.sleep(2 ** attempt)
+                continue
+            with self.lock:
+                self.calls += 1
+            if r.status_code == 200:
+                return r.json()
+            if r.status_code == 404:
+                return None
+            if r.status_code == 401:
+                with self.lock:
+                    self.token = None
+            time.sleep(min(30, 2 ** attempt))
+        raise RuntimeError(f"giving up on {path}")
+
+
+def yields(rd: dict):
+    q = rd.get("crafted_quantity") or {}
+    if "value" in q:
+        v = max(1, round(q["value"]))
+        return v, v
+    lo, hi = q.get("minimum"), q.get("maximum")
+    if lo is not None and hi is not None:
+        return max(1, round(lo)), max(1, round(hi))
+    return 1, 1
+
+
+def fetch_recipes(api: Bnet):
+    profs, recipes = [], []
+    idx = api.get("/data/wow/profession/index") or {}
+    for p in idx.get("professions", []):
+        if "[DNT]" in p["name"] or "test" in p["name"].lower():
+            continue
+        profs.append((p["id"], p["name"]))
+        pd = api.get(f"/data/wow/profession/{p['id']}") or {}
+        for tier in pd.get("skill_tiers", []):
+            st = api.get(f"/data/wow/profession/{p['id']}/skill-tier/{tier['id']}") or {}
+            for cat in st.get("categories", []):
+                for rc in cat.get("recipes", []):
+                    recipes.append((p["id"], cat.get("name"), rc["id"]))
+    log(f"professions: {len(profs)}, recipe links: {len(recipes)}")
+
+    def one(link):
+        prof_id, cat, rid = link
+        rd = api.get(f"/data/wow/recipe/{rid}")
+        if rd is None:
+            return None
+        out = rd.get("crafted_item") or rd.get("alliance_crafted_item") or rd.get("horde_crafted_item")
+        lo, hi = yields(rd)
+        reagents = {}
+        for g in rd.get("reagents", []):
+            iid = g["reagent"]["id"]
+            reagents[iid] = reagents.get(iid, 0) + int(g["quantity"])
+        return {"id": rid, "prof": prof_id, "name": rd.get("name") or f"recipe {rid}", "cat": cat,
+                "out": out["id"] if out else None, "lo": lo, "hi": hi, "reagents": reagents,
+                "rank": rd.get("rank")}
+
+    seen, out = set(), []
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for r in ex.map(one, recipes):
+            if r and r["id"] not in seen:
+                seen.add(r["id"])
+                out.append(r)
+    log(f"recipes fetched: {len(out)} ({len(recipes) - len(out)} missing or duplicate)")
+    return profs, out
+
+
+def fetch_item(api: Bnet, iid: int):
+    source, it = NS, api.get(f"/data/wow/item/{iid}")
+    for fb in ITEM_FALLBACK_NS:
+        if it is not None:
+            break
+        source, it = fb, api.get(f"/data/wow/item/{iid}", fb)
+    if it is None:
+        return iid, None
+    media = api.get(f"/data/wow/media/item/{iid}", source) or {}
+    icon = None
+    for a in media.get("assets", []):
+        if a.get("key") == "icon":
+            icon = a["value"].rsplit("/", 1)[-1].removesuffix(".jpg")
+    prev = it.get("preview_item") or {}
+    meta = {
+        "source": source.rsplit("-", 1)[0].removeprefix("static-"),   # 'forever' or 'classic1x'
+        "purchase_price_c": it.get("purchase_price"),
+        "purchase_quantity": it.get("purchase_quantity"),
+        "required_level": it.get("required_level"),
+        "inventory_type": (it.get("inventory_type") or {}).get("type"),
+        "is_stackable": it.get("is_stackable"),
+        "is_equippable": it.get("is_equippable"),
+        "max_count": it.get("max_count"),
+        "binding": (prev.get("binding") or {}).get("type"),
+        "class_name": (it.get("item_class") or {}).get("name"),
+    }
+    return iid, {
+        "name": it.get("name") or f"item {iid}",
+        "quality": QUALITY.get((it.get("quality") or {}).get("type")),
+        "level": it.get("level"),
+        "class_id": (it.get("item_class") or {}).get("id"),
+        "subclass": (it.get("item_subclass") or {}).get("name"),
+        "sell": it.get("sell_price"),
+        "icon": icon,
+        "meta": {k: v for k, v in meta.items() if v is not None},
+    }
+
+
+def main() -> int:
+    full = "--full" in sys.argv
+    api = Bnet()
+    t0 = time.monotonic()
+    with psycopg.connect(DSN) as conn:
+        run_id = conn.execute("INSERT INTO ops.job_run (job) VALUES ('gamesync') RETURNING run_id").fetchone()[0]
+        conn.commit()
+        try:
+            profs, recipes = fetch_recipes(api)
+
+            wanted = set()
+            for r in recipes:
+                wanted.update(r["reagents"])
+                if r["out"]:
+                    wanted.add(r["out"])
+            wanted.update(x for (x,) in conn.execute("SELECT DISTINCT item_id FROM market.price_latest"))
+            if not full:
+                fresh = {x for (x,) in conn.execute(
+                    "SELECT item_id FROM game.item WHERE updated_at > now() - INTERVAL '30 days' "
+                    "AND NOT coalesce((meta->>'missing')::boolean, false)")}
+                todo = sorted(wanted - fresh)
+            else:
+                todo = sorted(wanted)
+            log(f"items needed: {len(wanted):,}, fetching: {len(todo):,}")
+
+            items, missing, done = {}, [], 0
+            with ThreadPoolExecutor(WORKERS) as ex:
+                for iid, data in ex.map(lambda i: fetch_item(api, i), todo):
+                    done += 1
+                    if data is None:
+                        missing.append(iid)
+                    else:
+                        items[iid] = data
+                    if done % 2000 == 0:
+                        log(f"  items {done:,}/{len(todo):,} ({api.calls:,} API calls)")
+            from_fb = sum(1 for d in items.values() if d["meta"].get("source") != "forever")
+            log(f"items fetched: {len(items):,} ({len(items) - from_fb:,} from Forever, {from_fb:,} from Classic Era "
+                f"because Forever's list lacks them), in no Blizzard data: {len(missing):,}")
+
+            with conn.transaction():
+                for pid, name in profs:
+                    conn.execute("INSERT INTO game.profession (profession_id, name) VALUES (%s, %s) "
+                                 "ON CONFLICT (profession_id) DO UPDATE SET name = EXCLUDED.name", (pid, name))
+                with conn.cursor() as cur:
+                    cur.executemany(
+                        "INSERT INTO game.item (item_id, name, quality, item_level, class_id, subclass, "
+                        "vendor_sell_c, in_forever, icon, meta, updated_at) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, true, %s, %s, now()) "
+                        "ON CONFLICT (item_id) DO UPDATE SET name = EXCLUDED.name, quality = EXCLUDED.quality, "
+                        "item_level = EXCLUDED.item_level, class_id = EXCLUDED.class_id, subclass = EXCLUDED.subclass, "
+                        "vendor_sell_c = EXCLUDED.vendor_sell_c, in_forever = true, icon = EXCLUDED.icon, "
+                        "meta = EXCLUDED.meta, updated_at = now()",
+                        [(i, d["name"], d["quality"], d["level"], d["class_id"], d["subclass"], d["sell"],
+                          d["icon"], Jsonb(d["meta"])) for i, d in items.items()])
+                    # Recipes can point at items Forever's item endpoint does not return.
+                    # Keep them as clearly marked placeholders so nothing is silently dropped.
+                    cur.executemany(
+                        "INSERT INTO game.item (item_id, name, in_forever, meta) "
+                        "VALUES (%s, %s, true, '{\"missing\": true}') ON CONFLICT (item_id) DO NOTHING",
+                        [(i, f"(unknown item {i})") for i in missing])
+                    cur.executemany(
+                        "INSERT INTO game.recipe (recipe_id, profession_id, name, category, output_item_id, "
+                        "yield_min, yield_max, learned_from, in_forever) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, 'unknown', true) "
+                        "ON CONFLICT (recipe_id) DO UPDATE SET profession_id = EXCLUDED.profession_id, "
+                        "name = EXCLUDED.name, category = EXCLUDED.category, output_item_id = EXCLUDED.output_item_id, "
+                        "yield_min = EXCLUDED.yield_min, yield_max = EXCLUDED.yield_max, in_forever = true",
+                        [(r["id"], r["prof"], r["name"], r["cat"], r["out"], r["lo"], r["hi"]) for r in recipes])
+                    cur.execute("DELETE FROM game.recipe_reagent WHERE recipe_id = ANY(%s)",
+                                ([r["id"] for r in recipes],))
+                    cur.executemany(
+                        "INSERT INTO game.recipe_reagent (recipe_id, item_id, qty) VALUES (%s, %s, %s)",
+                        [(r["id"], iid, q) for r in recipes for iid, q in r["reagents"].items()])
+                conn.execute("UPDATE ops.job_run SET ended_at = now(), status = 'ok', rows = %s WHERE run_id = %s",
+                             (len(items) + len(recipes), run_id))
+            log(f"done in {time.monotonic() - t0:.0f}s, {api.calls:,} API calls")
+            return 0
+        except Exception as e:
+            conn.rollback()
+            conn.execute("UPDATE ops.job_run SET ended_at = now(), status = 'failed', error = %s WHERE run_id = %s",
+                         (str(e)[:500], run_id))
+            conn.commit()
+            log(f"ERROR {e}")
+            return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

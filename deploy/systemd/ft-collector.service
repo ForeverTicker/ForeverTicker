@@ -1,0 +1,18 @@
+[Unit]
+Description=ForeverTicker collector (Blizzard auction snapshots)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ftapp
+Group=ftapp
+EnvironmentFile=/etc/foreverticker/collector.env
+ExecStart=/usr/bin/python3 /opt/foreverticker/collector/collect.py
+RuntimeDirectory=foreverticker
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/run/foreverticker
+TimeoutStartSec=15min

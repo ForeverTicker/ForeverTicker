@@ -1,0 +1,1391 @@
+function cdNote(r) { return r && r.cooldown ? ` (${r.cooldown_h ? (r.cooldown_h < 1 ? Math.round(r.cooldown_h * 60) + "m" : r.cooldown_h + "h") : ""} cooldown)`.replace("( ", "(") : ""; }
+let currentItemId = 12360; // Default landing item (Arcanite Bar)
+let currentHouseId = 110;
+
+// Read ?house= and ?item= query parameters on load
+const _urlParams = new URLSearchParams(window.location.search);
+const _validHouses = [110, 111, 113, 114, 119, 120, 123, 124, 10110, 10111, 10113, 10114, 10119, 10120, 10123, 10124, 20110, 20111, 20113, 20114, 30110, 30111, 30113, 30114];
+const _qHouse = parseInt(_urlParams.get("house"), 10);
+const _qItem = parseInt(_urlParams.get("item"), 10);
+if (_validHouses.includes(_qHouse)) currentHouseId = _qHouse;
+if (_qItem > 0) currentItemId = _qItem;
+const _houseSel = document.getElementById("house");
+if (_houseSel) _houseSel.value = String(currentHouseId);
+
+// Escape API strings before putting them into innerHTML
+function esc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function syncUrlParams() {
+  const url = new URL(window.location);
+  url.searchParams.set("house", currentHouseId);
+  url.searchParams.set("item", currentItemId);
+  window.history.replaceState({}, "", url);
+}
+let currentMode = "1D";
+let showMA = true;
+let showUSAvg = true;
+let usAvgSeries = null;
+let showCraft = true;
+let craftCostSeries = null;
+let useP5 = true;
+let useDecimal = false;
+let lastData = null;
+let allCrafts = [];
+let selectedProf = "All";
+
+const chartEl = document.getElementById("chart");
+let chart, mainSeries, maSeries, volSeries;
+
+function buildChart() {
+  if (chart) chart.remove();
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  chart = LightweightCharts.createChart(chartEl, {
+    autoSize: true,
+    layout: { attributionLogo: false, background: { color: isLight ? "#ffffff" : "#111a2e" }, textColor: isLight ? "#475569" : "#94a3b8" },
+    grid: { vertLines: { color: isLight ? "#e2e8f0" : "#1e293b" }, horzLines: { color: isLight ? "#e2e8f0" : "#1e293b" } },
+    timeScale: { timeVisible: true, secondsVisible: false, borderColor: isLight ? "#cbd5e1" : "#23314f" },
+    rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f" },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  });
+  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
+  volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
+  mainSeries = null; maSeries = null;
+}
+buildChart();
+
+function fmtGold(c) {
+  if (c == null) return "--";
+  const neg = c < 0 ? "-" : "";
+  const a = Math.abs(Math.round(c));
+  if (useDecimal) return `${neg}${(a / 10000).toFixed(2)}g`;
+  const g = Math.floor(a / 10000);
+  const s = Math.floor((a % 10000) / 100);
+  const cop = a % 100;
+  if (g > 0) return `${neg}${g}g ${String(s).padStart(2,"0")}s`;
+  if (s > 0) return `${neg}${s}s ${String(cop).padStart(2,"0")}c`;
+  return `${neg}${cop}c`;
+}
+
+// Profit cell: no number at all when a price is missing ("+0c" read as break-even)
+function profitCell(c) {
+  if (c.status === "NO DATA") return `<td class="num ft-muted" title="Some prices are missing, so profit can't be worked out">—</td>`;
+  const up = (c.net_profit_c || 0) >= 0;
+  return `<td class="num ${up ? 'ft-profit-up' : 'ft-profit-down'}" title="${esc(craftProfitTip(c))}">${up ? '+' : ''}${fmtGold(c.net_profit_c)}</td>`;
+}
+const STATUS_TIPS = {
+  SLOW: "Profitable on paper, but sells less than once a day region-wide",
+  "NO DATA": "Some reagent or sell prices are missing on this realm",
+};
+const STATUS_RANK = { PROFIT: 0, TIGHT: 1, SLOW: 2, LOSS: 3, "NO DATA": 4 };
+function cooldownTag(c) {
+  return c.cooldown ? ` <span class="pill pill-none" title="Cooldown craft: can only be made every few days, so you can't repeat it at will">Cooldown</span>` : "";
+}
+
+function pillClass(st) {
+  if (st === "PROFIT") return "pill pill-profit";
+  if (st === "TIGHT") return "pill pill-tight";
+  if (st === "SLOW") return "pill pill-tight";
+  if (st === "LOSS") return "pill pill-loss";
+  return "pill pill-none";
+}
+
+function fmtAsOf(tsSec) {
+  if (!tsSec) return "";
+  const dt = new Date(tsSec * 1000);
+  const mins = Math.max(0, Math.round((Date.now() - dt.getTime()) / 60000));
+  const ago = mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : `${Math.floor(mins / 60)}h ${mins % 60}m ago`;
+  const tStr = dt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return `as of ${tStr} (${ago})`;
+}
+
+function fmtGoldAxis(g) {
+  const c = Math.round(g * 10000);
+  if (!isFinite(c) || c <= 0) return "0c";
+  const go = Math.floor(c / 10000), si = Math.floor((c % 10000) / 100), co = c % 100;
+  if (go >= 100) return `${go.toLocaleString()}g`;
+  if (go > 0) return si > 0 ? `${go}g ${si}s` : `${go}g`;
+  if (si > 0) return co > 0 ? `${si}s ${co}c` : `${si}s`;
+  return `${co}c`;
+}
+
+function renderChart() {
+  if (!lastData) return;
+  if (mainSeries) { chart.removeSeries(mainSeries); mainSeries = null; }
+  if (maSeries) { chart.removeSeries(maSeries); maSeries = null; }
+  if (usAvgSeries) { chart.removeSeries(usAvgSeries); usAvgSeries = null; }
+  if (craftCostSeries) { chart.removeSeries(craftCostSeries); craftCostSeries = null; }
+
+  const curved = (window.LightweightCharts && LightweightCharts.LineType && LightweightCharts.LineType.Curved != null)
+    ? LightweightCharts.LineType.Curved : 0;
+  const pf = { type: "custom", minMove: 0.0001, formatter: fmtGoldAxis };
+
+  if (!window._ftStyled) {
+    window._ftStyled = true;
+    chart.applyOptions({
+      grid: { vertLines: { color: "rgba(148,163,184,0.07)" }, horzLines: { color: "rgba(148,163,184,0.09)" } },
+      crosshair: {
+        vertLine: { color: "rgba(56,189,248,0.45)", width: 1, style: 2, labelBackgroundColor: "#1e293b" },
+        horzLine: { color: "rgba(56,189,248,0.45)", width: 1, style: 2, labelBackgroundColor: "#1e293b" },
+      },
+      rightPriceScale: { borderColor: "rgba(148,163,184,0.16)" },
+      timeScale: { borderColor: "rgba(148,163,184,0.16)" },
+    });
+  }
+
+  const validDaily = (lastData.daily || []).filter(d => (d.close_c || 0) > 0);
+  const useDaily = currentMode !== "1D" && validDaily.length >= 2;
+  const points = (useDaily
+    ? validDaily.map(d => ({ time: d.day, value: d.close_c / 10000, vol: d.avg_qty }))
+    : (lastData.hourly || []).map(h => ({ time: h.ts, value: (useP5 ? h.p5_copper : h.min_copper) / 10000, vol: h.total_qty }))).filter(p => p.value > 0);
+  if (!points.length) return;
+
+  mainSeries = chart.addAreaSeries({
+    lineColor: "#38bdf8",
+    topColor: "rgba(56,189,248,0.38)",
+    bottomColor: "rgba(56,189,248,0.01)",
+    lineWidth: 2.5,
+    lineType: curved,
+    crosshairMarkerVisible: true,
+    crosshairMarkerRadius: 5,
+    crosshairMarkerBorderWidth: 2,
+    crosshairMarkerBorderColor: "#0b1220",
+    crosshairMarkerBackgroundColor: "#38bdf8",
+    lastValueVisible: false,
+    priceLineVisible: true,
+    priceFormat: pf,
+  });
+  mainSeries.setData(points.map(p => ({ time: p.time, value: p.value })));
+  volSeries.setData(points.map(p => ({ time: p.time, value: p.vol, color: "rgba(56,189,248,0.20)" })));
+
+  // High / Low markers on the line
+  let hiIdx = 0, loIdx = 0;
+  points.forEach((p, i) => {
+    if (p.value > points[hiIdx].value) hiIdx = i;
+    if (p.value < points[loIdx].value) loIdx = i;
+  });
+  if (points.length >= 3 && points[hiIdx].value !== points[loIdx].value) {
+    const mk = [
+      { idx: hiIdx, time: points[hiIdx].time, position: "aboveBar", color: "#34d399", shape: "circle", text: "Hi " + fmtGoldAxis(points[hiIdx].value) },
+      { idx: loIdx, time: points[loIdx].time, position: "belowBar", color: "#fb7185", shape: "circle", text: "Lo " + fmtGoldAxis(points[loIdx].value) },
+    ].sort((a, b) => a.idx - b.idx);
+    mainSeries.setMarkers(mk);
+  }
+
+  window._lastMaVal = null;
+  if (showMA && points.length >= 2) {
+    maSeries = chart.addLineSeries({
+      color: "#facc15", lineWidth: 2, lineType: curved,
+      priceLineVisible: false, lastValueVisible: false, title: "",
+      crosshairMarkerRadius: 4, priceFormat: pf,
+    });
+    const win = useDaily ? 7 : 24;
+    const maPts = points.map((p, idx) => {
+      const slice = points.slice(Math.max(0, idx - win + 1), idx + 1);
+      return { time: p.time, value: slice.reduce((s, x) => s + x.value, 0) / slice.length };
+    });
+    window._lastMaVal = maPts.length ? maPts[maPts.length - 1].value : null;
+    maSeries.setData(maPts);
+  }
+
+  const usC = lastData.region_avg_c || 0;   // v2: median across this region's realms, our own data
+  if (showUSAvg && usC > 0) {
+    usAvgSeries = chart.addLineSeries({
+      color: "#c084fc", lineWidth: 2, lineStyle: 2,
+      priceLineVisible: true, lastValueVisible: false, title: "",
+      crosshairMarkerVisible: false, priceFormat: pf,
+    });
+    usAvgSeries.setData(points.map(p => ({ time: p.time, value: usC / 10000 })));
+  }
+
+  const craftC = (lastData.this_recipe && lastData.this_recipe.craft_cost_c > 0) ? lastData.this_recipe.craft_cost_c : 0;
+  const btnCraft = document.getElementById("btnCraft");
+  if (btnCraft) {
+    btnCraft.style.display = craftC > 0 ? "" : "none";
+    btnCraft.classList.toggle("craft-active", craftC > 0 && showCraft);
+    btnCraft.classList.toggle("overlay-off", craftC > 0 && !showCraft);
+    document.getElementById("btnMA")?.classList.toggle("overlay-off", !showMA);
+    document.getElementById("btnUSAvg")?.classList.toggle("overlay-off", !showUSAvg);
+  }
+  if (showCraft && craftC > 0) {
+    craftCostSeries = chart.addLineSeries({
+      color: "#fb923c", lineWidth: 2, lineStyle: 2,
+      priceLineVisible: true, lastValueVisible: false, title: "",
+      crosshairMarkerVisible: false, priceFormat: pf,
+    });
+    craftCostSeries.setData(points.map(p => ({ time: p.time, value: craftC / 10000 })));
+  }
+
+  const bar = document.getElementById("ohlcBar");
+  const lastP = points[points.length - 1];
+  const defaultBar = () => {
+    const p = [`<span class="ohlc-item">Live AH <b class="ft-s-42">${fmtGold(lastP.value*10000)}</b></span>`, `<span class="ohlc-item">Range <b class="ft-s-43">${fmtGold(points[loIdx].value*10000)}</b><span class="ohlc-meta">–</span><b class="ft-s-44">${fmtGold(points[hiIdx].value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${Math.round(lastP.vol).toLocaleString()}</b></span>`];
+    if (usC > 0) p.push(`<span class="ohlc-item">US Realm Avg <b class="ft-s-45">${fmtGold(usC)}</b></span>`);
+    if (craftC > 0) { const netC = (lastP.value*10000*0.95) - craftC; const mCls = netC >= 0 ? "ft-c-pos" : "ft-c-neg"; const mSign = netC >= 0 ? "+" : "-"; p.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(craftC)}</b><span class="ohlc-meta ${mCls}">(${mSign}${fmtGold(Math.abs(netC))} net)</span></span>`); }
+    bar.innerHTML = p.join(`<span class="ohlc-sep"></span>`);
+  };
+  defaultBar();
+
+  if (!window._ftHoverBound) {
+    window._ftHoverBound = true;
+    chart.subscribeCrosshairMove(param => {
+      if (!param || !param.time || !mainSeries) return;
+      const d = param.seriesData.get(mainSeries);
+      const v = param.seriesData.get(volSeries);
+      const m = maSeries ? param.seriesData.get(maSeries) : null;
+      const u = usAvgSeries ? param.seriesData.get(usAvgSeries) : null;
+      const cc = craftCostSeries ? param.seriesData.get(craftCostSeries) : null;
+      const tip = document.getElementById("supplyHoverTip");
+      if (!d || d.value == null) {
+        if (tip) tip.style.display = "none";
+        return;
+      }
+      if (tip) {
+        const supQty = (v && v.value != null) ? Math.round(v.value).toLocaleString() : "0";
+        const px = param.point && typeof param.point.x === "number" ? param.point.x : null;
+        const py = param.point && typeof param.point.y === "number" ? param.point.y : null;
+        const rect = document.getElementById("chart").getBoundingClientRect();
+        if (px != null && py != null && px >= 0 && py >= 0 && px <= rect.width && py <= rect.height) {
+          tip.innerHTML = `Supply: <span class="ft-s-42">${supQty}</span> listed`;
+          tip.style.left = `${Math.min(window.innerWidth - 150, rect.left + px + 14)}px`;
+          tip.style.top = `${Math.max(8, rect.top + py - 28)}px`;
+          tip.style.display = "block";
+        } else {
+          tip.style.display = "none";
+        }
+      }
+      const tl = (typeof param.time === "number") ? new Date(param.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ("daily avg " + param.time);
+      const hp = [`<span class="ohlc-item">Live AH <b class="ft-s-42">${fmtGold(d.value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>`];
+      if (m) hp.push(`<span class="ohlc-item">Server Avg <b class="ft-s-46">${fmtGold(m.value*10000)}</b></span>`);
+      if (u) hp.push(`<span class="ohlc-item">US Realm Avg <b class="ft-s-45">${fmtGold(u.value*10000)}</b></span>`);
+      if (cc) { const ccGold = cc.value*10000; const netH = (d.value*10000*0.95) - ccGold; const hCls = netH >= 0 ? "ft-c-pos" : "ft-c-neg"; const hSign = netH >= 0 ? "+" : "-"; hp.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(ccGold)}</b><span class="ohlc-meta ${hCls}">(${hSign}${fmtGold(Math.abs(netH))} net)</span></span>`); }
+      bar.innerHTML = hp.join(`<span class="ohlc-sep"></span>`);
+    });
+  }
+  chart.timeScale().fitContent();
+
+  const [livePill, avgPill, usPill, craftPill] = ["liveAxisPill", "avgAxisPill", "usAxisPill", "craftAxisPill"].map(id => document.getElementById(id));
+  const updateLivePill = () => {
+    const hChart = document.getElementById("chart").clientHeight;
+    if (!mainSeries || !lastData || !points.length) {
+      [livePill, avgPill, usPill, craftPill].forEach(p => { p.style.display = "none"; });
+      return;
+    }
+    const items = [];
+    const val = points[points.length - 1].value;
+    const yLive = mainSeries.priceToCoordinate(val);
+    if (yLive != null) {
+      const tStr = lastData.latest?.ts
+        ? new Date(lastData.latest.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+      items.push({
+        el: livePill, y: yLive,
+        html: `<span class="dot"></span><span class="lbl">Live AH</span><span class="val">${fmtGoldAxis(val)}</span>` + (tStr ? `<span class="at-tag">@ ${tStr}</span>` : "")
+      });
+    } else livePill.style.display = "none";
+
+    const yAvg = (showMA && maSeries && window._lastMaVal != null) ? maSeries.priceToCoordinate(window._lastMaVal) : null;
+    if (yAvg != null) items.push({ el: avgPill, y: yAvg, html: `<span class="dot"></span><span class="lbl">Server Avg</span><span class="val">${fmtGoldAxis(window._lastMaVal)}</span>` });
+    else avgPill.style.display = "none";
+
+    const usVal = lastData.region_avg_c ? lastData.region_avg_c / 10000 : 0;
+    const yUs = (showUSAvg && usAvgSeries && usVal > 0) ? usAvgSeries.priceToCoordinate(usVal) : null;
+    if (yUs != null) items.push({ el: usPill, y: yUs, html: `<span class="dot"></span><span class="lbl">${esc(lastData.region || "Region")} Avg</span><span class="val">${fmtGoldAxis(usVal)}</span>` });
+    else usPill.style.display = "none";
+
+    const craftVal = (lastData.this_recipe && lastData.this_recipe.craft_cost_c > 0) ? (lastData.this_recipe.craft_cost_c / 10000) : 0;
+    const yCraft = (showCraft && craftCostSeries && craftVal > 0) ? craftCostSeries.priceToCoordinate(craftVal) : null;
+    if (yCraft != null && craftPill) items.push({ el: craftPill, y: yCraft, html: `<span class="dot"></span><span class="lbl">Craft Cost${esc(cdNote(lastData.this_recipe))}</span><span class="val">${fmtGoldAxis(craftVal)}</span>` });
+    else if (craftPill) craftPill.style.display = "none";
+
+    items.sort((a, b) => a.y - b.y);
+    const gap = 28, minY = 14, maxY = Math.max(minY, hChart - 32);
+    for (let i = 1; i < items.length; i++) if (items[i].y < items[i - 1].y + gap) items[i].y = items[i - 1].y + gap;
+    if (items.length && items[items.length - 1].y > maxY) {
+      items[items.length - 1].y = maxY;
+      for (let i = items.length - 2; i >= 0; i--) if (items[i].y > items[i + 1].y - gap) items[i].y = Math.max(minY, items[i + 1].y - gap);
+    }
+    items.forEach(it => { it.el.innerHTML = it.html; it.el.style.top = `${it.y}px`; it.el.style.display = "inline-flex"; });
+  };
+  requestAnimationFrame(updateLivePill);
+  if (!window._ftPillBound) {
+    window._ftPillBound = true;
+    window.addEventListener("resize", updateLivePill);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(updateLivePill);
+  }
+}
+
+function renderMargins(d) {
+  const head = document.getElementById("marginHead");
+  const body = document.getElementById("marginBody");
+  const title = document.getElementById("marginTitle");
+  const sub = document.getElementById("marginSub");
+
+  if (d.related_crafts && d.related_crafts.length > 0) {
+    title.textContent = `What's Moving ${d.name} — Live Crafting Margins`;
+    sub.textContent = `${d.related_crafts.length} recipes use ${d.name} • Net profit after the 5% AH cut`;
+    head.innerHTML = `<tr><th>Craft & Role</th><th class="num">Craft Cost</th><th class="num">AH Sell Price</th><th class="num">Net Profit (5% Cut)</th><th class="num">Status</th></tr>`;
+    body.innerHTML = d.related_crafts.map(c => `
+      <tr class="click-row" data-open-item="${Number(c.item_id || 0)}">
+        <td><b>${esc(c.name)}</b>${(c.yield_qty > 1) ? ` <span class="ft-s-47">Makes ${c.yield_qty}x</span>` : ""}${cooldownTag(c)}<div class="ft-s-48">${(c.role_note && c.role_note.startsWith(c.profession)) ? esc(c.role_note) : `${esc(c.profession)} • ${esc(c.role_note || c.category || "")}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
+        <td class="num">${fmtGold(c.craft_cost_c)}</td>
+        <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
+        ${profitCell(c)}
+        <td class="num"><span class="${pillClass(c.status)}" title="${esc(STATUS_TIPS[c.status] || "")}">${esc(c.status)}</span></td>
+      </tr>`).join("");
+    document.getElementById("marginCard").classList.remove("hidden");
+  } else if (d.this_recipe) {
+    const r = d.this_recipe;
+    title.textContent = `${d.name} — Live Reagent Breakdown (${r.profession})`;
+    sub.textContent = `Craft Cost${cdNote(r)}: ${fmtGold(r.craft_cost_c)} • Break-even: ${r.break_even_c ? fmtGold(r.break_even_c) : '--'} • Net Profit: ${r.net_profit_c>=0?'+':''}${fmtGold(r.net_profit_c)} (${r.roi_pct}% ROI)`;
+    head.innerHTML = `<tr><th>Reagent</th><th>Source</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Subtotal</th></tr>`;
+    body.innerHTML = r.breakdown.map(b => `
+      <tr class="${b.item_id ? 'click-row' : ''}" data-open-item="${Number(b.item_id || 0)}">
+        <td><b>${esc(b.name)}</b></td>
+        <td class="ft-s-49">${esc(b.source)}</td>
+        <td class="num">${b.qty}×</td>
+        <td class="num">${fmtGold(b.unit_copper)}</td>
+        <td class="num"><b>${fmtGold(b.subtotal_copper)}</b></td>
+      </tr>`).join("");
+    document.getElementById("marginCard").classList.remove("hidden");
+  } else {
+    document.getElementById("marginCard").classList.add("hidden");
+  }
+}
+
+async function loadTicker() {
+  const days = currentMode === "1D" ? 2 : parseInt(currentMode);
+  const r = await fetch(`/api/ticker/${currentHouseId}/${currentItemId}?days=${days}`);
+  if (!r.ok) {
+    lastData = null;
+    const realm = document.getElementById("house")?.selectedOptions?.[0]?.textContent || "this realm";
+    document.getElementById("itemName").textContent = "No listings on this realm yet";
+    document.getElementById("itemIdTag").textContent = `#${currentItemId}`;
+    document.getElementById("itemMeta").textContent = `Nobody has listed this item on ${realm} recently. Try another realm or search for a different item.`;
+    document.getElementById("priceBig").textContent = "—";
+    document.getElementById("priceChg").textContent = "—";
+    document.getElementById("priceChg").className = "chg-pill";
+    document.getElementById("scanSub").textContent = "";
+    // Clear the previous item's chart so it isn't shown under this item's name
+    [mainSeries, maSeries, volSeries, usAvgSeries, craftCostSeries].forEach(sr => { try { sr?.setData?.([]); } catch {} });
+    document.querySelectorAll(".axis-pill").forEach(el => { el.textContent = ""; });
+    const ohlc = document.getElementById("ohlcBar");
+    if (ohlc) ohlc.textContent = "No price history for this item on this realm";
+    document.getElementById("marginCard")?.classList.add("hidden");
+    document.getElementById("deCard")?.classList.add("hidden");
+    return;
+  }
+  const d = await r.json();
+  lastData = d;
+
+  const iconWrap = document.getElementById("iconWrap");
+  iconWrap.innerHTML = d.icon_url
+    ? `<img src="${esc(d.icon_url)}" alt="${esc(d.name)}" />`
+    : `<span class="ft-s-50">✦</span>`;
+
+  document.getElementById("itemName").textContent = d.name;
+  try { localStorage.setItem("ft_last_item_v1", String(d.item_id || currentItemId)); } catch {}
+  window._ftRenderWatchlist?.(d.item_id || currentItemId, d.name, true);
+  document.getElementById("itemIdTag").textContent = `#${d.item_id}`;
+  document.getElementById("itemMeta").textContent = `${d.house_name} • ${d.hourly.length} hourly ticks • ${d.daily.length} daily averages`;
+
+  const price = useP5 ? d.latest.p5_copper : d.latest.min_copper;
+  document.getElementById("priceBig").textContent = fmtGold(price);
+  const chgEl = document.getElementById("priceChg");
+  const up = d.change_copper >= 0;
+  chgEl.textContent = `${up ? "▲ +" : "▼ "}${fmtGold(d.change_copper)} (${up ? "+" : ""}${d.change_pct}%)`;
+  chgEl.className = "chg-pill " + (up ? "up" : "down");
+  document.getElementById("scanSub").textContent = `● Blizzard AH Snapshot • ${fmtAsOf(d.latest.ts)} (pulls hourly)`;
+
+  // Range cards
+  const pct = (val, lo, hi) => hi > lo ? Math.min(100, Math.max(0, Math.round((val - lo) / (hi - lo) * 100))) : 50;
+  const pDay = pct(d.latest.p5_copper, d.day_low, d.day_high);
+  const p14 = pct(d.latest.p5_copper, d.d14_low, d.d14_high);
+  document.getElementById("stDayRange").textContent = `${fmtGold(d.day_low)} — ${fmtGold(d.day_high)}`;
+  document.getElementById("barDay").style.width = `${pDay}%`;
+  document.getElementById("pctDay").textContent = `${pDay}% of range`;
+  document.getElementById("st14Range").textContent = `${fmtGold(d.d14_low)} — ${fmtGold(d.d14_high)}`;
+  document.getElementById("bar14").style.width = `${p14}%`;
+  document.getElementById("pct14").textContent = `${p14}% of range`;
+
+  document.getElementById("stQty").textContent = d.latest.total_qty.toLocaleString();
+  const sUp = d.supply_vs_7d_pct >= 0;
+  document.getElementById("stSupDelta").innerHTML = `<span class="pill ${sUp?'pill-tight':'pill-profit'}">${sUp?'▲ +':'▼ '}${d.supply_vs_7d_pct}% vs 7D avg</span><span>${sUp?'Building':'Tightening'}</span>`;
+
+  const sig = document.getElementById("stSigBadge");
+  if (d.vs_7d_pct >= 8) { sig.textContent = "▲ BREAKOUT / PEAK"; sig.className = "sig-badge sig-up"; }
+  else if (d.vs_7d_pct <= -8) { sig.textContent = "▼ DIP / BUY ZONE"; sig.className = "sig-badge sig-down"; }
+  else { sig.textContent = "▬ FAIR VALUE"; sig.className = "sig-badge sig-warn"; }
+  document.getElementById("stSigSub").textContent = `${d.vs_7d_pct>=0?'+':''}${d.vs_7d_pct}% vs 7D avg (${fmtGold(d.avg_7d_copper)})`;
+
+  renderChart();
+  renderMargins(d);
+  if (typeof renderItemDisenchant === "function") renderItemDisenchant(d);
+}
+
+async function loadCrafts() {
+  const r = await fetch(`/api/crafts/${currentHouseId}`);
+  allCrafts = await r.json();
+  const profs = ["All", ...new Set(allCrafts.map(c => c.profession))];
+  document.getElementById("profFilters").innerHTML = profs.map(p =>
+    `<button class="${p===selectedProf?'active':''}" data-prof="${esc(p)}" aria-pressed="${p===selectedProf}">${esc(p)}</button>`
+  ).join("");
+  document.querySelectorAll("#profFilters button[data-prof]").forEach(b => { b.onclick = () => setProf(b.dataset.prof); });
+  renderCraftsTable();
+}
+
+function setProf(p) {
+  selectedProf = p;
+  document.querySelectorAll("#profFilters button").forEach(b => { const on = b.dataset.prof === p; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  renderCraftsTable();
+}
+
+// Hover text for a Net Profit cell: what one 2h listing is worth once unsold risk is included
+function craftProfitTip(c) {
+  const parts = [];
+  if (c.expected_profit_c != null) {
+    parts.push("Expected per listing: " + (c.expected_profit_c >= 0 ? "+" : "") + fmtGold(c.expected_profit_c)
+      + " (" + ((c.sale_rate || 0) * 100).toFixed(0) + "% sale rate)");
+  }
+  if (c.deposit_c != null) parts.push("2h deposit " + fmtGold(c.deposit_c) + ", lost if it doesn't sell");
+  else if (c.expected_profit_c != null) parts.push("deposit not included (vendor price unknown)");
+  return parts.join(" • ");
+}
+
+const CRAFTS_PAGE = 200; // rows drawn at once; "Show more" draws the next batch
+let craftsShown = CRAFTS_PAGE;
+
+function renderCraftsTable(keepCount) {
+  if (!keepCount) craftsShown = CRAFTS_PAGE;
+  const q = document.getElementById("craftFilter").value.trim().toLowerCase();
+  const minSold = parseFloat((document.getElementById("demandFilter") || {value: "0"}).value) || 0;
+  const sortBy = (document.getElementById("craftSort") || {value: "profit"}).value;
+  const rows = allCrafts.filter(c =>
+    (selectedProf === "All" || c.profession === selectedProf) &&
+    (!q || c.name.toLowerCase().includes(q)) &&
+    ((c.sold_per_day || 0) >= minSold)
+  ).slice();
+  if (sortBy === "sold") rows.sort((a, b) => (b.sold_per_day || 0) - (a.sold_per_day || 0));
+  else if (sortBy === "rate") rows.sort((a, b) => (b.sale_rate || 0) - (a.sale_rate || 0));
+  else if (sortBy === "roi") rows.sort((a, b) => (b.roi_pct || 0) - (a.roi_pct || 0));
+  else rows.sort((a, b) => ((STATUS_RANK[a.status] ?? 5) - (STATUS_RANK[b.status] ?? 5)) || ((b.net_profit_c || 0) - (a.net_profit_c || 0)));
+
+  const total = rows.length;
+  const more = total > craftsShown
+    ? `<tr><td colspan="9" class="crafts-more"><button type="button" id="craftsMoreBtn">Show ${Math.min(CRAFTS_PAGE, total - craftsShown)} more (${total - craftsShown} hidden)</button></td></tr>`
+    : "";
+  document.getElementById("craftsBody").innerHTML = rows.slice(0, craftsShown).map(c => {
+    const spd = Number(c.sold_per_day || 0);
+    const sr = Number(c.sale_rate || 0);
+    return `
+    <tr class="click-row" data-open-item="${Number(c.item_id || 0)}">
+      <td>
+        <div class="ft-s-51">
+          ${c.icon_url ? `<img class="res-icon" src="${esc(c.icon_url)}" alt="" loading="lazy" decoding="async" width="28" height="28"/>` : ""}
+          <div><b>${esc(c.name)}</b>${cooldownTag(c)}<div class="ft-s-52">${c.skill ? `Skill ${esc(c.skill)}${c.category ? " • " : ""}` : ""}${esc(c.category || "")}</div></div>
+        </div>
+      </td>
+      <td class="ft-s-49">${esc(c.profession)}</td>
+      <td class="num">${fmtGold(c.craft_cost_c)}</td>
+      <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
+      ${profitCell(c)}
+      <td class="num">${c.status === "NO DATA" ? "—" : c.roi_pct + "%"}</td>
+      <td class="num ${spd>=1?'ft-spd-high':(spd>0?'ft-spd-mid':'ft-spd-low')}">${spd>0?spd.toFixed(1):'0.0'}</td>
+      <td class="num ${sr>=0.25?'ft-up':'ft-muted'}">${sr>0?(sr*100).toFixed(1)+'%':'--'}</td>
+      <td class="num"><span class="${pillClass(c.status)}" title="${esc(STATUS_TIPS[c.status] || "")}">${esc(c.status)}</span></td>
+    </tr>`;
+  }).join("") + more;
+  document.getElementById("craftsMoreBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    craftsShown += CRAFTS_PAGE;
+    renderCraftsTable(true);
+  });
+}
+window._ftNameToId = window._ftNameToId || {};
+function _ftRegisterItemName(name, id) {
+  if (name && id) window._ftNameToId[String(name).trim().toLowerCase()] = Number(id);
+}
+function _ftResolveItemId(obj) {
+  if (!obj) return 0;
+  const direct = Number(obj.item_id || obj.output_item_id || obj.craft_item_id || obj.mat_id || obj.reagent_id || obj.id || 0);
+  if (direct > 0) return direct;
+  const key = String(obj.name || "").trim().toLowerCase();
+  return Number(window._ftNameToId[key] || 0);
+}
+async function _ftLookupIdByName(name) {
+  const clean = String(name || "").trim();
+  if (!clean) return 0;
+  const k = clean.toLowerCase();
+  if (window._ftNameToId[k]) return window._ftNameToId[k];
+  if (clean.length < 2) return 0;
+  try {
+    const r = await fetch(`/api/search?q=${encodeURIComponent(clean)}&house_id=${currentHouseId}`);
+    if (r.ok) {
+      const list = await r.json();
+      if (Array.isArray(list) && list.length) {
+        // Exact name only (or a single unambiguous hit) — never guess, e.g. "Linen Cloth" must not open "Bolt of Linen Cloth".
+        const exact = list.find(it => String(it.name || "").trim().toLowerCase() === k) || (list.length === 1 ? list[0] : null);
+        const foundId = Number(exact?.item_id || exact?.id || 0);
+        if (foundId) {
+          _ftRegisterItemName(exact.name || clean, foundId);
+          return foundId;
+        }
+      }
+    }
+  } catch {}
+  return 0;
+}
+// Open an item by id, falling back to a name lookup; if that is ambiguous, hand the name to the search box.
+async function _ftOpenByIdOrName(id, name) {
+  let itemId = Number(id || 0);
+  if (!itemId && name) itemId = await _ftLookupIdByName(name);
+  if (itemId) { openItem(itemId); return; }
+  const s = document.getElementById("search");
+  if (s && name) { s.value = name; s.dispatchEvent(new Event("input", { bubbles: true })); s.focus(); }
+}
+
+function openItem(id) {
+  const WL_KEY = "ft_watchlist_v1";
+  window._ftItemNames = window._ftItemNames || {}; window._ftNameToId = window._ftNameToId || {};
+  const getWL = () => { try { const raw = JSON.parse(localStorage.getItem(WL_KEY) || "[]"); return Array.isArray(raw) ? raw.filter(x => x && x.id) : []; } catch { return []; } };
+  const setWL = (arr) => { try { localStorage.setItem(WL_KEY, JSON.stringify(arr)); } catch {} };
+  const resolveName = (itemId, explicitName) => { const domName = (document.getElementById("itemName")?.textContent || "").trim(); const goodDom = domName && domName !== "Loading..." && domName !== "No data on this house yet" ? domName : ""; return explicitName || window._ftItemNames[itemId] || goodDom || ("#" + itemId); };
+  window._ftRenderWatchlist = (curId, curName = "", syncSavedName = false) => {
+    const barEl = document.getElementById("watchlistBar"); if (!barEl) return;
+    const activeId = curId || currentItemId;
+    const activeName = resolveName(activeId, curName);
+    let wl = getWL();
+    if (syncSavedName && activeName && !activeName.startsWith("#")) { wl = wl.map(x => String(x.id) === String(activeId) ? { id: x.id, name: activeName } : x); setWL(wl); }
+    const pinned = wl.some(x => String(x.id) === String(activeId));
+    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${esc(x.id)}">${esc(x.name || window._ftItemNames[x.id] || ("#" + x.id))}</button>`).join("");
+    barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
+    barEl.querySelectorAll("[data-wl-id]").forEach(btn => { btn.onclick = () => openItem(Number(btn.dataset.wlId)); });
+    const pinBtn = document.getElementById("wlPinBtn");
+    if (pinBtn) { pinBtn.onclick = () => { const cur = getWL(); const already = cur.some(x => String(x.id) === String(activeId)); const nextList = already ? cur.filter(x => String(x.id) !== String(activeId)) : [...cur.filter(x => String(x.id) !== String(activeId)), { id: activeId, name: activeName }]; setWL(nextList); window._ftRenderWatchlist(activeId, activeName, false); }; }
+  };
+  window._ftRenderWatchlist(id, "", false);
+  if (!id) return;
+  currentItemId = id;
+  showView("terminal");  // new history entry first, so Back returns to the page the item was opened from
+  syncUrlParams();
+  loadTicker();
+}
+
+let allEnchants = [];
+let expandedEnchantName = null;
+
+// Pages live in the URL (?tab=crafts|enchants|leveling) so refresh, shared links and the Back button work.
+const VIEWS = { terminal: "Terminal", crafts: "Crafts", enchants: "Enchants", leveling: "Leveling" };
+let currentView = "terminal";
+
+function showView(v, opts = {}) {
+  if (!VIEWS[v]) v = "terminal";
+  for (const [key, suffix] of Object.entries(VIEWS)) {
+    document.getElementById("view" + suffix).classList.toggle("hidden", v !== key);
+    const tab = document.getElementById("tab" + suffix);
+    tab.classList.toggle("active", v === key);
+    if (v === key) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+  }
+  const changed = v !== currentView;
+  currentView = v;
+  if (opts.push !== false) {
+    const url = new URL(window.location);
+    if (v === "terminal") url.searchParams.delete("tab"); else url.searchParams.set("tab", v);
+    if (url.href !== window.location.href) window.history.pushState({ view: v }, "", url);
+  }
+  if (changed && opts.scroll !== false) window.scrollTo({ top: 0 });
+  if (v === "leveling") loadLeveling();
+  if (v === "crafts") loadCrafts();
+  if (v === "enchants") { loadEnchants(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
+}
+
+window.addEventListener("popstate", () => {
+  const q = new URLSearchParams(window.location.search);
+  const item = parseInt(q.get("item"), 10);
+  if (item > 0 && item !== currentItemId) {
+    currentItemId = item;
+    window._ftRenderWatchlist?.(currentItemId, "", false);
+    loadTicker();
+  }
+  showView(q.get("tab") || "terminal", { push: false });
+});
+
+async function loadEnchants() {
+  const r = await fetch(`/api/enchants/${currentHouseId}?raw=${!useP5}`);
+  allEnchants = await r.json();
+  renderEnchantsTable();
+}
+
+function toggleEnchantRow(name) {
+  expandedEnchantName = (expandedEnchantName === name) ? null : name;
+  renderEnchantsTable();
+}
+
+// A role's pick for a slot, then its alternatives, then everything else: when someone filters to
+// "Healer" the enchant they should buy is the first row, not alphabetically wherever it lands.
+function bisRank(e, role) {
+  const picks = e.bis || [];
+  if (role === "bis") return picks.length ? Math.min(...picks.map(p => p.rank)) : 99;
+  const mine = picks.filter(p => p.role === role);
+  return mine.length ? Math.min(...mine.map(p => p.rank)) : 99;
+}
+
+function renderEnchantsTable() {
+  const q = (document.getElementById("enchantFilter")?.value || "").trim().toLowerCase();
+  const slot = document.getElementById("enchantSlot")?.value || "All";
+  const role = document.getElementById("enchantRole")?.value || "All";
+  let list = allEnchants.filter(e =>
+    (slot === "All" || e.slot === slot) &&
+    (!q || e.name.toLowerCase().includes(q) || e.breakdown.some(b => b.name.toLowerCase().includes(q)))
+  );
+  if (role !== "All") {
+    list = list.filter(e => bisRank(e, role) < 99)
+               .sort((a, b) => bisRank(a, role) - bisRank(b, role) || a.slot.localeCompare(b.slot)
+                               || a.name.localeCompare(b.name));
+  }
+  const body = document.getElementById("enchantsBody");
+  if (!body) return;
+  body.innerHTML = list.map(e => {
+    const isOpen = expandedEnchantName === e.name;
+    const summary = e.breakdown.map(b => `${b.qty}x ${esc(b.name)}`).join(", ");
+    const rows = e.breakdown.map(b => `
+      <div class="ft-s-53">
+        <span><b>${b.qty}x</b> ${esc(b.name)} <small class="ft-s-49">(${esc(b.source)} • ${fmtGold(b.unit_copper)} ea)</small></span>
+        <b>${b.unit_copper ? fmtGold(b.subtotal_copper) : "Missing"}</b>
+      </div>`).join("");
+    // "Tank pick" for a role's first choice, bare role names for the rest. The reason text comes
+    // from the server and is the only place that says why, so it rides along under the name.
+    const picks = e.bis || [];
+    const best = picks.length ? Math.min(...picks.map(p => p.rank)) : 99;
+    const tags = picks.map(p =>
+      `<span class="id-tag${p.rank === 1 ? " ft-bis" : ""}">${esc(p.label)}${p.rank === 1 ? " pick" : ""}</span>`
+    ).join(" ");
+    const why = picks.length ? (picks.find(p => p.rank === best) || picks[0]).why : "";
+    const sub = [esc(e.note || ""), why ? esc(why) : ""].filter(Boolean).join(" • ");
+    return `
+      <tr class="click-row" data-enchant-name="${esc(e.name)}">
+        <td><b>${esc(e.name)}</b> ${tags}<div class="ft-s-48">${sub}</div></td>
+        <td><span class="id-tag">${esc(e.slot)}</span></td>
+        <td class="num">${e.skill || "--"}</td>
+        <td class="num ft-s-54">${e.total_cost_c ? fmtGold(e.total_cost_c) : "--"}</td>
+        <td class="num ft-s-55">${summary}</td>
+      </tr>
+      ${isOpen ? `<tr class="ft-s-56"><td colspan="5" class="ft-s-57">${rows}</td></tr>` : ""}`;
+  }).join("");
+  body.querySelectorAll("tr[data-enchant-name]").forEach(tr => { tr.onclick = () => toggleEnchantRow(tr.dataset.enchantName); });
+}
+
+document.querySelectorAll(".nav-tab[data-view]").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
+{
+  const startView = new URLSearchParams(window.location.search).get("tab");
+  if (startView && startView !== "terminal" && VIEWS[startView]) setTimeout(() => showView(startView, { push: false, scroll: false }), 0);
+}
+document.getElementById("enchantFilter").addEventListener("input", renderEnchantsTable);
+document.getElementById("craftFilter").addEventListener("input", () => renderCraftsTable());
+
+// Search (click or press Enter / Arrow keys)
+let timer, searchResults = [], searchIdx = -1;
+const searchEl = document.getElementById("search");
+const resEl = document.getElementById("results");
+
+function openEnchant(name) {
+  if (!name) return;
+  expandedEnchantName = name;
+  showView("enchants");
+  const filterEl = document.getElementById("enchantFilter");
+  if (filterEl) filterEl.value = name;
+  if (!allEnchants.length) {
+    loadEnchants().then(() => renderEnchantsTable());
+  } else {
+    renderEnchantsTable();
+  }
+}
+
+function renderSearchList() {
+  resEl.innerHTML = searchResults.map((i, idx) => {
+    if (i.kind === "enchant") {
+      return `
+        <div class="res-item ${idx === searchIdx ? "kb-active" : ""}" data-enchant="${encodeURIComponent(i.name)}">
+          <div class="res-left">
+            <span class="id-tag ft-s-58">Enchant</span>
+            <span>${esc(i.name)}</span>
+          </div>
+          <span class="ft-s-59">${i.total_cost_c ? fmtGold(i.total_cost_c) : "--"}</span>
+        </div>`;
+    }
+    return `
+      <div class="res-item ${idx === searchIdx ? "kb-active" : ""}" data-id="${i.item_id}">
+        <div class="res-left">
+          ${i.icon_url ? `<img class="res-icon" src="${esc(i.icon_url)}" alt=""/>` : ""}
+          <span>${esc(i.name)}</span>
+        </div>
+        <span class="ft-s-60">${fmtGold(i.p5_copper)}</span>
+      </div>`;
+  }).join("");
+
+  resEl.querySelectorAll(".res-item[data-id]").forEach(el => {
+    el.addEventListener("click", () => {
+      resEl.style.display = "none";
+      openItem(Number(el.dataset.id));
+    });
+  });
+
+  resEl.querySelectorAll(".res-item[data-enchant]").forEach(el => {
+    el.addEventListener("click", () => {
+      resEl.style.display = "none";
+      openEnchant(decodeURIComponent(el.dataset.enchant));
+    });
+  });
+
+  resEl.style.display = searchResults.length ? "block" : "none";
+}
+
+async function fetchSearch(q) {
+  const [itemRes, enchRes] = await Promise.all([
+    fetch(`/api/search?q=${encodeURIComponent(q)}&house_id=${currentHouseId}`),
+    fetch(`/api/enchants/${currentHouseId}?raw=${!useP5}`),
+  ]);
+  const items = await itemRes.json();
+  let enchants = [];
+  try {
+    const rawEnch = await enchRes.json();
+    const ql = q.toLowerCase();
+    enchants = (Array.isArray(rawEnch) ? rawEnch : [])
+      .filter(e =>
+        e.name.toLowerCase().includes(ql) ||
+        (e.slot || "").toLowerCase().includes(ql) ||
+        (e.breakdown || []).some(b => b.name.toLowerCase().includes(ql))
+      )
+      .slice(0, 6)
+      .map(e => ({
+        kind: "enchant",
+        name: e.name,
+        total_cost_c: e.total_cost_c,
+      }));
+  } catch (_) {
+    enchants = [];
+  }
+  searchResults = [...enchants, ...items];
+  searchIdx = searchResults.length ? 0 : -1;
+  renderSearchList();
+  return searchResults;
+}
+
+function selectSearchItem(id) {
+  if (!id) return;
+  clearTimeout(timer);
+  searchEl.value = "";
+  searchResults = [];
+  searchIdx = -1;
+  resEl.style.display = "none";
+  openItem(id);
+}
+
+searchEl.addEventListener("input", () => {
+  clearTimeout(timer);
+  const q = searchEl.value.trim();
+  if (q.length < 2) { searchResults = []; searchIdx = -1; resEl.style.display = "none"; return; }
+  timer = setTimeout(() => fetchSearch(q), 140);
+});
+
+searchEl.addEventListener("keydown", async (e) => {
+  if (e.key === "ArrowDown" && searchResults.length) {
+    e.preventDefault();
+    searchIdx = (searchIdx + 1) % searchResults.length;
+    renderSearchList();
+  } else if (e.key === "ArrowUp" && searchResults.length) {
+    e.preventDefault();
+    searchIdx = (searchIdx - 1 + searchResults.length) % searchResults.length;
+    renderSearchList();
+  } else if (e.key === "Escape") {
+    resEl.style.display = "none";
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    clearTimeout(timer);
+    const q = searchEl.value.trim();
+    if (q.length < 2) return;
+    if (!searchResults.length) await fetchSearch(q);
+    const pick = searchResults[Math.max(0, searchIdx)];
+    if (pick) selectSearchItem(parseInt(pick.item_id));
+  }
+});
+
+resEl.addEventListener("click", (e) => {
+  const row = e.target.closest(".res-item");
+  if (!row) return;
+  selectSearchItem(parseInt(row.dataset.id));
+});
+document.addEventListener("click", (e) => { if (!e.target.closest(".controls")) resEl.style.display = "none"; });
+
+document.getElementById("house").addEventListener("change", (e) => {
+  currentHouseId = parseInt(e.target.value);
+  syncUrlParams();
+  
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  loadTicker();
+  if (currentView === "crafts") loadCrafts();
+  if (currentView === "leveling") loadLeveling();
+  if (currentView === "enchants") loadEnchants();
+});
+document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
+  b.classList.add("active"); currentMode = b.dataset.mode; 
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  loadTicker();
+}));
+document.getElementById("btnMA").addEventListener("click", () => {
+  showMA = !showMA; btnMA.classList.toggle("ma-active", showMA); renderChart();
+});
+document.getElementById("btnUSAvg").addEventListener("click", () => {
+  showUSAvg = !showUSAvg; btnUSAvg.classList.toggle("us-active", showUSAvg); renderChart();
+});
+document.getElementById("btnCraft")?.addEventListener("click", () => {
+  showCraft = !showCraft;
+  renderChart();
+});
+document.getElementById("btnP5").addEventListener("click", () => {
+  useP5 = true; btnP5.classList.add("active"); btnRaw.classList.remove("active"); 
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  loadTicker();
+});
+document.getElementById("btnRaw").addEventListener("click", () => {
+  useP5 = false; btnRaw.classList.add("active"); btnP5.classList.remove("active"); 
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  loadTicker();
+});
+document.getElementById("btnFmt").addEventListener("click", () => {
+  useDecimal = !useDecimal;
+  document.getElementById("btnFmt").textContent = useDecimal ? "10.21g" : "10g 21s";
+  
+  window._ftRenderWatchlist?.(currentItemId, "", false);
+  loadTicker();
+  if (currentView === "crafts") renderCraftsTable();
+  if (currentView === "enchants") renderEnchantsTable();
+  if (currentView === "leveling") loadLeveling();
+});
+document.getElementById("btnTheme").addEventListener("click", () => {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  html.setAttribute("data-theme", next);
+  document.getElementById("btnTheme").textContent = next === "dark" ? "☀ Light" : "☾ Dark";
+  buildChart(); renderChart();
+});
+
+new ResizeObserver(() => chart && chart.applyOptions({ width: chartEl.clientWidth })).observe(chartEl);
+
+const iconWrapEl = document.getElementById("iconWrap");
+const tooltipEl = document.getElementById("itemTooltip");
+function showTooltip(e) {
+  if (!lastData) return;
+  const d = lastData;
+  const sub = [d.quality, d.item_class, d.subclass].filter(Boolean).join(" • ");
+  tooltipEl.innerHTML = `
+    <div class="tt-head"><span class="tt-title">${esc(d.name)}</span><span class="tt-id">#${d.item_id}</span></div>
+    <div class="tt-type">${esc(sub || "WoW: Forever Item")}</div>
+    <div class="tt-row"><span>Live AH (${esc(d.house_name)})</span><b>${fmtGold(d.latest.p5_copper)}</b></div>
+    <div class="tt-row"><span>Available on AH</span><b>${d.latest.total_qty.toLocaleString()}</b></div>
+    <div class="tt-row"><span>Avg Server Price (7D)</span><b class="ft-s-46">${fmtGold(d.avg_7d_copper)}</b></div>
+    <div class="tt-row"><span>${esc(d.region || "Region")} Avg (All Realms)</span><b class="ft-s-45">${d.region_avg_c ? fmtGold(d.region_avg_c) : "--"}</b></div>
+    <div class="tt-row"><span>Price Confidence</span><b>${d.confidence != null ? Math.round(d.confidence * 100) + "%" : "--"}${(d.flags || []).length ? " • " + esc(d.flags.join(", ").replace(/_/g, " ")) : ""}</b></div>`;
+  tooltipEl.style.display = "block";
+  tooltipEl.style.left = Math.min(window.innerWidth - 310, Math.max(12, e.clientX + 14)) + "px";
+  tooltipEl.style.top = Math.min(window.innerHeight - 230, Math.max(12, e.clientY + 14)) + "px";
+}
+iconWrapEl.addEventListener("mouseenter", showTooltip);
+iconWrapEl.addEventListener("mousemove", showTooltip);
+iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "none"; });
+
+  const WL_KEY = "ft_watchlist_v1";
+  window._ftItemNames = window._ftItemNames || {};
+  const getWL = () => { try { const raw = JSON.parse(localStorage.getItem(WL_KEY) || "[]"); return Array.isArray(raw) ? raw.filter(x => x && x.id) : []; } catch { return []; } };
+  const setWL = (arr) => { try { localStorage.setItem(WL_KEY, JSON.stringify(arr)); } catch {} };
+  const resolveName = (itemId, explicitName) => { const domName = (document.getElementById("itemName")?.textContent || "").trim(); const goodDom = domName && domName !== "Loading..." && domName !== "No data on this house yet" ? domName : ""; return explicitName || window._ftItemNames[itemId] || goodDom || ("#" + itemId); };
+  window._ftRenderWatchlist = (curId, curName = "", syncSavedName = false) => {
+    const barEl = document.getElementById("watchlistBar"); if (!barEl) return;
+    const activeId = curId || currentItemId;
+    const activeName = resolveName(activeId, curName);
+    let wl = getWL();
+    if (syncSavedName && activeName && !activeName.startsWith("#")) { wl = wl.map(x => String(x.id) === String(activeId) ? { id: x.id, name: activeName } : x); setWL(wl); }
+    const pinned = wl.some(x => String(x.id) === String(activeId));
+    const chips = wl.map(x => `<button type="button" class="watchlist-chip" data-wl-id="${esc(x.id)}">${esc(x.name || window._ftItemNames[x.id] || ("#" + x.id))}</button>`).join("");
+    barEl.innerHTML = `<button type="button" class="watchlist-pin ${pinned ? "pinned" : ""}" id="wlPinBtn">${pinned ? "★ Pinned" : "☆ Pin Item"}</button>${chips || `<span class="ohlc-meta">Pin items for quick switching</span>`}`;
+    barEl.querySelectorAll("[data-wl-id]").forEach(btn => { btn.onclick = () => openItem(Number(btn.dataset.wlId)); });
+    const pinBtn = document.getElementById("wlPinBtn");
+    if (pinBtn) { pinBtn.onclick = () => { const cur = getWL(); const already = cur.some(x => String(x.id) === String(activeId)); const nextList = already ? cur.filter(x => String(x.id) !== String(activeId)) : [...cur.filter(x => String(x.id) !== String(activeId)), { id: activeId, name: activeName }]; setWL(nextList); window._ftRenderWatchlist(activeId, activeName, false); }; }
+  };
+  const lastSavedItem = (() => { try { return parseInt(localStorage.getItem("ft_last_item_v1") || "0", 10); } catch { return 0; } })();
+  const wlBoot = getWL();
+  if (!_qItem) {
+    if (lastSavedItem > 0) { currentItemId = lastSavedItem; }
+    else if (wlBoot.length && wlBoot[0].id) { currentItemId = Number(wlBoot[0].id); }
+    else { currentItemId = 12360; } // first visit: Arcanite Bar, a busy market, instead of an empty chart
+  }
+  window._ftRenderWatchlist(currentItemId, "", false);
+  if (currentItemId > 0) { loadTicker(); } else { document.getElementById("itemName").textContent = "Search an item to begin"; document.getElementById("itemIdTag").textContent = "Ready"; document.getElementById("itemMeta").textContent = "Use the search bar above or pin items to your watchlist"; document.getElementById("priceBig").textContent = "--"; document.getElementById("priceChg").textContent = "--"; }
+;
+(function() {
+  async function loadTrending() {
+    try {
+      const res = await fetch(`/api/movers?house_id=${currentHouseId}&limit=15`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = (data && data.items) || [];
+      if (!items.length) return;
+
+      let bar = document.getElementById("ftTrendingBar");
+      if (!bar) {
+        const pinBtn = document.getElementById("wlPinBtn");
+        const anchor = (pinBtn && pinBtn.parentElement) || document.querySelector(".watchlist-bar");
+        if (!anchor || !anchor.parentElement) return;
+        bar = document.createElement("div");
+        bar.id = "ftTrendingBar";
+        bar.className = "trending-bar";
+        anchor.parentElement.insertBefore(bar, anchor.nextSibling);
+        bar.addEventListener("wheel", (e) => { if (e.deltaY !== 0) { e.preventDefault(); bar.scrollLeft += e.deltaY; } }, { passive: false });
+      }
+
+      const chips = items.map((it, idx) =>
+        `<button type="button" class="trending-chip" data-trend-id="${it.item_id}" title="${fmtGold(it.last_c)} now (24h move)"><span class="trending-rank ${it.change_24h >= 0 ? "up" : "down"}">${it.change_24h >= 0 ? "▲" : "▼"} ${Math.abs(it.change_24h * 100).toFixed(0)}%</span>${esc(it.name)}</button>`
+      ).join("");
+
+      bar.innerHTML = `<span class="trending-label">📈 Biggest Movers (24h)</span>${chips}`;
+      bar.querySelectorAll("[data-trend-id]").forEach(btn => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.trendId);
+          if (typeof openItem === "function") openItem(id);
+        };
+      });
+    } catch (e) {
+      console.warn("Trending load failed:", e);
+    }
+  }
+
+  window.addEventListener("load", () => {
+    setTimeout(loadTrending, 350);
+    setInterval(loadTrending, 300000);
+  });
+})();
+;
+(function(){
+  const modal = document.getElementById("ftAddonModal");
+  const btnOpen = document.getElementById("btnAddon");
+  const btnClose = document.getElementById("ftAddonClose");
+  // v2: the addon is being rebuilt, so the dialog only explains that.
+  function openModal(){ modal.classList.add("open"); }
+  function closeModal(){ modal.classList.remove("open"); if (location.hash === "#addon") history.replaceState(null, "", location.pathname + location.search); }
+
+  if (btnOpen) btnOpen.addEventListener("click", openModal);
+  if (btnClose) btnClose.addEventListener("click", closeModal);
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
+  if (location.hash === "#addon") openModal();
+})();
+
+async function loadLeveling() {
+  const hid = document.getElementById("house").value;
+  const prof = document.getElementById("lvlProf").value;
+  const start = Math.max(1, Math.min(299, parseInt(document.getElementById("lvlStart").value || "1", 10)));
+  const target = Math.max(start + 1, Math.min(300, parseInt(document.getElementById("lvlTarget").value || "300", 10)));
+  const overpay = parseFloat(document.getElementById("lvlOverpay").value || "25");
+  const baseline = document.getElementById("lvlBase").value;
+  const mode = document.getElementById("lvlMode")?.value || "cheapest";
+  document.getElementById("lvlOverpayVal").textContent = `+${overpay}%`;
+
+  const url = `/api/leveling/${hid}/${encodeURIComponent(prof)}?start=${start}&target=${target}&max_overpay_pct=${overpay}&baseline=${baseline}&mode=${mode}`;
+  try {
+    const res = await fetch(url);
+    const d = await res.json();
+    if (!res.ok) {   // v2: routes are paused until Forever skill-up data exists
+      document.getElementById("lvlWarnings").textContent = d.detail || "Leveling routes are not available yet.";
+      ["lvlTotalLive", "lvlTotalBase", "lvlOverpayPct", "lvlSnapAge"].forEach(id => { document.getElementById(id).textContent = "—"; });
+      document.getElementById("lvlBracketsBody").innerHTML = "";
+      document.getElementById("lvlShopBody").innerHTML = "";
+      return;
+    }
+
+    const totLiveEl = document.getElementById("lvlTotalLive");
+    if (d.total_live_c < 0) {
+      totLiveEl.textContent = `+${fmtGold(-d.total_live_c)} profit`;
+      totLiveEl.style.color = "#4ade80";
+    } else {
+      totLiveEl.textContent = fmtGold(d.total_live_c);
+      totLiveEl.style.color = "";
+    }
+    document.getElementById("lvlTotalBase").textContent = fmtGold(d.total_base_c);
+    const pct = d.route_overpay_pct || 0;
+    const pctEl = document.getElementById("lvlOverpayPct");
+    pctEl.textContent = `${pct >= 0 ? "+" : ""}${pct}%`;
+    pctEl.style.color = pct > overpay ? "#f87171" : (pct <= 0 ? "#4ade80" : "#fbbf24");
+    document.getElementById("lvlSnapAge").textContent = d.snapshot_age_min != null ? `${d.snapshot_age_min}m ago` : "N/A";
+
+    const wBox = document.getElementById("lvlWarnings");
+    let riskBar = document.getElementById("lvlSmartRiskBar");
+    if (!riskBar && wBox && wBox.parentNode) {
+      riskBar = document.createElement("div");
+      riskBar.id = "lvlSmartRiskBar";
+      riskBar.style.marginBottom = "10px";
+      wBox.parentNode.insertBefore(riskBar, wBox);
+    }
+    if (riskBar) {
+      if (mode === "smart") {
+        const rawC = d.total_raw_c != null ? d.total_raw_c : Math.max(0, d.total_live_c || 0);
+        const recC = d.total_recovery_c != null ? d.total_recovery_c : Math.max(0, rawC - (d.total_live_c || 0));
+        const recPct = d.recovery_pct != null ? d.recovery_pct : (rawC > 0 ? Math.round((recC / rawC) * 1000) / 10 : 0);
+        const roiPct = d.roi_pct != null ? d.roi_pct : (rawC > 0 ? Math.round(((recC - rawC) / rawC) * 1000) / 10 : 0);
+        const isProfit = (d.total_live_c || 0) < 0;
+        let riskBadge = `<span class="ft-s-61">${recPct}% of buy-in recovered</span>`;
+        if (isProfit) {
+          if (roiPct < 15) {
+            riskBadge = `<span class="ft-s-62">+${roiPct}% ROI · Thin Margin / High Risk</span>`;
+          } else if (roiPct < 35) {
+            riskBadge = `<span class="ft-s-63">+${roiPct}% ROI · Moderate Margin</span>`;
+          } else {
+            riskBadge = `<span class="ft-s-64">+${roiPct}% ROI · Strong Margin</span>`;
+          }
+        }
+        const netTxt = isProfit
+          ? `<span class="ft-s-65">+${fmtGold(-d.total_live_c)} profit</span>`
+          : fmtGold(d.total_live_c);
+        riskBar.innerHTML = `<div class="ft-s-66">
+          <div><div class="ft-s-67">Upfront Buy-In Needed</div><div class="ft-s-68">${fmtGold(rawC)}</div></div>
+          <div><div class="ft-s-67">Est. Recovery (AH / DE)</div><div class="ft-s-69">${fmtGold(recC)}</div></div>
+          <div><div class="ft-s-67">Est. Net Result</div><div class="ft-s-70">${netTxt}</div></div>
+          <div><div class="ft-s-67">Capital Risk / Return</div><div class="ft-s-71">${riskBadge}</div></div>
+        </div>`;
+        riskBar.style.display = "block";
+      } else {
+        riskBar.innerHTML = "";
+        riskBar.style.display = "none";
+      }
+    }
+    wBox.innerHTML = (d.warnings || []).map(w => {
+      const wCls = w.severity === "danger" ? "ft-warn-danger" : (w.severity === "warning" ? "ft-warn-warning" : "ft-warn-info");
+      return `<div class="ft-warn ${wCls}"><b>${esc(w.code)}:</b> ${esc(w.message)}</div>`;
+    }).join("");
+
+    const lvlBracketsEl = document.getElementById("lvlBracketsBody");
+    lvlBracketsEl.innerHTML = (d.brackets || []).map((b, idx) => {
+      const craftId = _ftResolveItemId(b);
+      if (craftId) _ftRegisterItemName(b.name, craftId);
+      const mats = (b.mats || []).map(m => {
+        const mid = _ftResolveItemId(m);
+        if (mid) _ftRegisterItemName(m.name, mid);
+        const label = `${m.qty}x ${esc(m.name)}`;
+        return `<a href="javascript:void(0)" data-mat-name="${encodeURIComponent(m.name || "")}" data-item-id="${mid}" class="ft-s-72">${label}</a>`;
+      }).join(", ");
+      const badge = b.over_cap ? ' <span class="ft-s-73">SPIKED</span>' : "";
+      let srcBadge = ' <span class="ft-s-74">Trainer</span>';
+      const patAttrs = (b.pattern_item_id || b.pattern_name)
+        ? ` data-pattern-id="${Number(b.pattern_item_id || 0)}" data-pattern-name="${encodeURIComponent(b.pattern_name || "")}" title="Open ${String(b.pattern_name || "pattern").replace(/"/g, "&quot;")} in the terminal"`
+        : "";
+      if (b.pattern_source === "AH") {
+        srcBadge = ` <span${patAttrs} class="ft-s-75">AH Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+      } else if (b.pattern_source === "Vendor") {
+        srcBadge = ` <span${patAttrs} class="ft-s-76">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+      }
+      else if (b.pattern_source === "Trainer?") {
+        srcBadge = ' <span class="ft-s-74" title="Assumed to be taught by your trainer; not confirmed yet in WoW Forever">Trainer?</span>';
+      } else if (b.pattern_source === "Trainer") {
+        srcBadge = ` <span class="ft-s-74" title="Confirmed taught by the trainer in WoW Forever">Trainer${b.pattern_live_c ? " (" + fmtGold(b.pattern_live_c) + ")" : ""}</span>`;
+      } else if (b.pattern_source === "Drop") {
+        srcBadge = ` <span${patAttrs} class="ft-s-73" title="Pattern isn't sold by vendors or listed on the AH: you have to find it">Drop Pattern</span>`;
+      }
+      return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
+        <td><b>${b.from_skill} → ${b.to_skill}</b></td>
+        <td><b class="ft-s-72">${esc(b.name)}</b>${srcBadge}${badge}</td>
+        <td>~${b.est_crafts}x</td>
+        <td>${mode === "smart" && b.est_raw_c != null ? `<div class="ft-s-77">Buy-In: ${fmtGold(b.est_raw_c)}</div>` : ""}${b.est_live_c < 0 ? `<span class="ft-s-64">+${fmtGold(-b.est_live_c)} profit</span>` : fmtGold(b.est_live_c)}${b.est_recovery_c ? ` <span class="ft-s-78">(-${fmtGold(b.est_recovery_c)} ${esc(b.recovery_tag || "")})</span>` : ""}</td>
+        <td class="ft-s-79">${mats}</td>
+      </tr>`;
+    }).join("") || '<tr><td colspan="5" class="ft-s-49">No route found for this range.</td></tr>';
+
+    lvlBracketsEl.querySelectorAll("tr[data-bracket-idx]").forEach(tr => {
+      tr.addEventListener("click", (ev) => {
+        if (window.getSelection && String(window.getSelection()).length) return; // allow copying text without navigating
+        const link = ev.target.closest("a[data-mat-name]");
+        if (link) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          _ftOpenByIdOrName(link.dataset.itemId, decodeURIComponent(link.dataset.matName || ""));
+          return;
+        }
+        const pat = ev.target.closest("[data-pattern-name]");
+        if (pat) {
+          ev.stopPropagation();
+          _ftOpenByIdOrName(pat.dataset.patternId, decodeURIComponent(pat.dataset.patternName || ""));
+          return;
+        }
+        _ftOpenByIdOrName(tr.dataset.itemId, decodeURIComponent(tr.dataset.itemName || ""));
+      });
+    });
+
+    const lvlShopEl = document.getElementById("lvlShopBody");
+    lvlShopEl.innerHTML = (d.shopping_list || []).map(m => {
+      const matId = _ftResolveItemId(m);
+      if (matId) _ftRegisterItemName(m.name, matId);
+      let st = '<span class="ft-s-64">OK</span>';
+      if (m.is_spiked) st = `<span class="ft-s-80">+${m.overpay_pct}% SPIKE</span>`;
+      else if (m.low_stock) st = `<span class="ft-s-62">LOW (${m.avail_qty} AH)</span>`;
+      return `<tr class="click-row" data-item-id="${matId}" data-item-name="${encodeURIComponent(m.name || "")}">
+        <td><b class="ft-s-72">${esc(m.name)}</b></td>
+        <td>${esc(m.source)}</td>
+        <td>${m.qty_needed}</td>
+        <td>${fmtGold(m.unit_live_c)}</td>
+        <td>${fmtGold(m.max_buy_c)}</td>
+        <td><b>${fmtGold(m.subtotal_live_c)}</b></td>
+        <td>${st}</td>
+      </tr>`;
+    }).join("");
+
+    lvlShopEl.querySelectorAll("tr[data-item-name]").forEach(tr => {
+      tr.addEventListener("click", () => {
+        if (window.getSelection && String(window.getSelection()).length) return;
+        _ftOpenByIdOrName(tr.dataset.itemId, decodeURIComponent(tr.dataset.itemName || ""));
+      });
+    });
+    if (typeof recalcDeShuffle === "function") recalcDeShuffle();
+  } catch (e) {
+    console.error("Leveling load error:", e);
+  }
+}
+
+["lvlProf", "lvlStart", "lvlTarget", "lvlBase", "lvlMode", "lvlOverpay"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("change", loadLeveling);
+});
+document.getElementById("lvlOverpay")?.addEventListener("input", e => {
+  document.getElementById("lvlOverpayVal").textContent = `+${e.target.value}%`;
+});
+;
+// ---- Disenchant (DE) value: shared renderer for the item screen and the Leveling DE Shuffle calculator ----
+// All math runs server-side in disenchant.py (same code the leveling solver uses); the UI only renders it.
+const DE_MIN_BATCH = 10;
+let DE_TABLE = null;
+let _deItemSeq = 0, _deCalcSeq = 0;
+
+function deClampBatch(v, dflt) {
+  const n = parseInt(v, 10);
+  return Math.max(DE_MIN_BATCH, Math.min(1000, Number.isFinite(n) ? n : dflt));
+}
+function deSigned(c) { return (c > 0 ? "+" : "") + fmtGold(c); }
+function deColor(c) { return c > 0 ? "var(--up)" : c < 0 ? "var(--down)" : "var(--muted)"; }
+
+// res = disenchant.evaluate() output. Renders stat cards + outcome table + note.
+function renderDeResult(res, els) {
+  if (els.warn) { els.warn.textContent = res.table_warning ? `⚠ Early data: ${res.table_warning}` : ""; els.warn.hidden = !res.table_warning; }
+  const n = res.batch;
+  const hasCost = res.cost_per_item_c > 0;
+  const pp = res.prob_profit;
+  const ppPct = pp == null ? null : Math.round(pp * 100);
+  const ppPill = ppPct == null ? "pill-none" : ppPct >= 80 ? "pill-profit" : ppPct >= 50 ? "pill-tight" : "pill-loss";
+  const card = (top, right, main, foot, color = "") => `
+    <div class="stat-card">
+      <div class="stat-top"><span>${top}</span><span>${right}</span></div>
+      <div class="stat-main${!color ? "" : (color.includes("up") || color.includes("34d399") || color.includes("4ade80")) ? " ft-up" : (color.includes("down") || color.includes("fb7185") || color.includes("f87171")) ? " ft-down" : ""}">${main}</div>
+      <div class="stat-foot">${foot}</div>
+    </div>`;
+  els.stats.innerHTML =
+    card("Expected Net", `${n} DEs`,
+      hasCost ? deSigned(res.batch_net_ev_c) : fmtGold(res.batch_gross_ev_c),
+      `<span>${fmtGold(res.ev_per_de_c)} / DE</span><span>${hasCost ? `cost ${fmtGold(res.batch_cost_c)}` : "no cost entered"}</span>`,
+      hasCost ? deColor(res.batch_net_ev_c) : "") +
+    card("Safe Profit", "9 in 10 batches",
+      hasCost ? deSigned(res.batch_safe_net_c) : fmtGold(res.batch_safe_net_c),
+      `<span>lower of live / 7D avg</span><span>10th pct roll</span>`,
+      hasCost ? deColor(res.batch_safe_net_c) : "") +
+    card("Chance of Profit", `${n}-item batch`,
+      ppPct == null ? "—" : `<span class="pill ${ppPill} ft-s-81">${ppPct}%</span>`,
+      `<span>single DE: ${res.single_de_prob_profit == null ? "—" : Math.round(res.single_de_prob_profit * 100) + "%"}</span><span>${ppPct == null ? "enter a cost" : "simulated"}</span>`) +
+    card("Likely Range", "10th – 90th pct",
+      `${hasCost ? deSigned(res.batch_net_p10_c) : fmtGold(res.batch_gross_p10_c)} <span class="ft-s-82">to</span> ${hasCost ? deSigned(res.batch_net_p90_c) : fmtGold(res.batch_gross_p90_c)}`,
+      `<span>break-even buy ${fmtGold(res.break_even_buy_c)}</span><span>safe max ${fmtGold(res.safe_max_buy_c)}</span>`);
+
+  els.body.innerHTML = (res.outcomes || []).map(o => `
+    <tr class="click-row" data-open-item="${Number(o.item_id)}">
+      <td><span class="de-name">${esc(o.name)}</span>${o.observed ? ` <span class="pill pill-none" title="Times this material was logged from Forever disenchants in this band">seen ${o.observed}×</span>` : ""}</td>
+      <td class="num">${(o.prob * 100).toFixed(o.prob < 0.01 ? 1 : 0)}%</td>
+      <td class="num">${o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`}</td>
+      <td class="num">${o.live_c ? fmtGold(o.live_c) : '<span class="pill pill-none">No AH data</span>'}</td>
+      <td class="num">${o.avg7d_c ? fmtGold(o.avg7d_c) : "—"}</td>
+      <td class="num">${o.live_c ? fmtGold(o.net_c) : "—"}</td>
+      <td class="num">${fmtGold(o.ev_per_de_c)}</td>
+      <td class="num">${o.expected_qty_batch}×</td>
+    </tr>`).join("");
+
+  if (els.note) {
+    const srcPill = res.odds_source === "forever" ? "pill-profit" : res.odds_source === "blended" ? "pill-tight" : "pill-none";
+    const tail = (res.missing_prices || []).length
+      ? `No AH data on this house for ${esc(res.missing_prices.join(", "))}, so it's valued at 0 and EV is understated.`
+      : `Each of the ${n} items rolls independently; ranges come from simulating the batch, not just averaging. Click a material to open its chart.`;
+    els.note.innerHTML = `<span class="pill ${srcPill}">Odds</span> ${esc(res.odds_label || "")}<br>${tail}`;
+  }
+}
+
+// ---------- Item screen ----------
+let _deBasis = "buy";
+function renderItemDisenchant(d) {
+  const cardEl = document.getElementById("deCard");
+  if (!cardEl) return;
+  const de = d && d.disenchant;
+  if (!de || !de.can_de) { cardEl.classList.add("hidden"); return; }
+  cardEl.classList.remove("hidden");
+  // Only offer the craft basis when every reagent is priced (status "NO DATA" means some cost was counted as 0).
+  const craftC = d?.this_recipe && d.this_recipe.status !== "NO DATA" ? Number(d.this_recipe.craft_cost_c || 0) : 0;
+  const craftBtn = document.getElementById("deBasisCraft");
+  if (craftBtn) {
+    craftBtn.disabled = !craftC;
+    craftBtn.title = craftC ? "Cost = what it costs to craft this item at live reagent prices"
+      : (d?.this_recipe ? "Craft cost unavailable: some reagents have no price on this house" : "No known recipe for this item");
+  }
+  if (!craftC && _deBasis === "craft") _deBasis = "buy";
+  document.querySelectorAll("#deBasisGroup button").forEach(b => b.classList.toggle("active", b.dataset.basis === _deBasis));
+  document.getElementById("deTitle").textContent = `Disenchant Value — ${de.kind_label}, iLvl ${de.ilvl}`;
+  document.getElementById("deSub").textContent =
+    `DE table iLvl ${de.band[0]}–${de.band[1]} • cost basis: ${_deBasis === "craft" ? `craft cost ${fmtGold(craftC)}` : `Clean Floor ${fmtGold(d.latest?.p5_copper || 0)}`} • 5% AH cut on mats`;
+  const batch = deClampBatch(document.getElementById("deItemBatch")?.value, DE_MIN_BATCH);
+  const els = { stats: document.getElementById("deItemStats"), body: document.getElementById("deItemBody"), note: document.getElementById("deItemNote"), warn: document.getElementById("deItemWarn") };
+  if (batch === de.batch && _deBasis === "buy") { renderDeResult(de, els); return; }
+  refreshItemDisenchant();
+}
+
+async function refreshItemDisenchant() {
+  const d = lastData;
+  if (!d || !d.disenchant || !d.disenchant.can_de) return;
+  const seq = ++_deItemSeq;
+  const batchEl = document.getElementById("deItemBatch");
+  const batch = deClampBatch(batchEl?.value, DE_MIN_BATCH);
+  const craftOk = d?.this_recipe && d.this_recipe.status !== "NO DATA";
+  const cost = _deBasis === "craft" && craftOk ? Number(d.this_recipe.craft_cost_c || 0) : Number(d.latest?.p5_copper || 0);
+  try {
+    const r = await fetch(`/api/disenchant/${currentHouseId}/item/${d.item_id}?batch=${batch}&cost_c=${Math.round(cost)}`);
+    if (!r.ok || seq !== _deItemSeq || lastData !== d) return;
+    const res = await r.json();
+    if (!res.can_de) return;
+    renderDeResult(res, { stats: document.getElementById("deItemStats"), body: document.getElementById("deItemBody"), note: document.getElementById("deItemNote"), warn: document.getElementById("deItemWarn") });
+  } catch {}
+}
+
+(function initItemDisenchant() {
+  const batchEl = document.getElementById("deItemBatch");
+  let t = null;
+  batchEl?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(refreshItemDisenchant, 250); });
+  batchEl?.addEventListener("change", () => { batchEl.value = deClampBatch(batchEl.value, DE_MIN_BATCH); refreshItemDisenchant(); });
+  document.querySelectorAll("#deBasisGroup button").forEach(btn => btn.addEventListener("click", () => {
+    if (btn.disabled) return;
+    _deBasis = btn.dataset.basis;
+    renderItemDisenchant(lastData);
+  }));
+})();
+
+// ---------- Leveling page: DE Shuffle calculator ----------
+async function deLoadTable() {
+  if (DE_TABLE) return DE_TABLE;
+  try {
+    const r = await fetch("/api/disenchant/table");
+    if (r.ok) DE_TABLE = (await r.json()).kinds || null;
+  } catch {}
+  return DE_TABLE;
+}
+
+function deFillBands() {
+  const type = document.getElementById("deType")?.value || "armor";
+  const sel = document.getElementById("deBand");
+  if (!sel || !DE_TABLE) return;
+  const bands = DE_TABLE[type] || [];
+  const prev = sel.value;
+  sel.innerHTML = bands.map((b, i) => `<option value="${i}">iLvl ${b.ilvl_min}–${b.ilvl_max}</option>`).join("");
+  sel.value = prev !== "" && Number(prev) < bands.length ? prev : String(bands.length - 1);
+}
+
+async function recalcDeShuffle() {
+  const cardEl = document.getElementById("deShuffleCard");
+  if (!cardEl || cardEl.offsetParent === null) return; // only while the Enchanting view is visible
+  const note = document.getElementById("deShuffleNote");
+  if (!(await deLoadTable())) { if (note) note.textContent = "Could not load disenchant tables."; return; }
+  if (!document.getElementById("deBand")?.options.length) deFillBands();
+  const seq = ++_deCalcSeq;
+  const type = document.getElementById("deType")?.value || "armor";
+  const band = (DE_TABLE[type] || [])[parseInt(document.getElementById("deBand")?.value || "0", 10) || 0];
+  if (!band) return;
+  const batch = deClampBatch(document.getElementById("deBatchQty")?.value, 25);
+  const costC = Math.max(0, Math.round((parseFloat(document.getElementById("deCostG")?.value || "0") || 0) * 10000));
+  try {
+    const r = await fetch(`/api/disenchant/${currentHouseId}/calc?kind=${type}&ilvl=${band.ilvl_min}&batch=${batch}&cost_c=${costC}`);
+    if (seq !== _deCalcSeq) return;
+    if (!r.ok) { if (note) note.textContent = "DE estimate unavailable right now."; return; }
+    const res = await r.json();
+    if (seq !== _deCalcSeq) return;
+    renderDeResult(res, { stats: document.getElementById("deShuffleSummary"), body: document.getElementById("deShuffleBody"), note, warn: document.getElementById("deShuffleWarn") });
+  } catch { if (note) note.textContent = "DE estimate unavailable right now."; }
+}
+
+function useSelectedItemCraftCost() {
+  if (!lastData) return;
+  const recipeCost = lastData?.this_recipe && lastData.this_recipe.status !== "NO DATA" ? Number(lastData.this_recipe.craft_cost_c || 0) : 0;
+  const c = recipeCost > 0 ? recipeCost : Number(lastData?.latest?.p5_copper || 0);
+  const costEl = document.getElementById("deCostG");
+  if (costEl) costEl.value = (c / 10000).toFixed(2);
+  // If the selected item is disenchantable, jump the calculator to its exact table row.
+  const de = lastData.disenchant;
+  if (de && de.can_de && DE_TABLE) {
+    const typeEl = document.getElementById("deType");
+    if (typeEl) typeEl.value = de.kind;
+    deFillBands();
+    const idx = (DE_TABLE[de.kind] || []).findIndex(b => b.ilvl_min === de.band[0]);
+    if (idx >= 0) document.getElementById("deBand").value = String(idx);
+  }
+  recalcDeShuffle();
+}
+
+(function initDeShuffle() {
+  deLoadTable().then(() => { deFillBands(); recalcDeShuffle(); });
+  document.getElementById("deType")?.addEventListener("change", () => { deFillBands(); recalcDeShuffle(); });
+  document.getElementById("deBand")?.addEventListener("change", recalcDeShuffle);
+  let t = null;
+  ["deBatchQty", "deCostG"].forEach(id => document.getElementById(id)?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(recalcDeShuffle, 250); }));
+  const bq = document.getElementById("deBatchQty");
+  bq?.addEventListener("change", () => { bq.value = deClampBatch(bq.value, 25); recalcDeShuffle(); });
+  document.getElementById("deUseSelected")?.addEventListener("click", useSelectedItemCraftCost);
+  // Prices differ per house; gold format changes the display.
+  document.getElementById("house")?.addEventListener("change", () => setTimeout(recalcDeShuffle, 0));
+  document.getElementById("btnFmt")?.addEventListener("click", () => setTimeout(recalcDeShuffle, 0));
+})();
+
+;
+(function respectReducedMotion() {
+  const v = document.getElementById("brandLogo");
+  if (v && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    v.removeAttribute("autoplay");
+    try { v.pause(); } catch {}
+  }
+})();
+
+(function bindCspSafeHandlers() {
+  const brand = document.getElementById("brandHomeLink");
+  if (brand) {
+    brand.addEventListener("click", (event) => {
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        showView("terminal");
+      }
+    });
+  }
+  document.getElementById("enchantSlot")?.addEventListener("change", () => {
+    if (typeof renderEnchantsTable === "function") renderEnchantsTable();
+  });
+  document.getElementById("enchantRole")?.addEventListener("change", () => {
+    if (typeof renderEnchantsTable === "function") renderEnchantsTable();
+  });
+  document.getElementById("demandFilter")?.addEventListener("change", () => {
+    if (typeof renderCraftsTable === "function") renderCraftsTable();
+  });
+  document.getElementById("craftSort")?.addEventListener("change", () => {
+    if (typeof renderCraftsTable === "function") renderCraftsTable();
+  });
+  document.addEventListener("click", (event) => {
+    const row = event.target.closest("[data-open-item]");
+    if (!row) return;
+    const id = Number(row.dataset.openItem);
+    if (id > 0 && typeof openItem === "function") openItem(id);
+  });
+})();

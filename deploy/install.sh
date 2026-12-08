@@ -1,0 +1,32 @@
+#!/bin/bash
+# Install or update ForeverTicker v2 on the server from this checkout.
+#   cd /opt/foreverticker/src && git pull && sudo deploy/install.sh
+# Copies code into place, reloads systemd and restarts the website. Database
+# schema changes are never applied here; they are run by hand, one at a time.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OPT=/opt/foreverticker
+
+install -d -m 755 "$OPT/collector" "$OPT/engine" "$OPT/gamesync" "$OPT/web" "$OPT/sql" "$OPT/bin"
+install -m 755 server/collect.py  "$OPT/collector/collect.py"
+install -m 755 server/engine.py   "$OPT/engine/engine.py"
+install -m 755 server/gamesync.py "$OPT/gamesync/gamesync.py"
+install -m 700 server/backup.sh   "$OPT/bin/backup.sh"
+install -m 644 sql/schema.sql sql/retention.sql "$OPT/sql/"
+install -m 644 web/api.py "$OPT/web/api.py"
+rm -rf "$OPT/web/static.new"
+cp -r web/static "$OPT/web/static.new"
+chmod -R a+rX "$OPT/web/static.new"
+rm -rf "$OPT/web/static.old"
+[ -d "$OPT/web/static" ] && mv "$OPT/web/static" "$OPT/web/static.old"
+mv "$OPT/web/static.new" "$OPT/web/static"
+rm -rf "$OPT/web/static.old"
+
+install -m 644 deploy/systemd/ft-*.service deploy/systemd/ft-*.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl restart ft-web
+
+echo "installed $(git rev-parse --short HEAD)"
+sha256sum "$OPT/collector/collect.py" "$OPT/engine/engine.py" "$OPT/gamesync/gamesync.py" "$OPT/web/api.py" | cut -c1-12
+sleep 2
+systemctl is-active ft-web
