@@ -13,7 +13,7 @@ install -m 755 server/engine.py   "$OPT/engine/engine.py"
 install -m 755 server/gamesync.py "$OPT/gamesync/gamesync.py"
 install -m 700 server/backup.sh   "$OPT/bin/backup.sh"
 install -m 644 sql/schema.sql sql/retention.sql "$OPT/sql/"
-install -m 644 web/api.py "$OPT/web/api.py"
+install -m 644 web/*.py "$OPT/web/"
 rm -rf "$OPT/web/static.new"
 cp -r web/static "$OPT/web/static.new"
 chmod -R a+rX "$OPT/web/static.new"
@@ -27,6 +27,6 @@ systemctl daemon-reload
 systemctl restart ft-web
 
 echo "installed $(git rev-parse --short HEAD)"
-sha256sum "$OPT/collector/collect.py" "$OPT/engine/engine.py" "$OPT/gamesync/gamesync.py" "$OPT/web/api.py" | cut -c1-12
+sha256sum "$OPT/collector/collect.py" "$OPT/engine/engine.py" "$OPT/gamesync/gamesync.py" "$OPT/web/api.py" "$OPT/web/leveling.py" | cut -c1-12
 sleep 2
 systemctl is-active ft-web

@@ -1048,7 +1048,7 @@ async function loadLeveling() {
           : fmtGold(d.total_live_c);
         riskBar.innerHTML = `<div class="ft-s-66">
           <div><div class="ft-s-67">Upfront Buy-In Needed</div><div class="ft-s-68">${fmtGold(rawC)}</div></div>
-          <div><div class="ft-s-67">Est. Recovery (AH / DE)</div><div class="ft-s-69">${fmtGold(recC)}</div></div>
+          <div><div class="ft-s-67">Est. Recovery (Vendor)</div><div class="ft-s-69">${fmtGold(recC)}</div></div>
           <div><div class="ft-s-67">Est. Net Result</div><div class="ft-s-70">${netTxt}</div></div>
           <div><div class="ft-s-67">Capital Risk / Return</div><div class="ft-s-71">${riskBadge}</div></div>
         </div>`;

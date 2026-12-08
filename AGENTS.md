@@ -10,6 +10,8 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `server/engine.py`: pricing engine 5 minutes after each collector run (`ft-engine.timer`): `calc.item_value`, `calc.item_trend`, `calc.craft`.
 - `server/gamesync.py`: weekly WoW: Forever items, professions, recipes (`ft-gamesync.timer`).
 - `server/backup.sh`: nightly restic backup to Cloudflare R2.
+- `server/import_skill_curves.py`: recipe skill colours from the WoW: Forever client's SkillLineAbility + SpellName tables (export from wago.tools for the Forever build). Run after a new game build.
+- `web/leveling.py`: leveling routes (flat / recover), from engine craft costs and client skill colours.
 - `web/api.py` + `web/static/`: the website, FastAPI on `127.0.0.1:8080` behind a Cloudflare Tunnel, read-only DB role `ftweb`.
 - `deploy/install.sh`: copies everything into `/opt/foreverticker` and restarts the site. Schema changes are run by hand.
 

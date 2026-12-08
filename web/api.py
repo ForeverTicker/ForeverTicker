@@ -20,6 +20,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+import leveling
+
 DSN = os.environ.get("FT_DSN", "dbname=forever")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -362,9 +364,20 @@ def movers(house_id: int = 110, limit: int = Query(15, ge=1, le=25)):
 
 
 @app.get("/api/leveling/{house_id}/{profession}")
-def leveling(house_id: int, profession: str):
-    return JSONResponse({"detail": "Leveling routes return once the v2 addon reports WoW: Forever skill-up "
-                                   "colours. Until then this page is paused rather than guessing."}, status_code=503)
+def leveling_route(house_id: int, profession: str, start: int = Query(1, ge=1, le=299),
+                   target: int = Query(300, ge=2, le=300), mode: str = "cheapest",
+                   max_overpay_pct: float = Query(25.0, ge=0, le=200), baseline: str = "realm"):
+    check_house(house_id)
+    if target <= start:
+        raise HTTPException(400, "Target must be above start.")
+    baseline = "region" if baseline == "region" else "realm"
+    with db() as conn:
+        key = ("lvl", house_id, profession, start, target, mode, max_overpay_pct, baseline)
+        out = cached(key, engine_version(conn), lambda: leveling.solve(
+            conn, house_id, profession, start, target, mode=mode, max_overpay_pct=max_overpay_pct, baseline=baseline))
+    if "error" in out:
+        raise HTTPException(404, out["error"])
+    return out
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
