@@ -881,7 +881,7 @@ function showTooltip(e) {
   const sub = [d.quality, d.item_class, d.subclass].filter(Boolean).join(" • ");
   tooltipEl.innerHTML = `
     <div class="tt-head"><span class="tt-title">${esc(d.name)}</span><span class="tt-id">#${d.item_id}</span></div>
-    <div class="tt-type">${esc(sub || "WoW: Forever Item")}</div>
+    <div class="tt-type">${esc(sub || "WoW: Forever Item")}${d.item_source === "classic1x" ? " • unverified (from Classic data)" : ""}</div>
     <div class="tt-row"><span>Live AH (${esc(d.house_name)})</span><b>${fmtGold(d.latest.p5_copper)}</b></div>
     <div class="tt-row"><span>Available on AH</span><b>${d.latest.total_qty.toLocaleString()}</b></div>
     <div class="tt-row"><span>Avg Server Price (7D)</span><b class="ft-s-46">${fmtGold(d.avg_7d_copper)}</b></div>

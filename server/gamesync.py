@@ -184,7 +184,41 @@ def fetch_item(api: Bnet, iid: int):
     }
 
 
+# An item is known to be in WoW: Forever if Blizzard's Forever item list has it,
+# or it has ever been listed on a Forever auction house. A recipe whose output or
+# any reagent is neither is hidden (in_forever = false): these are mostly Season
+# of Discovery leftovers in Forever's profession tree.
+MARK_SQL = """
+WITH seen AS (
+    SELECT DISTINCT item_id FROM market.price_daily
+    UNION SELECT item_id FROM market.price_latest
+),
+known AS (
+    SELECT i.item_id FROM game.item i
+    WHERE coalesce(i.meta->>'source', 'forever') = 'forever' AND NOT coalesce((i.meta->>'missing')::boolean, false)
+    UNION SELECT item_id FROM seen
+),
+bad AS (
+    SELECT r.recipe_id FROM game.recipe r
+    WHERE (r.output_item_id IS NOT NULL AND r.output_item_id NOT IN (SELECT item_id FROM known))
+       OR EXISTS (SELECT 1 FROM game.recipe_reagent g
+                  WHERE g.recipe_id = r.recipe_id AND g.item_id NOT IN (SELECT item_id FROM known))
+)
+UPDATE game.recipe r SET in_forever = NOT (r.recipe_id IN (SELECT recipe_id FROM bad))
+WHERE r.in_forever IS DISTINCT FROM NOT (r.recipe_id IN (SELECT recipe_id FROM bad))
+"""
+
+
+def mark_forever_recipes(conn) -> int:
+    conn.execute(MARK_SQL)
+    return conn.execute("SELECT count(*) FROM game.recipe WHERE NOT in_forever").fetchone()[0]
+
+
 def main() -> int:
+    if "--mark-only" in sys.argv:
+        with psycopg.connect(DSN) as conn:
+            log(f"recipes hidden: {mark_forever_recipes(conn):,}")
+        return 0
     full = "--full" in sys.argv
     api = Bnet()
     t0 = time.monotonic()
@@ -257,8 +291,10 @@ def main() -> int:
                     cur.executemany(
                         "INSERT INTO game.recipe_reagent (recipe_id, item_id, qty) VALUES (%s, %s, %s)",
                         [(r["id"], iid, q) for r in recipes for iid, q in r["reagents"].items()])
+                hidden = mark_forever_recipes(conn)
                 conn.execute("UPDATE ops.job_run SET ended_at = now(), status = 'ok', rows = %s WHERE run_id = %s",
                              (len(items) + len(recipes), run_id))
+            log(f"recipes hidden (an item is neither in Forever's data nor ever seen on a Forever AH): {hidden:,}")
             log(f"done in {time.monotonic() - t0:.0f}s, {api.calls:,} API calls")
             return 0
         except Exception as e:
