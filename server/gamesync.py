@@ -150,14 +150,22 @@ def fetch_recipes(api: Bnet):
 def fetch_pattern_ids(api: Bnet) -> set:
     """Every recipe item (patterns, plans, formulas, schematics) in Forever's item
     list, so the leveling planner knows a recipe needs one even when none is on
-    the auction house."""
-    ids, page = set(), 1
-    while True:
-        js = api.get(f"/data/wow/search/item?item_class.id=9&orderby=id&_pageSize=1000&_page={page}") or {}
-        ids.update(r["data"]["id"] for r in js.get("results", []) if "data" in r)
-        if page >= int(js.get("pageCount") or 1):
-            break
-        page += 1
+    the auction house. Blizzard's search returns at most 1,000 results per query,
+    so it is asked in item-ID windows, and a full window is split in half."""
+    ids = set()
+
+    def window(lo, hi):
+        js = api.get(f"/data/wow/search/item?item_class.id=9&id=[{lo},{hi}]&orderby=id&_pageSize=1000") or {}
+        res = [r["data"]["id"] for r in js.get("results", []) if "data" in r]
+        if len(res) >= 1000 and hi > lo:
+            mid = (lo + hi) // 2
+            window(lo, mid)
+            window(mid + 1, hi)
+        else:
+            ids.update(res)
+
+    for lo in range(0, 400000, 25000):
+        window(lo, lo + 24999)
     return ids
 
 
