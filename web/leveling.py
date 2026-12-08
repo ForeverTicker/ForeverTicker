@@ -13,11 +13,14 @@ Same method as v1, on WoW: Forever data:
     shopping list with a max-buy price (baseline x (1 + overpay tolerance)).
 Craft costs come from the engine (calc.craft), never recalculated here.
 
+Crafted materials are reused: bolts, bars or leather made for skill-ups early
+feed later steps instead of being bought again, and a recipe whose output the
+profession uses later is valued as what that output would cost to buy.
+
 Modes:
-  flat     cost only
-  recover  cost minus what the crafted items return when sold to a vendor.
-           Only vendor sell-back is counted: AH resale needs sales-per-day
-           data, which arrives with the v2 addon.
+  flat     cost only; leftovers are listed with their value, not subtracted
+  recover  cost minus leftovers sold: on the AH for deep, steady markets
+           (confidence 0.9+, ~100+ listed, not Bind on Pickup), else to a vendor
 Left out, and said so in the warnings: cooldown recipes, recipes with no
 client skill data, recipes whose pattern exists but is not on this AH
 (a drop you would have to find), recipes not known to be in WoW: Forever.
@@ -26,6 +29,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections import defaultdict
 
 PATTERN_PREFIX = {
     "Alchemy": "Recipe: ", "Blacksmithing": "Plans: ", "Cooking": "Recipe: ", "Enchanting": "Formula: ",
@@ -33,6 +37,9 @@ PATTERN_PREFIX = {
 }
 
 
+AH_CUT = 0.05
+LIQUID_CONFIDENCE = 0.9  # a crafted item counts as easy to resell on the AH when its price is
+LIQUID_QTY = 100         # trustworthy and about 100+ are listed on average
 SWITCH_MARGIN = 1.10     # switch recipe only when it is over 10% cheaper per point...
 SWITCH_MIN_C = 50        # ...and saves at least 50 copper for that point
 
@@ -110,6 +117,27 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
                         (house_id,)).fetchone()[0]
     snapshot_age_min = int((time.time() - snap.timestamp()) // 60) if snap else None
 
+    out_ids = list({r[3] for r in recs if r[3]})
+    value = {}      # crafted item -> what one is worth to you
+    for iid, market, conf, avg_qty, vsell, binding in conn.execute("""
+            SELECT i.item_id, v.market_c, v.confidence, (v.inputs->>'avg_qty_72h')::numeric,
+                   i.vendor_sell_c, i.meta->>'binding'
+            FROM game.item i LEFT JOIN calc.item_value v ON v.house_id = %s AND v.item_id = i.item_id
+            WHERE i.item_id = ANY(%s)""", (house_id, out_ids)):
+        liquid = (market and conf is not None and conf >= LIQUID_CONFIDENCE and (avg_qty or 0) >= LIQUID_QTY
+                  and binding != "ON_ACQUIRE")
+        value[iid] = {"market": market or 0, "vendor": vsell or 0, "liquid": bool(liquid),
+                      "intermediate": iid in item_ids}
+
+    def resale(iid):
+        """(copper per item, how) if you sell a crafted item you don't need."""
+        v = value.get(iid)
+        if not v:
+            return 0, ""
+        if v["liquid"] and v["market"] * (1 - AH_CUT) > v["vendor"]:
+            return int(v["market"] * (1 - AH_CUT)), "AH"
+        return v["vendor"], "Vendor" if v["vendor"] else ""
+
     makes = {}      # intermediate item -> (reagents, avg yield) for expanding the shopping list
     for (rid, name, cat, out, ymin, ymax, learn, yellow, gray, is_cd, cost, mats, vsell, _src) in recs:
         if out and mats and not is_cd:
@@ -149,7 +177,16 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
                              "qty_per_craft": m["qty"], "live_c": unit, "base_c": b, "how": m["how"],
                              "source": {"buy": "AH", "vendor": "Vendor", "craft": "Crafted"}.get(m["how"], m["how"]),
                              "over_cap": spiked, "avail_qty": stock.get(m["item_id"], 0)})
-        recovery = int((vsell or 0) * avg_yield) if mode == "recover" else 0
+        # What one craft's output is worth when choosing recipes. A material this
+        # profession uses later replaces buying it, in either mode; anything else
+        # counts only in recover mode, as what it sells for.
+        ov = value.get(out) or {}
+        if ov.get("intermediate") and ov.get("market"):
+            recovery = int(ov["market"] * avg_yield)
+        elif mode == "recover" and out:
+            recovery = int(resale(out)[0] * avg_yield)
+        else:
+            recovery = 0
         usable.append({
             "recipe_id": rid, "name": name, "category": cat, "output_item_id": out, "yield_qty": avg_yield,
             "learn": learn, "yellow": yellow, "gray": gray,
@@ -219,9 +256,12 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
                        "is_spiked": spiked, "avail_qty": stock.get(item_id, 0)}
         shop[k]["qty_needed"] += qty
     total_live = total_raw = total_base = 0
+    inventory = defaultdict(float)      # crafted items on hand, from earlier brackets
+    made_in = defaultdict(list)         # item -> indices of brackets that made it
     for b in brackets:
         rec, n = b["rec"], max(1, math.ceil(b["raw"]))
         live, base_c = n * rec["live_craft_c"], n * rec["base_craft_c"]
+        reused = 0
         pat, pat_paid = rec["pattern"], 0
         if pat["live_c"] and rec["recipe_id"] not in paid_patterns:
             paid_patterns.add(rec["recipe_id"])
@@ -234,29 +274,63 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
                 "max_buy_c": int(round(pat["base_c"] * overpay_mult)),
                 "overpay_pct": round((pat["live_c"] - pat["base_c"]) / pat["base_c"] * 100, 1) if pat["base_c"] else 0.0,
                 "is_spiked": pat["live_c"] > pat["base_c"] * overpay_mult, "avail_qty": None}
-        recovered = int(n * rec["rec_unit_c"])
-        net = live - recovered
-        total_live += net
-        total_raw += live
-        total_base += base_c
         mats_out = []
         for m in rec["mats"]:
             need = n * m["qty_per_craft"]
-            mats_out.append({"item_id": m["item_id"], "name": m["name"], "qty": need, "source": m["source"],
-                             "unit_live_c": m["live_c"]})
-            add_to_shop(m["item_id"], m["how"], m["live_c"], need, 0)
+            use = min(inventory.get(m["item_id"], 0.0), need)
+            if use > 0:         # made earlier in this route: already paid for
+                inventory[m["item_id"]] -= use
+                reused += use * m["live_c"]
+                mats_out.append({"item_id": m["item_id"], "name": m["name"], "qty": math.ceil(use - 1e-9),
+                                 "source": "From earlier crafts", "unit_live_c": 0})
+            if need - use > 1e-9:
+                mats_out.append({"item_id": m["item_id"], "name": m["name"], "qty": math.ceil(need - use - 1e-9),
+                                 "source": m["source"], "unit_live_c": m["live_c"]})
+                add_to_shop(m["item_id"], m["how"], m["live_c"], need - use, 0)
+        live = max(0, int(round(live - reused)))
+        base_c = max(0, int(round(base_c - reused)))
+        if rec["output_item_id"]:
+            inventory[rec["output_item_id"]] += n * rec["yield_qty"]
+            made_in[rec["output_item_id"]].append(len(out_brackets))
+        total_raw += live
+        total_base += base_c
         out_brackets.append({
             "recipe_id": rec["recipe_id"], "item_id": rec["output_item_id"] or 0,
             "output_item_id": rec["output_item_id"] or 0, "name": rec["name"], "category": rec["category"],
             "from_skill": b["from"], "to_skill": b["to"], "est_crafts": n,
-            "est_raw_c": live, "est_recovery_c": recovered, "recovery_tag": "Vendor" if recovered else "",
-            "est_live_c": net, "est_base_c": base_c,
+            "est_raw_c": live, "est_recovery_c": 0, "recovery_tag": "", "reused_c": int(round(reused)),
+            "est_live_c": live, "est_base_c": base_c,
             "overpay_pct": round((live - base_c) / base_c * 100, 1) if base_c else 0.0,
             "over_cap": rec["over_cap"], "yield_qty": rec["yield_qty"],
             "pattern_source": pat["source"], "pattern_name": pat["name"], "pattern_item_id": pat["item_id"],
             "pattern_live_c": pat_paid, "mats": mats_out,
             "skill_colours": {"learn": rec["learn"], "yellow": rec["yellow"], "gray": rec["gray"]},
         })
+
+    # What's left over at the end. Recover mode credits it (AH for deep markets,
+    # otherwise vendor) to the brackets that made it, latest first.
+    leftovers = []
+    for iid, qty in inventory.items():
+        whole = int(qty + 1e-9)
+        if whole <= 0:
+            continue
+        unit, how = resale(iid)
+        leftovers.append({"item_id": iid, "name": next((b["name"] for b in out_brackets if b["output_item_id"] == iid), str(iid)),
+                          "qty": whole, "unit_c": unit, "how": how, "value_c": unit * whole})
+        if mode == "recover" and unit:
+            left = whole
+            for idx in reversed(made_in[iid]):
+                ob = out_brackets[idx]
+                take = min(left, int(ob["est_crafts"] * ob["yield_qty"]))
+                ob["est_recovery_c"] += take * unit
+                ob["recovery_tag"] = how
+                left -= take
+                if left <= 0:
+                    break
+    for ob in out_brackets:
+        ob["est_live_c"] = ob["est_raw_c"] - ob["est_recovery_c"]
+        total_live += ob["est_live_c"]
+    leftovers.sort(key=lambda x: -x["value_c"])
 
     shopping = sorted(shop.values(), key=lambda x: (0 if "Pattern" in x["source"] else 1, -(x["unit_live_c"] * x["qty_needed"])))
     for m in shopping:
@@ -291,10 +365,21 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
         warnings.append({"code": "RECIPES_SKIPPED", "severity": "info",
                          "message": f"Left out: {no_skill} recipes with no skill data, {no_price} with a reagent "
                                     "that has no usable price on this realm."})
+    if any(b["reused_c"] for b in out_brackets):
+        warnings.append({"code": "REUSED_CRAFTS", "severity": "info",
+                         "message": "Materials you craft along the way (bolts, bars, leather) are used in later steps "
+                                    "instead of being bought or made again."})
+    if leftovers:
+        top = ", ".join(f"{l['qty']}x {l['name']}" for l in leftovers[:3])
+        worth = sum(l["value_c"] for l in leftovers)
+        warnings.append({"code": "LEFTOVERS", "severity": "info",
+                         "message": f"You'll finish holding {top}" + (" and more" if len(leftovers) > 3 else "")
+                                    + f", worth about {worth // 10000}g {worth // 100 % 100}s if sold"
+                                    + (" (credited above)." if mode == "recover" else " (not taken off the flat total).")})
     if mode == "recover":
-        warnings.append({"code": "RECOVER_VENDOR_ONLY", "severity": "info",
-                         "message": "Recover mode counts only vendor sell-back. AH resale needs sales-per-day data, "
-                                    "which arrives with the v2 addon."})
+        warnings.append({"code": "RECOVER_RULES", "severity": "info",
+                         "message": "Recover mode sells leftovers on the AH only for deep, steady markets; everything "
+                                    "else at vendor price. Fuller AH resale needs sales-per-day data from the v2 addon."})
     if snapshot_age_min is None or snapshot_age_min > 75:
         warnings.append({"code": "STALE_SYNC", "severity": "warning",
                          "message": "No recent AH snapshot for this realm." if snapshot_age_min is None else
@@ -324,5 +409,5 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
         "roi_pct": round((recovered_total - total_raw) / total_raw * 100, 1) if total_raw else 0.0,
         "route_overpay_pct": route_overpay, "warnings": warnings,
         "brackets": out_brackets, "shopping_list": shopping, "uncovered_skills": len(gaps),
-        "excluded_cooldowns": sorted(set(cooldowns)),
+        "excluded_cooldowns": sorted(set(cooldowns)), "leftovers": leftovers,
     }
