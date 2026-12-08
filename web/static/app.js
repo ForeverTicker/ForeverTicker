@@ -1079,9 +1079,9 @@ async function loadLeveling() {
         ? ` data-pattern-id="${Number(b.pattern_item_id || 0)}" data-pattern-name="${encodeURIComponent(b.pattern_name || "")}" title="Open ${String(b.pattern_name || "pattern").replace(/"/g, "&quot;")} in the terminal"`
         : "";
       if (b.pattern_source === "AH") {
-        srcBadge = ` <span${patAttrs} class="ft-s-75">AH Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+        srcBadge = ` <span${patAttrs} class="ft-s-75">AH Pattern (${fmtGold(b.pattern_price_c || b.pattern_live_c)})</span>`;
       } else if (b.pattern_source === "Vendor") {
-        srcBadge = ` <span${patAttrs} class="ft-s-76">Vendor Pattern (${fmtGold(b.pattern_live_c)})</span>`;
+        srcBadge = ` <span${patAttrs} class="ft-s-76">Vendor Pattern (${b.pattern_price_known === false ? "price unknown" : fmtGold(b.pattern_price_c || b.pattern_live_c)})</span>`;
       }
       else if (b.pattern_source === "Trainer?") {
         srcBadge = ' <span class="ft-s-74" title="Assumed to be taught by your trainer; not confirmed yet in WoW Forever">Trainer?</span>';

@@ -373,7 +373,8 @@ def leveling_route(house_id: int, profession: str, start: int = Query(1, ge=1, l
     baseline = "region" if baseline == "region" else "realm"
     with db() as conn:
         key = ("lvl", house_id, profession, start, target, mode, max_overpay_pct, baseline)
-        out = cached(key, engine_version(conn), lambda: leveling.solve(
+        version = engine_version(conn) + "|" + leveling.data_version(conn)
+        out = cached(key, version, lambda: leveling.solve(
             conn, house_id, profession, start, target, mode=mode, max_overpay_pct=max_overpay_pct, baseline=baseline))
     if "error" in out:
         raise HTTPException(404, out["error"])

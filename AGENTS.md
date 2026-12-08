@@ -25,4 +25,5 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 5. **What Blizzard doesn't publish comes from WoW: Forever players, never guessed:** skill-up colours, trainer costs, vendor prices, disenchant odds, cooldowns, AH rules. Values from research are stored as unconfirmed until observed.
 6. **Never guess a number.** If a reagent has no usable price, skip the craft. If a change can't be measured yet (7-day change before 7 days of data), it is NULL.
 7. **Craft math lives in `server/engine.py` only.** A crafter only makes intermediates with their own profession; cooldown recipes never supply reagents in bulk.
-8. Commit to `v2` (or a branch off it); `main` changes go through pull requests.
+8. Run `python -m pytest -q tests` before pushing. Leveling logic is tested through `leveling.plan()` (pure, no database).
+9. Commit to `v2` (or a branch off it); `main` changes go through pull requests.

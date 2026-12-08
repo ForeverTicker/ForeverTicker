@@ -18,7 +18,9 @@ so it is not the trainer's requirement. Until the addon sees trainers:
   * a MinSkillLineRank above 1 is used as is,
   * everything else is learned at its yellow level (conservative: no orange
     window, so routes may read a little more expensive than reality).
-Rows dropped: NumSkillUps 0 (never gives a point), gray <= yellow, and skill
+A learn level already set from Warcraft Wiki or seen in game is kept. Several
+recipes with one name (ranks, remakes) are paired with the client's curves in
+order when both sides have the same count. Rows dropped: NumSkillUps 0 (never gives a point), gray <= yellow, and skill
 lines other than the eight crafting professions. Curves a player confirmed in
 game (skill_source 'observed') are never overwritten.
 """
@@ -78,20 +80,30 @@ def main() -> int:
 
     with psycopg.connect(DSN) as conn:
         recipes = conn.execute(
-            "SELECT recipe_id, profession_id, name, skill_source FROM game.recipe").fetchall()
-        matched, missing, kept_observed, ambiguous = [], [], 0, 0
+            "SELECT recipe_id, profession_id, name, skill_source FROM game.recipe ORDER BY recipe_id").fetchall()
+        by_name = defaultdict(list)
         for rid, prof, name, src in recipes:
-            options = curves.get((prof, name.lower()))
+            by_name[(prof, name.lower())].append((rid, src))
+        matched, missing, kept_observed, paired, ambiguous = [], [], 0, 0, 0
+        for key, group in by_name.items():
+            options = sorted(set(curves.get(key, [])), key=lambda o: (o[1], o[3]))
             if not options:
-                missing.append((prof, name))
+                missing.extend((key[0], key[1]) for _ in group)
                 continue
-            if src == "observed":
-                kept_observed += 1
-                continue
-            if len(set(options)) > 1:
-                ambiguous += 1
-            # Several client rows with one name (ranks or duplicates): take the lowest yellow.
-            matched.append((rid,) + min(options, key=lambda o: (o[1], o[3])))
+            if len(group) > 1 and len(options) == len(group):
+                # Same name, same count on both sides (ranks or remakes): pair them in
+                # order, oldest recipe with the lowest curve.
+                pairs = list(zip(group, options))
+                paired += len(group)
+            else:
+                if len(options) > 1:
+                    ambiguous += len(group)
+                pairs = [(g, options[0]) for g in group]
+            for (rid, src), curve in pairs:
+                if src == "observed":
+                    kept_observed += 1
+                    continue
+                matched.append((rid,) + curve)
         per_prof = defaultdict(lambda: [0, 0])
         for rid, prof, name, src in recipes:
             per_prof[prof][1] += 1
@@ -99,8 +111,8 @@ def main() -> int:
         for m in matched:
             per_prof[prof_of[m[0]]][0] += 1
         pname = dict(conn.execute("SELECT profession_id, name FROM game.profession").fetchall())
-        print(f"recipes matched: {len(matched):,} of {len(recipes):,}"
-              f" (kept player-confirmed: {kept_observed}, name used by several client rows: {ambiguous})")
+        print(f"recipes matched: {len(matched):,} of {len(recipes):,} (kept player-confirmed: {kept_observed}, "
+              f"same-name recipes paired in order: {paired}, same name but counts differ, lowest curve used: {ambiguous})")
         for prof, (m, t) in sorted(per_prof.items(), key=lambda kv: pname.get(kv[0], "")):
             print(f"  {pname.get(prof, prof):15} {m:4} of {t:4}")
         if missing:
@@ -113,7 +125,9 @@ def main() -> int:
             return 0
         with conn.transaction():
             conn.cursor().executemany(
-                "UPDATE game.recipe SET skill_learn = %s, skill_yellow = %s, skill_green = %s, skill_gray = %s, "
+                # A learn level from the wiki or seen in game is better than the client's, so keep it.
+                "UPDATE game.recipe SET skill_learn = CASE WHEN learn_source IS NULL THEN %s ELSE skill_learn END, "
+                "skill_yellow = %s, skill_green = %s, skill_gray = %s, "
                 "skill_source = 'client_export' WHERE recipe_id = %s AND skill_source IS DISTINCT FROM 'observed'",
                 [(l, y, g, gr, rid) for rid, l, y, g, gr in matched])
         print(f"written: {len(matched):,} recipes")

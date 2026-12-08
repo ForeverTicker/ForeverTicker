@@ -120,24 +120,32 @@ def main() -> int:
                 report.append(f"  {prof:15} no page found ({', '.join(titles)})")
                 continue
             wiki = rows_from(html)
-            recipes = defaultdict(list)
-            for rid, name, learn_src in conn.execute(
-                    "SELECT recipe_id, lower(name), learn_source FROM game.recipe WHERE profession_id = %s",
-                    (prof_ids.get(prof),)):
-                recipes[name].append((rid, learn_src))
-            matched, by_src = 0, defaultdict(int)
-            seen = set()
+            wiki_by_name = defaultdict(list)
             for name, skill, src in wiki:
-                key = name.lower()
-                if key in seen:
+                if (skill, src) not in wiki_by_name[name.lower()]:
+                    wiki_by_name[name.lower()].append((skill, src))
+            recipes = defaultdict(list)
+            for rid, name, learn_src, yellow in conn.execute(
+                    "SELECT recipe_id, lower(name), learn_source, skill_yellow FROM game.recipe "
+                    "WHERE profession_id = %s ORDER BY recipe_id", (prof_ids.get(prof),)):
+                recipes[name].append((rid, learn_src, yellow))
+            matched, by_src = 0, defaultdict(int)
+            for key, rows in wiki_by_name.items():
+                group = recipes.get(key, [])
+                if not group:
                     continue
-                seen.add(key)
-                for rid, learn_src in recipes.get(key, []):
+                rows = sorted(rows)
+                # Same name more than once (Crimson Silk Robe at 170 and 205): the lower
+                # learn level goes to the recipe that turns yellow earlier.
+                group = sorted(group, key=lambda g: (g[2] is None, g[2] or 0, g[0]))
+                for i, (rid, learn_src, _) in enumerate(group):
                     if learn_src == "observed":
                         continue
+                    skill, src = rows[min(i, len(rows) - 1)]
                     updates.append((src, skill, rid))
                     matched += 1
                     by_src[src] += 1
+            seen = wiki_by_name
             report.append(f"  {prof:15} {len(seen):4} on the wiki, {matched:4} matched  "
                           + ", ".join(f"{k} {v}" for k, v in sorted(by_src.items())) + f"   ({used})")
         print("recipe sources from Warcraft Wiki (CC BY-SA 4.0):")
