@@ -11,12 +11,12 @@ LINEN, BOLT, THREAD, SHIRT, VEST, RUNE, RBOLT, RBAG, PAT = 2589, 2996, 2320, 257
 
 
 def item(name, market=None, listed=500, conf=1.0, vendor_sell=0, avg_qty=500, troll=False, bop=False, base=None,
-         latest="market", avg7="market"):
+         latest="market", avg7="market", region=None):
     latest = market if latest == "market" else latest
     avg7 = market if avg7 == "market" else avg7
     return {"name": name, "vendor_sell": vendor_sell, "bop": bop, "market": market, "confidence": conf,
             "troll": troll, "avg_qty": avg_qty, "listed": listed, "base": base,
-            "latest": latest if listed else None, "avg7": avg7}
+            "latest": latest if listed else None, "avg7": avg7, "region": region}
 
 
 def recipe(rid, name, out, learn, yellow, gray, cost, mats, yld=1, src="trainer", cooldown=False):
@@ -141,14 +141,18 @@ def test_troll_priced_pattern_is_not_used():
     assert all(b["name"] != "White Linen Shirt" for b in r["brackets"])
 
 
-@pytest.mark.parametrize("latest,avg7,ok", [
-    (990, 900, True),       # exactly +10%: allowed
-    (991, 900, False),      # over +10%: skipped
-    (500, 900, True),       # a deal: allowed
-    (900, None, False),     # no 7-day history: can't judge, skipped
+@pytest.mark.parametrize("latest,avg7,region,ok", [
+    (990, 900, None, True),       # exactly +10%: allowed
+    (991, 900, None, False),      # over +10%: skipped
+    (500, 900, None, True),       # a deal: allowed
+    (1050, None, 1000, True),     # no history here: judged against the region average
+    (1101, None, 1000, False),    # ...and skipped when over it by more than 10%
+    (900, None, None, False),     # no history anywhere: can't judge, skipped
+    (990, 900, 5000, True),       # realm history wins over the region average
+    (1000, 900, 5000, False),
 ])
-def test_ah_pattern_within_10_percent_of_7_day_average(latest, avg7, ok):
-    it = item("Pattern", 900, listed=1, latest=latest, avg7=avg7)
+def test_ah_pattern_within_10_percent_of_fair_price(latest, avg7, region, ok):
+    it = item("Pattern", 900, listed=1, latest=latest, avg7=avg7, region=region)
     assert (L.pattern_ah_price(it) is not None) == ok
     if ok:
         assert L.pattern_ah_price(it) == latest
@@ -270,3 +274,19 @@ def test_wiki_table_reader():
             '<tr><td>Odd</td><td>?</td><td></td><td>NEW</td><td>?</td></tr></table>'
             '<table><tr><th>Other</th></tr><tr><td>x</td></tr></table>')
     assert W.rows_from(html) == [("Gray Woolen Shirt", 80, "trainer"), ("Flame Sash", 85, "vendor")]
+
+
+def test_skipped_recipe_is_left_out_and_route_recalculated():
+    d = tailoring()
+    d["recipes"][0]["gray"] = 40
+    before = L.plan(d, 1, 80)
+    assert any(b["recipe_id"] == 2 for b in before["brackets"])
+    after = L.plan(d, 1, 80, skip={2})
+    assert all(b["recipe_id"] != 2 for b in after["brackets"])
+    assert after["skipped_by_you"] == [{"recipe_id": 2, "name": "White Linen Shirt"}]
+    assert any(w["code"] == "SKIPPED_BY_YOU" for w in after["warnings"])
+    # bolts cover 1-40 and the vest 50-80, but 40-50 had only the shirt: the route
+    # must report that gap instead of pretending it's covered
+    assert before["uncovered_skills"] == 0
+    assert after["uncovered_skills"] == 10
+    assert any(w["code"] == "ROUTE_GAP" and "first at 40" in w["message"] for w in after["warnings"])

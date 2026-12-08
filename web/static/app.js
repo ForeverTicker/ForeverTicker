@@ -981,6 +981,16 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
   if (location.hash === "#addon") openModal();
 })();
 
+// Recipes the player chose to skip, per profession. Kept in this browser only.
+const LVL_SKIP_KEY = "ft_lvl_skip_v2";
+function lvlSkipMap() { try { const m = JSON.parse(localStorage.getItem(LVL_SKIP_KEY) || "{}"); return (m && typeof m === "object") ? m : {}; } catch { return {}; } }
+function lvlSkips(prof) { const ids = lvlSkipMap()[prof]; return Array.isArray(ids) ? ids.filter(n => Number.isInteger(n)).slice(0, 200) : []; }
+function lvlSetSkip(prof, id, on) {
+  const m = lvlSkipMap(); const cur = new Set(lvlSkips(prof));
+  if (on) cur.add(id); else cur.delete(id);
+  m[prof] = [...cur];
+  try { localStorage.setItem(LVL_SKIP_KEY, JSON.stringify(m)); } catch {}
+}
 async function loadLeveling() {
   const hid = document.getElementById("house").value;
   const prof = document.getElementById("lvlProf").value;
@@ -991,7 +1001,8 @@ async function loadLeveling() {
   const mode = document.getElementById("lvlMode")?.value || "cheapest";
   document.getElementById("lvlOverpayVal").textContent = `+${overpay}%`;
 
-  const url = `/api/leveling/${hid}/${encodeURIComponent(prof)}?start=${start}&target=${target}&max_overpay_pct=${overpay}&baseline=${baseline}&mode=${mode}`;
+  const skips = lvlSkips(prof);
+  const url = `/api/leveling/${hid}/${encodeURIComponent(prof)}?start=${start}&target=${target}&max_overpay_pct=${overpay}&baseline=${baseline}&mode=${mode}&skip=${skips.join(",")}`;
   try {
     const res = await fetch(url);
     const d = await res.json();
@@ -1019,6 +1030,23 @@ async function loadLeveling() {
     document.getElementById("lvlSnapAge").textContent = d.snapshot_age_min != null ? `${d.snapshot_age_min}m ago` : "N/A";
 
     const wBox = document.getElementById("lvlWarnings");
+    let skipBar = document.getElementById("lvlSkippedBar");
+    const wBox0 = document.getElementById("lvlWarnings");
+    if (!skipBar && wBox0 && wBox0.parentNode) {
+      skipBar = document.createElement("div");
+      skipBar.id = "lvlSkippedBar";
+      skipBar.className = "lvl-skipped-bar";
+      wBox0.parentNode.insertBefore(skipBar, wBox0);
+    }
+    if (skipBar) {
+      const sk = d.skipped_by_you || [];
+      skipBar.innerHTML = sk.length ? `<span class="lvl-skipped-label">Skipped by you:</span>` + sk.map(x =>
+        `<button type="button" class="lvl-restore" data-restore-id="${Number(x.recipe_id)}" title="Put this recipe back and recalculate">${esc(x.name)} ✕</button>`).join("") : "";
+      skipBar.querySelectorAll("[data-restore-id]").forEach(btn => btn.addEventListener("click", () => {
+        lvlSetSkip(prof, Number(btn.dataset.restoreId), false);
+        loadLeveling();
+      }));
+    }
     let riskBar = document.getElementById("lvlSmartRiskBar");
     if (!riskBar && wBox && wBox.parentNode) {
       riskBar = document.createElement("div");
@@ -1092,7 +1120,7 @@ async function loadLeveling() {
       }
       return `<tr class="click-row" data-bracket-idx="${idx}" data-item-id="${craftId}" data-item-name="${encodeURIComponent(b.name || "")}">
         <td><b>${b.from_skill} → ${b.to_skill}</b></td>
-        <td><b class="ft-s-72">${esc(b.name)}</b>${srcBadge}${badge}</td>
+        <td><b class="ft-s-72">${esc(b.name)}</b>${srcBadge}${badge} <button type="button" class="lvl-skip" data-skip-id="${Number(b.recipe_id)}" title="Leave this recipe out (for example, the pattern isn't in stock) and recalculate the route">Skip</button></td>
         <td>~${b.est_crafts}x</td>
         <td>${mode === "smart" && b.est_raw_c != null ? `<div class="ft-s-77">Buy-In: ${fmtGold(b.est_raw_c)}</div>` : ""}${b.est_live_c < 0 ? `<span class="ft-s-64">+${fmtGold(-b.est_live_c)} profit</span>` : fmtGold(b.est_live_c)}${b.est_recovery_c ? ` <span class="ft-s-78">(-${fmtGold(b.est_recovery_c)} ${esc(b.recovery_tag || "")})</span>` : ""}</td>
         <td class="ft-s-79">${mats}</td>
@@ -1101,6 +1129,14 @@ async function loadLeveling() {
 
     lvlBracketsEl.querySelectorAll("tr[data-bracket-idx]").forEach(tr => {
       tr.addEventListener("click", (ev) => {
+        const sk = ev.target.closest("[data-skip-id]");
+        if (sk) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          lvlSetSkip(document.getElementById("lvlProf").value, Number(sk.dataset.skipId), true);
+          loadLeveling();
+          return;
+        }
         if (window.getSelection && String(window.getSelection()).length) return; // allow copying text without navigating
         const link = ev.target.closest("a[data-mat-name]");
         if (link) {

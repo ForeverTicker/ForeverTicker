@@ -432,3 +432,11 @@
 
 .trending-rank.up { color: #22c55e; }
 .trending-rank.down { color: #ef4444; }
+
+.lvl-skip { margin-left: 6px; padding: 1px 7px; font-size: 0.68rem; border-radius: 6px; border: 1px solid rgba(148,163,184,0.35); background: transparent; color: inherit; opacity: 0.7; cursor: pointer; }
+.lvl-skip:hover { opacity: 1; border-color: #f87171; color: #f87171; }
+.lvl-skipped-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.lvl-skipped-bar:empty { display: none; }
+.lvl-skipped-label { font-size: 0.75rem; opacity: 0.75; }
+.lvl-restore { padding: 2px 8px; font-size: 0.72rem; border-radius: 999px; border: 1px solid rgba(248,113,113,0.5); background: rgba(248,113,113,0.08); color: inherit; cursor: pointer; }
+.lvl-restore:hover { background: rgba(248,113,113,0.2); }

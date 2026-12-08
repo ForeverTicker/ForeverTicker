@@ -366,16 +366,19 @@ def movers(house_id: int = 110, limit: int = Query(15, ge=1, le=25)):
 @app.get("/api/leveling/{house_id}/{profession}")
 def leveling_route(house_id: int, profession: str, start: int = Query(1, ge=1, le=299),
                    target: int = Query(300, ge=2, le=300), mode: str = "cheapest",
-                   max_overpay_pct: float = Query(25.0, ge=0, le=200), baseline: str = "realm"):
+                   max_overpay_pct: float = Query(25.0, ge=0, le=200), baseline: str = "realm",
+                   skip: str = Query("", max_length=2000)):
     check_house(house_id)
     if target <= start:
         raise HTTPException(400, "Target must be above start.")
     baseline = "region" if baseline == "region" else "realm"
+    skips = frozenset(int(x) for x in skip.split(",")[:200] if x.strip().isdigit())
     with db() as conn:
-        key = ("lvl", house_id, profession, start, target, mode, max_overpay_pct, baseline)
+        key = ("lvl", house_id, profession, start, target, mode, max_overpay_pct, baseline, skips)
         version = engine_version(conn) + "|" + leveling.data_version(conn)
         out = cached(key, version, lambda: leveling.solve(
-            conn, house_id, profession, start, target, mode=mode, max_overpay_pct=max_overpay_pct, baseline=baseline))
+            conn, house_id, profession, start, target, mode=mode, max_overpay_pct=max_overpay_pct, baseline=baseline,
+            skip=skips))
     if "error" in out:
         raise HTTPException(404, out["error"])
     return out

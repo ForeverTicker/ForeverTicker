@@ -11,8 +11,10 @@ How a route is planned
     charged once. The route stays on its current recipe unless another is over
     10% cheaper for the point and saves 50c+, so there are fewer to learn.
   * An AH pattern counts only if it is listed in the latest data drop at no
-    more than 10% over its rolling 7-day average; otherwise the route takes
-    whatever is cheaper.
+    more than 10% over its rolling 7-day average (or, with no history on this
+    realm, the region average); otherwise the route takes whatever is cheaper.
+  * Recipes the player skips (a vendor pattern that's often out of stock, say)
+    are left out and the route is planned without them.
   * Craft costs come from the engine (calc.craft). A material the engine would
     craft is only crafted once the route's skill reaches its recipe's learn
     level; before that it is bought (or the recipe waits).
@@ -95,14 +97,14 @@ def load(conn, house_id: int, profession: str, baseline: str = "realm") -> dict 
             "SELECT item_id, name, vendor_sell_c, meta->>'binding' FROM game.item WHERE item_id = ANY(%s)", (ids,)):
         items[iid] = {"name": iname, "vendor_sell": vsell or 0, "bop": binding == "ON_ACQUIRE",
                       "market": None, "confidence": 0.0, "troll": False, "avg_qty": 0.0, "listed": 0, "base": None,
-                      "latest": None, "avg7": None}
+                      "latest": None, "avg7": None, "region": None}
     for iid, market, conf, avg_qty, troll, region in conn.execute("""
             SELECT item_id, market_c, confidence, (inputs->>'avg_qty_72h')::numeric,
                    coalesce(inputs->'flags' ? 'far_above_region', false), region_c
             FROM calc.item_value WHERE house_id = %s AND item_id = ANY(%s)""", (house_id, ids)):
         if iid in items:
             items[iid].update(market=market, confidence=float(conf or 0), avg_qty=float(avg_qty or 0),
-                              troll=bool(troll), base=region if baseline == "region" else None)
+                              troll=bool(troll), region=region, base=region if baseline == "region" else None)
     for iid, avg7 in conn.execute(
             "SELECT item_id, avg_7d_c FROM calc.item_trend WHERE house_id = %s AND item_id = ANY(%s)",
             (house_id, ids)):
@@ -130,11 +132,13 @@ def data_version(conn) -> str:
 
 
 def solve(conn, house_id: int, profession: str, start: int, target: int, mode: str = "flat",
-          max_overpay_pct: float = 25.0, baseline: str = "realm", rng_buffer_pct: float = 15.0) -> dict:
+          max_overpay_pct: float = 25.0, baseline: str = "realm", rng_buffer_pct: float = 15.0,
+          skip: set | None = None) -> dict:
     data = load(conn, house_id, profession, baseline)
     if data is None:
         return {"error": f"Unknown profession {profession}"}
-    out = plan(data, start, target, mode=mode, max_overpay_pct=max_overpay_pct, rng_buffer_pct=rng_buffer_pct)
+    out = plan(data, start, target, mode=mode, max_overpay_pct=max_overpay_pct, rng_buffer_pct=rng_buffer_pct,
+               skip=skip)
     out.update(house_id=house_id, profession=profession, baseline=baseline)
     return out
 
@@ -160,13 +164,22 @@ def resale(item: dict | None) -> tuple[int, str]:
     return (item["vendor_sell"], "Vendor") if item["vendor_sell"] else (0, "")
 
 
+def pattern_reference(it: dict | None) -> int | None:
+    """The fair price a pattern is judged against: its rolling 7-day average on
+    this realm, or, with no history here, the region-wide average."""
+    if not it:
+        return None
+    return it.get("avg7") or it.get("region") or None
+
+
 def pattern_ah_price(it: dict | None) -> int | None:
     """A pattern's AH price if it can be bought now at a fair price: listed in the
-    latest data drop, at most 10% over its rolling 7-day average (cheaper is fine).
-    No 7-day history means no way to judge the price, so it doesn't count."""
-    if not it or not it.get("listed") or not it.get("latest") or not it.get("avg7"):
+    latest data drop, at most 10% over its reference price (cheaper is fine).
+    With neither a 7-day average nor a region average, it doesn't count."""
+    ref = pattern_reference(it)
+    if not it or not it.get("listed") or not it.get("latest") or not ref:
         return None
-    if it["latest"] > it["avg7"] * (1 + PATTERN_MAX_OVER_7D):
+    if it["latest"] > ref * (1 + PATTERN_MAX_OVER_7D):
         return None
     return int(it["latest"])
 
@@ -176,7 +189,7 @@ def pattern_source(rec: dict, pat: dict | None, items: dict) -> dict | None:
     realm right now (a drop or quest pattern with nothing listed)."""
     it = items.get(pat["item_id"]) if pat else None
     ah_c = pattern_ah_price(it)
-    base = lambda c: (it.get("avg7") if it else None) or c
+    base = lambda c: pattern_reference(it) or c
     src = rec["learned_from"]
     if src == "trainer":
         return {"source": "Trainer", "item_id": None, "name": None, "live_c": 0, "base_c": 0, "price_known": True}
@@ -196,7 +209,7 @@ def pattern_source(rec: dict, pat: dict | None, items: dict) -> dict | None:
     return {"source": "Trainer?", "item_id": None, "name": None, "live_c": 0, "base_c": 0, "price_known": True}
 
 
-def _prepare(data: dict, start: int, target: int):
+def _prepare(data: dict, start: int, target: int, skip: set):
     items, recs = data["items"], data["recipes"]
     # Who makes what, for crafting materials along the way (never cooldown recipes).
     makers = {}
@@ -207,8 +220,11 @@ def _prepare(data: dict, start: int, target: int):
             if cur is None or unit < cur["unit"]:
                 makers[r["out"]] = {"unit": unit, "learn": r["learn"] if r["learn"] is not None else 0,
                                     "mats": r["mats"], "yield": r["yield"]}
-    usable, skipped = [], {"no_skill": 0, "no_price": 0, "drop": [], "cooldown": []}
+    usable, skipped = [], {"no_skill": 0, "no_price": 0, "drop": [], "cooldown": [], "by_you": []}
     for r in recs:
+        if r["id"] in skip:
+            skipped["by_you"].append({"recipe_id": r["id"], "name": r["name"]})
+            continue
         if r["learn"] is None or r["yellow"] is None or r["gray"] is None:
             skipped["no_skill"] += 1
             continue
@@ -315,12 +331,12 @@ def _demand(steps, intermediates):
 
 
 def plan(data: dict, start: int, target: int, mode: str = "flat", max_overpay_pct: float = 25.0,
-         rng_buffer_pct: float = 15.0) -> dict:
+         rng_buffer_pct: float = 15.0, skip: set | None = None) -> dict:
     mode = "recover" if mode in ("recover", "smart") else "flat"
     overpay_mult = 1 + max_overpay_pct / 100.0
     rng_mult = 1 + rng_buffer_pct / 100.0
     items = data["items"]
-    usable, makers, skipped = _prepare(data, start, target)
+    usable, makers, skipped = _prepare(data, start, target, set(skip or ()))
 
     # Route, then what it consumes, then route again with credit capped at that.
     # A material this profession both makes and uses, valued at what the route
@@ -473,6 +489,7 @@ def plan(data: dict, start: int, target: int, mode: str = "flat", max_overpay_pc
         "route_overpay_pct": round((total_raw - total_base) / total_base * 100, 1) if total_base else 0.0,
         "warnings": warnings, "brackets": out_brackets, "shopping_list": shopping,
         "uncovered_skills": len(gaps), "excluded_cooldowns": sorted(set(skipped["cooldown"])), "leftovers": leftovers,
+        "skipped_by_you": sorted(skipped["by_you"], key=lambda x: x["name"]),
     }
 
 
@@ -495,9 +512,12 @@ def _warnings(mode, gaps, brackets, skipped, leftovers, shopping, age, total_raw
             + (f" Price unknown for: {', '.join(sorted(set(unknown))[:3])}." if unknown else ""))
     add("DATA_SOURCES", "info", "Skill colours come from the WoW: Forever client; learn levels and pattern sources "
                                 "from Warcraft Wiki (CC BY-SA 4.0). Training fees aren't tracked yet.")
+    if skipped["by_you"]:
+        add("SKIPPED_BY_YOU", "info", f"{len(skipped['by_you'])} recipe(s) you skipped are left out of this route.")
     if skipped["drop"]:
         add("DROP_PATTERNS_SKIPPED", "info", f"{len(skipped['drop'])} recipes need a drop or quest pattern that "
-                                             "isn't listed in the latest AH data within 10% of its 7-day average, "
+                                             "isn't listed in the latest AH data within 10% of its fair price "
+                                             "(7-day average, or the region average when it has no history here), "
                                              "and were left out.")
     if skipped["cooldown"]:
         add("COOLDOWNS_EXCLUDED", "info",
