@@ -45,6 +45,26 @@ def skill_up_chance(skill: int, learn: int, yellow: int, gray: int) -> float:
     return (gray - skill) / float(gray - yellow)
 
 
+def pattern_source(learned_from: str, pat, base: dict):
+    """How a recipe is learned, and what it costs. None = not obtainable here
+    (a drop or quest pattern that isn't on this auction house).
+    pat = (item_id, name, market_c on this AH, vendor price from Blizzard) or None."""
+    on_ah = bool(pat and pat[2])
+    if learned_from == "trainer":
+        return {"source": "Trainer", "item_id": None, "name": None, "live_c": 0, "base_c": 0}
+    if learned_from == "vendor":
+        vendor_c = pat[3] if pat else None
+        if on_ah and (not vendor_c or pat[2] < vendor_c):
+            return {"source": "AH", "item_id": pat[0], "name": pat[1], "live_c": pat[2], "base_c": base.get(pat[0]) or pat[2]}
+        return {"source": "Vendor", "item_id": pat[0] if pat else None, "name": pat[1] if pat else None,
+                "live_c": vendor_c or 0, "base_c": vendor_c or 0}
+    if on_ah:
+        return {"source": "AH", "item_id": pat[0], "name": pat[1], "live_c": pat[2], "base_c": base.get(pat[0]) or pat[2]}
+    if learned_from in ("drop", "quest") or pat:
+        return None
+    return {"source": "Trainer?", "item_id": None, "name": None, "live_c": 0, "base_c": 0}
+
+
 def solve(conn, house_id: int, profession: str, start: int, target: int, mode: str = "flat",
           max_overpay_pct: float = 25.0, baseline: str = "realm", rng_buffer_pct: float = 15.0) -> dict:
     mode = "recover" if mode in ("recover", "smart") else "flat"
@@ -59,7 +79,7 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
     recs = conn.execute("""
         SELECT r.recipe_id, r.name, r.category, r.output_item_id, r.yield_min, r.yield_max,
                r.skill_learn, r.skill_yellow, r.skill_gray, r.cooldown OR r.name LIKE 'Transmute%%',
-               c.cost_c, c.mats, o.vendor_sell_c
+               c.cost_c, c.mats, o.vendor_sell_c, coalesce(r.learned_from, 'unknown')
         FROM game.recipe r
         LEFT JOIN calc.craft c ON c.house_id = %s AND c.recipe_id = r.recipe_id
         LEFT JOIN game.item o ON o.item_id = r.output_item_id
@@ -81,23 +101,23 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
             (house_id, list(item_ids))) if b}
     prefix = PATTERN_PREFIX.get(profession, "Pattern: ")
     patterns = {}
-    for iid, name, market in conn.execute("""
-            SELECT i.item_id, i.name, v.market_c FROM game.item i
+    for iid, name, market, vendor_c in conn.execute("""
+            SELECT i.item_id, i.name, v.market_c, (i.meta->>'purchase_price_c')::bigint FROM game.item i
             LEFT JOIN calc.item_value v ON v.house_id = %s AND v.item_id = i.item_id
             WHERE i.class_id = 9 AND i.name LIKE %s""", (house_id, prefix + "%")):
-        patterns[name[len(prefix):].lower()] = (iid, name, market)
+        patterns[name[len(prefix):].lower()] = (iid, name, market, vendor_c)
     snap = conn.execute("SELECT max(seen_at) FROM market.price_latest WHERE house_id = %s AND source = 'blizzard'",
                         (house_id,)).fetchone()[0]
     snapshot_age_min = int((time.time() - snap.timestamp()) // 60) if snap else None
 
     makes = {}      # intermediate item -> (reagents, avg yield) for expanding the shopping list
-    for (rid, name, cat, out, ymin, ymax, learn, yellow, gray, is_cd, cost, mats, vsell) in recs:
+    for (rid, name, cat, out, ymin, ymax, learn, yellow, gray, is_cd, cost, mats, vsell, _src) in recs:
         if out and mats and not is_cd:
             prev = makes.get(out)
             if prev is None or cost < prev[2]:
                 makes[out] = (mats["reagents"], (ymin + ymax) / 2.0, cost)
     usable, cooldowns, no_skill, no_price, drop_only = [], [], 0, 0, []
-    for (rid, name, cat, out, ymin, ymax, learn, yellow, gray, is_cd, cost, mats, vsell) in recs:
+    for (rid, name, cat, out, ymin, ymax, learn, yellow, gray, is_cd, cost, mats, vsell, learned_from) in recs:
         if learn is None or yellow is None or gray is None:
             no_skill += 1
             continue
@@ -110,7 +130,8 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
             no_price += 1
             continue
         pat = patterns.get(name.lower())
-        if pat and not pat[2]:
+        pattern = pattern_source(learned_from, pat, base)
+        if pattern is None:
             drop_only.append(name)
             continue
         avg_yield = (ymin + ymax) / 2.0
@@ -134,9 +155,7 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
             "learn": learn, "yellow": yellow, "gray": gray,
             "live_craft_c": cost, "base_craft_c": int(base_total), "rec_unit_c": recovery,
             "over_cap": over_cap, "out_of_stock": oos, "mats": mat_rows,
-            "pattern": ({"source": "AH", "item_id": pat[0], "name": pat[1], "live_c": pat[2],
-                         "base_c": base.get(pat[0]) or pat[2]} if pat else
-                        {"source": "Trainer?", "item_id": None, "name": None, "live_c": 0, "base_c": 0}),
+            "pattern": pattern,
         })
 
     steps, gaps, learned = [], [], set()
@@ -210,7 +229,7 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
             live += pat_paid
             base_c += pat["base_c"]
             shop[f"pat:{pat['item_id']}"] = {
-                "item_id": pat["item_id"], "name": pat["name"], "source": "AH Pattern", "qty_needed": 1,
+                "item_id": pat["item_id"], "name": pat["name"], "source": f"{pat['source']} Pattern", "qty_needed": 1,
                 "unit_live_c": pat["live_c"], "unit_base_c": pat["base_c"],
                 "max_buy_c": int(round(pat["base_c"] * overpay_mult)),
                 "overpay_pct": round((pat["live_c"] - pat["base_c"]) / pat["base_c"] * 100, 1) if pat["base_c"] else 0.0,
@@ -252,17 +271,19 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
                                     "The route is incomplete there."})
     if any(b["pattern_source"] == "Trainer?" for b in out_brackets):
         warnings.append({"code": "TRAINER_ASSUMED", "severity": "info",
-                         "message": "'Trainer?' recipes have no pattern item, so they're assumed to be taught by "
-                                    "your trainer. Training fees aren't tracked yet and are not in the totals."})
-    warnings.append({"code": "LEARN_LEVELS", "severity": "info",
-                     "message": "Skill colours come from the WoW: Forever client. When a recipe is first learnable "
-                                "isn't in the client, so most recipes are treated as available from their yellow "
-                                "level. Routes may read slightly more expensive than reality until trainers are seen."})
+                         "message": "'Trainer?' recipes aren't listed on the wiki and have no pattern item, so "
+                                    "they're assumed to be taught by your trainer."})
+    if any(b["pattern_source"] == "Vendor" for b in out_brackets):
+        warnings.append({"code": "VENDOR_PATTERNS", "severity": "info",
+                         "message": "Vendor patterns use Blizzard's listed vendor price (unconfirmed in game). "
+                                    "Some vendors need reputation or sell limited stock."})
+    warnings.append({"code": "DATA_SOURCES", "severity": "info",
+                     "message": "Skill colours come from the WoW: Forever client; learn levels and pattern sources "
+                                "from Warcraft Wiki (CC BY-SA 4.0). Training fees aren't tracked yet."})
     if drop_only:
         warnings.append({"code": "DROP_PATTERNS_SKIPPED", "severity": "info",
-                         "message": f"{len(drop_only)} recipes need a pattern that isn't on this AH right now "
-                                    "(sold by a vendor or found as a drop) and were left out until vendor patterns "
-                                    "are tracked."})
+                         "message": f"{len(drop_only)} recipes need a drop or quest pattern that isn't on this "
+                                    "AH right now and were left out."})
     if cooldowns:
         warnings.append({"code": "COOLDOWNS_EXCLUDED", "severity": "info",
                          "message": "Cooldown crafts are left out of routes (" + ", ".join(sorted(set(cooldowns))[:4]) + ")."})

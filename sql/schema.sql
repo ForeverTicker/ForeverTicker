@@ -73,13 +73,14 @@ CREATE TABLE game.recipe (
     skill_green    SMALLINT,
     skill_gray     SMALLINT,
     skill_source   TEXT CHECK (skill_source IN ('client_export', 'observed')),  -- Forever only
-    learned_from   TEXT,                         -- 'trainer', 'pattern', 'drop', 'unknown'
+    learned_from   TEXT,                         -- 'trainer', 'vendor', 'drop', 'quest', 'unknown'
     pattern_item_id INTEGER REFERENCES game.item,
     cooldown       BOOLEAN  NOT NULL DEFAULT false,
     cooldown_h     REAL,                         -- hours between crafts; NULL = unknown
     cooldown_source TEXT,                        -- 'research, unconfirmed' or 'observed'
     in_forever     BOOLEAN  NOT NULL DEFAULT true,
-    CHECK (skill_learn <= skill_yellow AND skill_yellow <= skill_green AND skill_green <= skill_gray)
+    learn_source   TEXT,                         -- 'wiki' or 'observed'
+    CONSTRAINT recipe_skill_order CHECK (skill_yellow <= skill_green AND skill_green <= skill_gray)
 );
 CREATE INDEX recipe_prof_idx ON game.recipe (profession_id, skill_learn);
 CREATE INDEX recipe_output_idx ON game.recipe (output_item_id);

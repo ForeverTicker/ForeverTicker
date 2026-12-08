@@ -11,6 +11,8 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `server/gamesync.py`: weekly WoW: Forever items, professions, recipes (`ft-gamesync.timer`).
 - `server/backup.sh`: nightly restic backup to Cloudflare R2.
 - `server/import_skill_curves.py`: recipe skill colours from the WoW: Forever client's SkillLineAbility + SpellName tables (export from wago.tools for the Forever build). Run after a new game build.
+- `server/import_recipe_sources.py`: learn levels and pattern sources (trainer / vendor / drop / quest) from Warcraft Wiki's Forever pattern pages (CC BY-SA 4.0, credited on the legal page).
+- `sql/migrations/`: schema changes in order; run each by hand once.
 - `web/leveling.py`: leveling routes (flat / recover), from engine craft costs and client skill colours.
 - `web/api.py` + `web/static/`: the website, FastAPI on `127.0.0.1:8080` behind a Cloudflare Tunnel, read-only DB role `ftweb`.
 - `deploy/install.sh`: copies everything into `/opt/foreverticker` and restarts the site. Schema changes are run by hand.
