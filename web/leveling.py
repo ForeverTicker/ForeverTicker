@@ -523,6 +523,9 @@ def _warnings(mode, gaps, brackets, skipped, leftovers, shopping, age, total_raw
     if skipped["no_skill"] or skipped["no_price"]:
         add("RECIPES_SKIPPED", "info", f"{skipped['no_skill']} with no skill data, "
                                        f"{skipped['no_price']} with a material that has no usable price here.")
+    if any(m["source"] == "Vendor" for m in shopping):
+        add("VENDOR_MATS", "info", "Thread, dye, vials, flux and other vendor goods are bought from a vendor at "
+                                   "Blizzard's listed price (unconfirmed in game) when that beats the AH.")
     if any(b["reused_c"] for b in brackets):
         add("REUSED_CRAFTS", "info", "Things you craft along the way (bolts, bars, leather) are used in later "
                                      "steps, not bought again.")

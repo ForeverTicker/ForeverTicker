@@ -290,3 +290,12 @@ def test_skipped_recipe_is_left_out_and_route_recalculated():
     assert before["uncovered_skills"] == 0
     assert after["uncovered_skills"] == 10
     assert any(w["code"] == "ROUTE_GAP" and "first at 40" in w["message"] for w in after["warnings"])
+
+
+def test_vendor_thread_bought_from_vendor_with_no_stock_warning():
+    r = L.plan(tailoring(), 1, 80)
+    thread = [m for m in r["shopping_list"] if m["item_id"] == THREAD]
+    assert thread and thread[0]["source"] == "Vendor" and thread[0]["unit_live_c"] == 10
+    assert thread[0]["avail_qty"] is None and not thread[0]["low_stock"]     # vendors don't run out
+    assert any(w["code"] == "VENDOR_MATS" for w in r["warnings"])
+    assert not any(w["code"] in ("LOW_STOCK", "OUT_OF_STOCK") and "Thread" in w["message"] for w in r["warnings"])

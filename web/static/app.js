@@ -1082,7 +1082,7 @@ const LVL_NOTE_TITLES = {
   OUT_OF_STOCK: "Out of stock", LOW_STOCK: "Low stock", LEFTOVERS: "Leftovers",
   TRAINER_ASSUMED: "Trainer recipes", VENDOR_PATTERNS: "Vendor patterns", DATA_SOURCES: "Where the data comes from",
   DROP_PATTERNS_SKIPPED: "Drop patterns", COOLDOWNS_EXCLUDED: "Cooldowns", RECIPES_SKIPPED: "Recipes left out",
-  REUSED_CRAFTS: "Reused crafts", RECOVER_RULES: "Recover mode", SKIPPED_BY_YOU: "Your skips",
+  REUSED_CRAFTS: "Reused crafts", VENDOR_MATS: "Vendor materials", RECOVER_RULES: "Recover mode", SKIPPED_BY_YOU: "Your skips",
 };
 const LVL_ALERT_CODES = new Set(["LOW_STOCK", "OUT_OF_STOCK", "ROUTE_GAP", "PRICE_SPIKE", "STALE_SYNC"]);
 function lvlNoteTitle(code) {
