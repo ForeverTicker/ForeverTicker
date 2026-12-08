@@ -7,6 +7,8 @@ Same method as v1, on WoW: Forever data:
     15%) on anything that is not orange,
   * at every skill point the cheapest expected cost wins; a pattern bought on
     the AH is spread over the points the recipe can still cover and charged once,
+  * to keep the number of recipes to learn down, the route stays on its current
+    recipe unless another is over 10% cheaper for the point and saves 5s+,
   * consecutive points on one recipe become a bracket; materials add up into a
     shopping list with a max-buy price (baseline x (1 + overpay tolerance)).
 Craft costs come from the engine (calc.craft), never recalculated here.
@@ -29,6 +31,10 @@ PATTERN_PREFIX = {
     "Alchemy": "Recipe: ", "Blacksmithing": "Plans: ", "Cooking": "Recipe: ", "Enchanting": "Formula: ",
     "Engineering": "Schematic: ", "First Aid": "Manual: ", "Leatherworking": "Pattern: ", "Tailoring": "Pattern: ",
 }
+
+
+SWITCH_MARGIN = 1.10     # switch recipe only when it is over 10% cheaper per point...
+SWITCH_MIN_C = 500       # ...and saves at least 5 silver for that point
 
 
 def skill_up_chance(skill: int, learn: int, yellow: int, gray: int) -> float:
@@ -134,8 +140,10 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
         })
 
     steps, gaps, learned = [], [], set()
+    current = None
     for s in range(start, target):
         best = None
+        current_cost = None
         for rec in usable:
             p = skill_up_chance(s, rec["learn"], rec["yellow"], rec["gray"])
             if p <= 0:
@@ -146,11 +154,19 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
                 span = max(1, min(target, rec["gray"]) - s)
                 cost += rec["pattern"]["live_c"] / span
             key = (rec["out_of_stock"], rec["over_cap"], cost)
+            if rec is current:
+                current_cost = (key, crafts, rec)
             if best is None or key < best[0]:
                 best = (key, crafts, rec)
         if best is None:
             gaps.append(s)
             continue
+        # Fewer recipes to learn: stay on the current recipe unless switching saves
+        # more than 10% of the point's cost and at least 5 silver.
+        if (current_cost is not None and best[2] is not current and current_cost[0][:2] == best[0][:2]
+                and current_cost[0][2] <= best[0][2] * SWITCH_MARGIN + SWITCH_MIN_C):
+            best = current_cost
+        current = best[2]
         learned.add(best[2]["recipe_id"])
         steps.append((s, best[2], best[1]))
 
@@ -244,8 +260,9 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
                                 "level. Routes may read slightly more expensive than reality until trainers are seen."})
     if drop_only:
         warnings.append({"code": "DROP_PATTERNS_SKIPPED", "severity": "info",
-                         "message": f"{len(drop_only)} recipes need a pattern that isn't on this AH right now and "
-                                    "were left out."})
+                         "message": f"{len(drop_only)} recipes need a pattern that isn't on this AH right now "
+                                    "(sold by a vendor or found as a drop) and were left out until vendor patterns "
+                                    "are tracked."})
     if cooldowns:
         warnings.append({"code": "COOLDOWNS_EXCLUDED", "severity": "info",
                          "message": "Cooldown crafts are left out of routes (" + ", ".join(sorted(set(cooldowns))[:4]) + ")."})

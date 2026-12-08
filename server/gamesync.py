@@ -10,8 +10,9 @@ Nothing from retail. Writes:
   game.profession      the professions Forever lists (test entries skipped)
   game.recipe          every recipe: name, category, crafted item, yield
   game.recipe_reagent  what each recipe takes
-  game.item            every item a recipe uses or makes, plus every item seen
-                       on a Forever auction house: name, quality, level, class,
+  game.item            every item a recipe uses or makes, every recipe item
+                       (pattern) Forever lists, plus every item seen on a
+                       Forever auction house: name, quality, level, class,
                        vendor sell price, icon, and extras in meta
 
 Not touched here (Blizzard's API does not have them; they come from the addon,
@@ -146,6 +147,20 @@ def fetch_recipes(api: Bnet):
     return profs, out
 
 
+def fetch_pattern_ids(api: Bnet) -> set:
+    """Every recipe item (patterns, plans, formulas, schematics) in Forever's item
+    list, so the leveling planner knows a recipe needs one even when none is on
+    the auction house."""
+    ids, page = set(), 1
+    while True:
+        js = api.get(f"/data/wow/search/item?item_class.id=9&orderby=id&_pageSize=1000&_page={page}") or {}
+        ids.update(r["data"]["id"] for r in js.get("results", []) if "data" in r)
+        if page >= int(js.get("pageCount") or 1):
+            break
+        page += 1
+    return ids
+
+
 def fetch_item(api: Bnet, iid: int):
     source, it = NS, api.get(f"/data/wow/item/{iid}")
     for fb in ITEM_FALLBACK_NS:
@@ -234,6 +249,9 @@ def main() -> int:
                 if r["out"]:
                     wanted.add(r["out"])
             wanted.update(x for (x,) in conn.execute("SELECT DISTINCT item_id FROM market.price_latest"))
+            patterns = fetch_pattern_ids(api)
+            log(f"recipe items (patterns) in Forever's list: {len(patterns):,}")
+            wanted.update(patterns)
             if not full:
                 fresh = {x for (x,) in conn.execute(
                     "SELECT item_id FROM game.item WHERE updated_at > now() - INTERVAL '30 days' "
