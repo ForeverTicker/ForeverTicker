@@ -5,12 +5,14 @@ bait...), so crafts and leveling routes buy them there instead of on the AH.
 Blizzard's item data gives every item a buy price, but not whether any vendor
 actually sells it. Warcraft Wiki says so in each item's intro, e.g. "Silken
 Thread can be purchased for 5s from Trade Goods vendors". An item counts as
-vendor-sold only when BOTH hold:
-  * its wiki intro says it can (or could) be purchased or is sold by a vendor
-  * a price in that intro equals Blizzard's WoW: Forever buy price for it
-The second check keeps out items vendors only started selling in later
-expansions. Intros that mention limited stock are marked limited (not used as
-a staple). The price used is Blizzard's, per unit. Unconfirmed until players
+vendor-sold only when its wiki intro has a purchase sentence that:
+  * names a TYPE of vendor ("trade goods vendors", "reagent vendors", "fishing
+    and trade suppliers", innkeepers), not named NPCs or "the following vendors"
+    (those are usually Outland and later, or reputation vendors)
+  * mentions no zone from Outland, Northrend or later
+  * gives a price equal to Blizzard's WoW: Forever buy price, if it gives one
+Sentences about limited stock or holidays mark the item limited (not used as a
+staple). The price used is Blizzard's, per unit. Unconfirmed until players
 see it in game.
 
 Reads normal /wiki/ pages (not api.php), one every 1.5 seconds. Each item is
@@ -38,8 +40,23 @@ UA = "ForeverTicker/2.0 (+https://github.com/ForeverTicker/ForeverTicker; vendor
 DELAY_S = 1.5
 RECHECK_DAYS = 90
 COIN = {"Gold": 10000, "Silver": 100, "Copper": 1}
-BUY_WORDS = re.compile(r"\b(can|could) be (purchased|bought)\b|\bsold by\b|\bavailable from\b.*\bvendors?\b", re.I)
-LIMITED = re.compile(r"\blimited (supply|quantit|stock)|\brestock", re.I)
+BUY_WORDS = re.compile(r"\b(can|could|may) (also )?be (purchased|bought)\b|\bsold by\b|\bavailable from\b", re.I)
+# A staple names a TYPE of vendor ("trade goods vendors", "fishing and trade
+# suppliers", "all reagent vendors", innkeepers). A named NPC or "the following
+# vendors" is a specific seller, usually in a later expansion or behind reputation.
+GENERIC_VENDOR = re.compile(
+    r"\b(?!(?:the|following|these|those|several|various|many|few|some|select|certain|specific|two|three|four|five|"
+    r"limited|other|a|an)\b)[a-z]+\s+(vendors|suppliers|merchants)\b|\binnkeepers\b|\bbartenders\b", re.I)
+# Zones that aren't in WoW: Forever (Outland, Northrend and later).
+LATER_ZONES = re.compile(
+    r"\b(Outland|Netherstorm|Blade's Edge|Nagrand|Zangarmarsh|Hellfire|Terokkar|Shadowmoon|Shattrath|"
+    r"Quel'Danas|Silvermoon|Eversong|Ghostlands|Exodar|Azuremyst|Bloodmyst|Northrend|Dalaran|Borean|"
+    r"Howling Fjord|Dragonblight|Grizzly Hills|Zul'Drak|Sholazar|Storm Peaks|Icecrown|Wintergrasp|"
+    r"Pandaria|Draenor|Broken Isles|Argus|Zandalar|Kul Tiras|Shadowlands|Oribos|Dragon Isles|Valdrakken|"
+    r"Khaz Algar|Dornogal|Garrison|Cataclysm|Vashj'ir|Uldum|Deepholm|Twilight Highlands|Hyjal)\b", re.I)
+LIMITED = re.compile(r"\blimited (supply|quantit|stock)|\brestock|Winter Veil|Hallow's End|Brewfest|Noblegarden|"
+                     r"Midsummer|Love is in the Air|Lunar Festival|Pilgrim's Bounty|Children's Week|Darkmoon|"
+                     r"\bduring\b|\bseasonal\b|\bholiday\b", re.I)
 
 
 def intro_text(page_html: str) -> str | None:
@@ -69,17 +86,23 @@ def prices_in(text: str) -> list[int]:
 
 
 def judge(text: str | None, buy_c: int, buy_qty: int) -> tuple[bool, int | None, bool, str]:
-    """(sold, first wiki price, limited, note) for one item."""
+    """(sold, first wiki price, limited, note) for one item, from the intro's
+    purchase sentences only."""
     if not text:
         return False, None, False, "no wiki intro"
-    if not BUY_WORDS.search(text):
+    buy = [x for x in re.split(r"(?<=[.!?])\s+", text) if BUY_WORDS.search(x)]
+    if not buy:
         return False, None, False, "wiki doesn't say it's sold"
-    found = prices_in(text)
+    good = [x for x in buy if GENERIC_VENDOR.search(x) and not LATER_ZONES.search(x)]
+    if not good:
+        return False, (prices_in(" ".join(buy)) or [None])[0], False, "only named vendors or later-expansion zones"
+    found = prices_in(" ".join(good))
+    limited = bool(LIMITED.search(" ".join(good)))
     if not found:
-        return False, None, False, "sold, but no price in the intro"
+        return True, None, limited, "no price on the wiki; Blizzard's used"
     per_unit = buy_c // max(1, buy_qty)
     ok = buy_c in found or per_unit in found
-    return ok, found[0], bool(LIMITED.search(text)), "match" if ok else f"price differs from Blizzard's ({buy_c}c)"
+    return ok, found[0], limited, "match" if ok else f"price differs from Blizzard's ({buy_c}c)"
 
 
 def fetch_intro(session, name: str) -> str | None:
@@ -115,7 +138,7 @@ def main() -> int:
             results.append((iid, name, buy_c, buy_qty, sold, wiki_c, limited, note))
             if sold:
                 print(f"  vendor: {name} {buy_c // max(1, buy_qty)}c each" + (" (limited)" if limited else ""), flush=True)
-            elif note.startswith("price differs"):
+            elif note.startswith(("price differs", "only named")):
                 print(f"  skipped: {name}: wiki {wiki_c}c, {note}", flush=True)
             if n % 50 == 0:
                 print(f"  ... {n}/{len(cands)}", flush=True)
