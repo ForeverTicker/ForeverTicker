@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 import leveling
 import profits
+import crafthistory
 import disenchant as _disenchant
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
@@ -327,6 +328,58 @@ def enchants(house_id: int, raw: bool = False):
         return cached(("enchants", house_id), engine_version(conn), build)
 
 
+def _best_recipe(made: list[dict]) -> dict:
+    """The recipe the item page prices: anyone can repeat it, cheapest per item made."""
+    return min(made, key=lambda c: (bool(c["mats"].get("cooldown")),
+                                    c["cost_c"] / float(c["mats"].get("avg_yield") or 1)))
+
+
+def _craft_history(conn, house_id: int, made: list[dict], hour_ts: list[int], day_list: list[str],
+                   days: int) -> dict:
+    """Craft cost of the item page's recipe at each hour and day on the chart
+    (web/crafthistory.py): today's material choices, priced at that time."""
+    out = {"hourly": [], "daily": []}
+    if not made:
+        return out
+    best = _best_recipe(made)
+    makers, frontier, seen = {}, {m["item_id"] for m in best["mats"]["reagents"] if m["how"] == "craft"}, set()
+    for _ in range(crafthistory.MAX_DEPTH):
+        frontier -= seen
+        if not frontier:
+            break
+        seen |= frontier
+        found = {}
+        for r in rows(conn, """
+                SELECT r.output_item_id AS out, c.cost_c, c.mats FROM calc.craft c JOIN game.recipe r USING (recipe_id)
+                WHERE c.house_id = %s AND r.output_item_id = ANY(%s)
+                  AND NOT coalesce((c.mats->>'cooldown')::boolean, false)""", (house_id, list(frontier))):
+            per = r["cost_c"] / float(r["mats"].get("avg_yield") or 1)
+            if r["out"] not in found or per < found[r["out"]][0]:
+                found[r["out"]] = (per, r["mats"])
+        for iid, (_, mats) in found.items():
+            makers[iid] = (mats["reagents"], mats.get("avg_yield") or 1)
+        frontier = {m["item_id"] for _, mats in found.values() for m in mats["reagents"] if m["how"] == "craft"}
+    flat = crafthistory.flatten(best["mats"]["reagents"], best["mats"].get("avg_yield") or 1, makers)
+    if flat is None:
+        return out
+    ah, fixed = flat
+    hp, dp = {i: [] for i in ah}, {i: [] for i in ah}
+    if ah:
+        for iid, ts, c in conn.execute("""
+                SELECT item_id, extract(epoch FROM hour)::bigint, p5_c FROM market.price_hourly
+                WHERE house_id = %s AND item_id = ANY(%s) AND hour > now() - make_interval(days => %s)
+                ORDER BY hour""", (house_id, list(ah), days + 2)):
+            hp[iid].append((ts, c))
+        for iid, day, c in conn.execute("""
+                SELECT item_id, day::text, close_c FROM market.price_daily
+                WHERE house_id = %s AND item_id = ANY(%s) AND day > current_date - %s AND close_c > 0
+                ORDER BY day""", (house_id, list(ah), days + 7)):
+            dp[iid].append((day, c))
+    out["hourly"] = [{"ts": t, "c": c} for t, c in crafthistory.series(ah, fixed, hp, hour_ts) if c]
+    out["daily"] = [{"day": t, "c": c} for t, c in crafthistory.series(ah, fixed, dp, day_list) if c]
+    return out
+
+
 @app.get("/api/ticker/{house_id}/{item_id}")
 def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
     check_house(house_id)
@@ -355,6 +408,8 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         _names_for(conn, made + uses)
         latest_row = conn.execute("SELECT seen_at FROM market.price_latest WHERE house_id = %s AND item_id = %s",
                                   (house_id, item_id)).fetchone()
+        craft_history = _craft_history(conn, house_id, made, [h["ts"] for h in hourly],
+                                       [d["day"] for d in daily], max(30, days))
 
     latest = hourly[-1]
     now_ts = latest["ts"]
@@ -371,8 +426,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
     this_recipe = None
     if made:
         # Prefer a recipe anyone can repeat; a cooldown recipe only when it is the only way.
-        best = min(made, key=lambda c: (bool(c["mats"].get("cooldown")),
-                                        c["cost_c"] / float(c["mats"].get("avg_yield") or 1)))
+        best = _best_recipe(made)
         this_recipe = _craft_row(best, best["out_market"])
     related = [_craft_row(c, c["out_market"]) for c in uses]
     related.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
@@ -402,6 +456,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         "region": region, "region_avg_c": v.get("region_c"),
         "trend": trend[0] if trend else None,
         "this_recipe": this_recipe, "related_crafts": related[:12],
+        "craft_history": craft_history,
         "disenchant": de_block,
     }
 

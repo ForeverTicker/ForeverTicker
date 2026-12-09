@@ -7,7 +7,11 @@ const _urlParams = new URLSearchParams(window.location.search);
 const _validHouses = [110, 111, 113, 114, 119, 120, 123, 124, 10110, 10111, 10113, 10114, 10119, 10120, 10123, 10124, 20110, 20111, 20113, 20114, 30110, 30111, 30113, 30114];
 const _qHouse = parseInt(_urlParams.get("house"), 10);
 const _qItem = parseInt(_urlParams.get("item"), 10);
+// Realm: a ?house= link wins, then the realm you last picked (kept in this browser
+// only, never sent anywhere), then the default.
+const _savedHouse = (() => { try { return parseInt(localStorage.getItem("ft_house_v2") || "0", 10); } catch { return 0; } })();
 if (_validHouses.includes(_qHouse)) currentHouseId = _qHouse;
+else if (_validHouses.includes(_savedHouse)) currentHouseId = _savedHouse;
 if (_qItem > 0) currentItemId = _qItem;
 const _houseSel = document.getElementById("house");
 if (_houseSel) _houseSel.value = String(currentHouseId);
@@ -160,7 +164,7 @@ function renderChart() {
     crosshairMarkerBorderWidth: 2,
     crosshairMarkerBorderColor: "#0b1220",
     crosshairMarkerBackgroundColor: "#38bdf8",
-    lastValueVisible: false,
+    lastValueVisible: true,
     priceLineVisible: true,
     priceFormat: pf,
   });
@@ -185,7 +189,7 @@ function renderChart() {
   if (showMA && points.length >= 2) {
     maSeries = chart.addLineSeries({
       color: "#facc15", lineWidth: 2, lineType: curved,
-      priceLineVisible: false, lastValueVisible: false, title: "",
+      priceLineVisible: false, lastValueVisible: true, title: "",
       crosshairMarkerRadius: 4, priceFormat: pf,
     });
     const win = useDaily ? 7 : 24;
@@ -201,7 +205,7 @@ function renderChart() {
   if (showUSAvg && usC > 0) {
     usAvgSeries = chart.addLineSeries({
       color: "#c084fc", lineWidth: 2, lineStyle: 2,
-      priceLineVisible: true, lastValueVisible: false, title: "",
+      priceLineVisible: true, lastValueVisible: true, title: "",
       crosshairMarkerVisible: false, priceFormat: pf,
     });
     usAvgSeries.setData(points.map(p => ({ time: p.time, value: usC / 10000 })));
@@ -217,12 +221,20 @@ function renderChart() {
     document.getElementById("btnUSAvg")?.classList.toggle("overlay-off", !showUSAvg);
   }
   if (showCraft && craftC > 0) {
+    // Craft cost over time: the recipe re-priced at each hour's (or day's) material
+    // prices. Falls back to today's cost as a flat line when there's no history yet.
+    const ch = lastData.craft_history || {};
+    const hist = useDaily
+      ? (ch.daily || []).map(x => ({ time: x.day, value: x.c / 10000 }))
+      : (ch.hourly || []).map(x => ({ time: x.ts, value: x.c / 10000 }));
+    const onChart = new Set(points.map(p => p.time));
+    const craftPts = hist.filter(x => onChart.has(x.time));
     craftCostSeries = chart.addLineSeries({
-      color: "#fb923c", lineWidth: 2, lineStyle: 2,
-      priceLineVisible: true, lastValueVisible: false, title: "",
+      color: "#fb923c", lineWidth: 2, lineStyle: 2, lineType: curved,
+      priceLineVisible: false, lastValueVisible: true, title: "",
       crosshairMarkerVisible: false, priceFormat: pf,
     });
-    craftCostSeries.setData(points.map(p => ({ time: p.time, value: craftC / 10000 })));
+    craftCostSeries.setData(craftPts.length >= 2 ? craftPts : points.map(p => ({ time: p.time, value: craftC / 10000 })));
   }
 
   const bar = document.getElementById("ohlcBar");
@@ -275,45 +287,9 @@ function renderChart() {
 
   const [livePill, avgPill, usPill, craftPill] = ["liveAxisPill", "avgAxisPill", "usAxisPill", "craftAxisPill"].map(id => document.getElementById(id));
   const updateLivePill = () => {
-    const hChart = document.getElementById("chart").clientHeight;
-    if (!mainSeries || !lastData || !points.length) {
-      [livePill, avgPill, usPill, craftPill].forEach(p => { p.style.display = "none"; });
-      return;
-    }
-    const items = [];
-    const val = points[points.length - 1].value;
-    const yLive = mainSeries.priceToCoordinate(val);
-    if (yLive != null) {
-      const tStr = lastData.latest?.ts
-        ? new Date(lastData.latest.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-      items.push({
-        el: livePill, y: yLive,
-        html: `<span class="dot"></span><span class="lbl">Live AH</span><span class="val">${fmtGoldAxis(val)}</span>` + (tStr ? `<span class="at-tag">@ ${tStr}</span>` : "")
-      });
-    } else livePill.style.display = "none";
-
-    const yAvg = (showMA && maSeries && window._lastMaVal != null) ? maSeries.priceToCoordinate(window._lastMaVal) : null;
-    if (yAvg != null) items.push({ el: avgPill, y: yAvg, html: `<span class="dot"></span><span class="lbl">Server Avg</span><span class="val">${fmtGoldAxis(window._lastMaVal)}</span>` });
-    else avgPill.style.display = "none";
-
-    const usVal = lastData.region_avg_c ? lastData.region_avg_c / 10000 : 0;
-    const yUs = (showUSAvg && usAvgSeries && usVal > 0) ? usAvgSeries.priceToCoordinate(usVal) : null;
-    if (yUs != null) items.push({ el: usPill, y: yUs, html: `<span class="dot"></span><span class="lbl">${esc(lastData.region || "Region")} Avg</span><span class="val">${fmtGoldAxis(usVal)}</span>` });
-    else usPill.style.display = "none";
-
-    const craftVal = (lastData.this_recipe && lastData.this_recipe.craft_cost_c > 0) ? (lastData.this_recipe.craft_cost_c / 10000) : 0;
-    const yCraft = (showCraft && craftCostSeries && craftVal > 0) ? craftCostSeries.priceToCoordinate(craftVal) : null;
-    if (yCraft != null && craftPill) items.push({ el: craftPill, y: yCraft, html: `<span class="dot"></span><span class="lbl">Craft Cost${esc(cdNote(lastData.this_recipe))}</span><span class="val">${fmtGoldAxis(craftVal)}</span>` });
-    else if (craftPill) craftPill.style.display = "none";
-
-    items.sort((a, b) => a.y - b.y);
-    const gap = 28, minY = 14, maxY = Math.max(minY, hChart - 32);
-    for (let i = 1; i < items.length; i++) if (items[i].y < items[i - 1].y + gap) items[i].y = items[i - 1].y + gap;
-    if (items.length && items[items.length - 1].y > maxY) {
-      items[items.length - 1].y = maxY;
-      for (let i = items.length - 2; i >= 0; i--) if (items[i].y > items[i + 1].y - gap) items[i].y = Math.max(minY, items[i + 1].y - gap);
-    }
-    items.forEach(it => { it.el.innerHTML = it.html; it.el.style.top = `${it.y}px`; it.el.style.display = "inline-flex"; });
+    // Labels now sit on the price axis (lastValueVisible) and in the bar above the
+    // chart, so nothing floats over the lines.
+    [livePill, avgPill, usPill, craftPill].forEach(p => { if (p) p.style.display = "none"; });
   };
   requestAnimationFrame(updateLivePill);
   if (!window._ftPillBound) {
@@ -923,6 +899,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".controls")) 
 
 document.getElementById("house").addEventListener("change", (e) => {
   currentHouseId = parseInt(e.target.value);
+  try { localStorage.setItem("ft_house_v2", String(currentHouseId)); } catch {}
   syncUrlParams();
   
   window._ftRenderWatchlist?.(currentItemId, "", false);
