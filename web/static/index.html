@@ -42,6 +42,7 @@
         <button class="nav-tab active" id="tabTerminal" data-view="terminal">Market</button>
         <button class="nav-tab" id="tabCrafts" data-view="crafts">Crafting<span class="tab-long"> Profits</span></button>
         <button class="nav-tab" id="tabEnchants" data-view="enchants" title="What each enchant costs in materials">Enchanting</button>
+        <button class="nav-tab" id="tabConsumes" data-view="consumes" title="Raid consumables: buy on the AH now vs craft them yourself">Raid Consumes</button>
         <button class="nav-tab" id="tabDisenchant" data-view="disenchant" title="Gear worth more as disenchant materials, and the disenchant calculator">Disenchanting</button>
         <button class="nav-tab" id="tabLeveling" data-view="leveling">Leveling<span class="tab-long"> Guide</span></button>
       </nav>
@@ -253,6 +254,43 @@
             </tr>
           </thead>
           <tbody id="enchantsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW: RAID CONSUMES (buy now vs craft now) -->
+  <div id="viewConsumes" class="hidden">
+    <div class="card">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Raid Consumables</div>
+          <div class="table-sub">Add what you need for raid. Buy now = walking up the cheapest listings on this realm right now. Craft now = every material bought right now, shared materials bought together.</div>
+        </div>
+        <div class="cs-actions"><button type="button" id="csClear" class="btn-quiet">Clear list</button></div>
+      </div>
+      <div class="cs-add">
+        <input id="csSearch" type="search" placeholder="Add an item: flask, elixir, potion, food…" autocomplete="off" aria-label="Search items to add" />
+        <div id="csResults" class="cs-results hidden" role="listbox"></div>
+      </div>
+      <div class="cs-presets" id="csPresets"></div>
+    </div>
+    <div class="stats-grid" id="csTotals"></div>
+    <div class="card">
+      <div class="table-head"><div class="table-title">Your List</div><div class="table-sub" id="csAsOf"></div></div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>Item</th><th class="num">Qty</th><th class="num" title="Walking up the cheapest listings right now">Buy Now (AH)</th><th class="num" title="Materials bought right now, shared with the rest of your list">Craft Now</th><th>Cheaper</th><th></th></tr></thead>
+          <tbody id="csBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="table-head"><div><div class="table-title">Materials to Craft It All</div><div class="table-sub">Everything the craftable items need, added up and bought together</div></div></div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>Material</th><th class="num">Need</th><th>Where</th><th class="num">Cost</th><th class="num" title="Most expensive listing you'd reach">Up To</th></tr></thead>
+          <tbody id="csMats"></tbody>
         </table>
       </div>
     </div>

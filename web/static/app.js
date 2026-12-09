@@ -709,7 +709,7 @@ let allEnchants = [];
 let expandedEnchantName = null;
 
 // Pages live in the URL (?tab=crafts|enchants|leveling) so refresh, shared links and the Back button work.
-const VIEWS = { terminal: "Terminal", crafts: "Crafts", enchants: "Enchants", disenchant: "Disenchant", leveling: "Leveling" };
+const VIEWS = { terminal: "Terminal", crafts: "Crafts", enchants: "Enchants", consumes: "Consumes", disenchant: "Disenchant", leveling: "Leveling" };
 let currentView = "terminal";
 
 function showView(v, opts = {}) {
@@ -731,6 +731,7 @@ function showView(v, opts = {}) {
   if (v === "leveling") loadLeveling();
   if (v === "crafts") loadCrafts();
   if (v === "enchants") loadEnchants();
+  if (v === "consumes") loadConsumes();
   if (v === "disenchant") { loadDeDeals(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
 }
 
@@ -962,6 +963,7 @@ document.getElementById("house").addEventListener("change", (e) => {
   if (currentView === "crafts") loadCrafts();
   if (currentView === "leveling") loadLeveling();
   if (currentView === "enchants") loadEnchants();
+  if (currentView === "consumes") loadConsumes();
   if (currentView === "disenchant") { loadDeDeals(); if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
@@ -1630,4 +1632,124 @@ async function loadDeDeals() {
   let t;
   ["ddQuality", "ddType", "ddSort", "ddOnlyProfit", "ddLevelBy"].forEach(id => document.getElementById(id)?.addEventListener("change", loadDeDeals));
   ["ddMin", "ddMax", "ddBatch"].forEach(id => document.getElementById(id)?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadDeDeals, 400); }));
+})();
+
+
+// ---- Raid consumables: buy now on the AH vs craft now ----
+// The list lives in this browser only (localStorage), never on our server.
+const CS_KEY = "ft_consumes_v2";
+const CS_PRESETS = [
+  ["Flasks", [[13510, "Titans"], [13511, "Distilled Wisdom"], [13512, "Supreme Power"], [13513, "Chromatic Resist"]]],
+  ["Elixirs", [[13452, "Mongoose"], [13454, "Greater Arcane"], [9206, "Giants"], [13453, "Brute Force"], [13445, "Superior Defense"], [3825, "Fortitude"], [9264, "Shadow Power"], [21546, "Greater Firepower"], [20007, "Mageblood"]]],
+  ["Potions", [[13444, "Major Mana"], [13446, "Major Healing"], [13457, "Gr. Fire Prot"], [13456, "Gr. Frost Prot"], [13458, "Gr. Nature Prot"], [13459, "Gr. Shadow Prot"], [13461, "Gr. Arcane Prot"], [5634, "Free Action"], [3387, "Limited Invuln"]]],
+  ["Food", [[21023, "Chimaerok Chops"], [20452, "Desert Dumplings"], [18254, "Runn Tum Tuber"], [13931, "Nightfin Soup"], [13928, "Grilled Squid"]]],
+];
+function csLoad() { try { const l = JSON.parse(localStorage.getItem(CS_KEY) || "[]"); return Array.isArray(l) ? l.filter(x => Number.isInteger(x.id) && Number.isInteger(x.qty)).slice(0, 40) : []; } catch { return []; } }
+function csSave(l) { try { localStorage.setItem(CS_KEY, JSON.stringify(l)); } catch {} }
+function csAdd(id, qty) {
+  const l = csLoad(); const e = l.find(x => x.id === id);
+  if (e) e.qty = Math.min(1000, e.qty + qty); else l.push({ id, qty });
+  csSave(l); loadConsumes();
+}
+let _csTimer = null, _csSeq = 0;
+
+async function loadConsumes() {
+  const pre = document.getElementById("csPresets");
+  if (pre && !pre.dataset.built) {
+    pre.innerHTML = CS_PRESETS.map(([g, xs]) => `<div class="cs-group"><span class="cs-glabel">${esc(g)}</span>` +
+      xs.map(([id, n]) => `<button type="button" class="cs-chip" data-cs-add="${Number(id)}" title="Add 1 (Shift: add 10)">+ ${esc(n)}</button>`).join("") + `</div>`).join("");
+    pre.dataset.built = "1";
+  }
+  const list = csLoad();
+  const body = document.getElementById("csBody"), mats = document.getElementById("csMats"), tot = document.getElementById("csTotals");
+  if (!list.length) {
+    body.innerHTML = `<tr><td colspan="6" class="ft-muted">Your list is empty. Search above or tap a quick-add button.</td></tr>`;
+    mats.innerHTML = ""; tot.innerHTML = ""; document.getElementById("csAsOf").textContent = "";
+    return;
+  }
+  const seq = ++_csSeq;
+  let d;
+  try {
+    const r = await fetch(`/api/consumes/${currentHouseId}?items=${list.map(x => `${x.id}:${x.qty}`).join(",")}`);
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch {
+    body.innerHTML = `<tr><td colspan="6" class="ft-muted">Couldn't price your list right now. Try again in a minute.</td></tr>`;
+    return;
+  }
+  if (seq !== _csSeq) return;
+  const t = d.totals;
+  const card = (title, sub, val, note, cls = "") => `<div class="stat-card ${cls}"><div class="stat-top"><span>${title}</span><span>${sub}</span></div><div class="stat-main">${val}</div><div class="table-sub">${note}</div></div>`;
+  tot.innerHTML =
+    card("Buy It All on the AH", "right now", fmtGold(t.ah), t.ah_complete ? "Everything is listed" : "Not enough listed for some items: total covers what is listed") +
+    card("Craft It All", "materials bought now", t.craft ? fmtGold(t.craft) : "--",
+         !t.craft_covers_all ? "Some items can't be crafted (see list)" : t.craft_complete ? "Every material is listed" : "Some materials are short on the AH") +
+    card("Cheapest Mix", "best of each line", fmtGold(t.best), (t.ah > t.best ? `Saves ${fmtGold(t.ah - t.best)} vs buying it all` : "Buying on the AH is cheapest") +
+         (t.best_complete ? "" : " • some items short (see list)"), "cs-best");
+  document.getElementById("csAsOf").textContent = d.as_of ? `Prices from the latest Blizzard AH snapshot (${new Date(d.as_of).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : "";
+  body.innerHTML = d.lines.map(l => {
+    const ah = l.ah.filled ? fmtGold(l.ah.cost) + (l.ah.short ? `<div class="cs-warn">only ${l.ah.filled} listed</div>` : "") : `<span class="ft-muted">none listed</span>`;
+    let cr = `<span class="ft-muted">not craftable</span>`;
+    if (l.craft) {
+      cr = fmtGold(l.craft.cost);
+      if (l.craft.short_mats.length) cr += `<div class="cs-warn">short: ${esc(l.craft.short_mats.join(", "))}</div>`;
+      if (l.craft.farm.length) cr += `<div class="cs-note">+ farm ${esc(l.craft.farm.map(f => `${f.qty} ${f.name}`).join(", "))}</div>`;
+      if (l.crafts && l.crafts * 1 !== l.qty) cr += `<div class="cs-note">${l.crafts} crafts</div>`;
+    }
+    const pill = l.cheaper === "craft" ? `<span class="pill pill-profit">Craft</span>` : `<span class="pill pill-none">Buy</span>`;
+    return `<tr>
+      <td><div class="ft-s-51">${l.icon_url ? `<img class="res-icon" src="${esc(l.icon_url)}" alt="" loading="lazy" width="28" height="28"/>` : ""}<span class="cs-open click-link" data-open-item="${Number(l.item_id)}"><b>${esc(l.name)}</b></span></div></td>
+      <td class="num"><input type="number" class="cs-qty" min="1" max="1000" value="${Number(l.qty)}" data-cs-qty="${Number(l.item_id)}" aria-label="Quantity" /></td>
+      <td class="num">${ah}</td><td class="num">${cr}</td><td>${pill}</td>
+      <td><button type="button" class="cs-del" data-cs-del="${Number(l.item_id)}" aria-label="Remove">✕</button></td></tr>`;
+  }).join("");
+  const where = { buy: "AH", vendor: "Vendor", farm: "Farm (soulbound)" };
+  mats.innerHTML = d.materials.length ? d.materials.map(m => `<tr>
+      <td><div class="ft-s-51">${m.icon_url ? `<img class="res-icon" src="${esc(m.icon_url)}" alt="" loading="lazy" width="24" height="24"/>` : ""}<span>${esc(m.name)}</span></div></td>
+      <td class="num">${Number(m.need)}</td>
+      <td>${where[m.how] || esc(m.how)}${m.how === "buy" && m.short ? `<div class="cs-warn">only ${Number(m.filled)} listed</div>` : ""}</td>
+      <td class="num">${m.how === "farm" ? "--" : fmtGold(m.cost)}</td>
+      <td class="num">${m.how === "buy" && m.top_unit ? fmtGold(m.top_unit) : m.how === "vendor" ? fmtGold(m.unit) : "--"}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="ft-muted">Nothing on your list can be crafted.</td></tr>`;
+}
+
+(function initConsumes() {
+  const view = document.getElementById("viewConsumes");
+  if (!view) return;
+  view.addEventListener("click", ev => {
+    const add = ev.target.closest("[data-cs-add]");
+    if (add) { csAdd(Number(add.dataset.csAdd), ev.shiftKey ? 10 : 1); return; }
+    const del = ev.target.closest("[data-cs-del]");
+    if (del) { csSave(csLoad().filter(x => x.id !== Number(del.dataset.csDel))); loadConsumes(); return; }
+    const pick = ev.target.closest("[data-cs-pick]");
+    if (pick) {
+      csAdd(Number(pick.dataset.csPick), 1);
+      document.getElementById("csResults").classList.add("hidden");
+      document.getElementById("csSearch").value = "";
+    }
+  });
+  view.addEventListener("change", ev => {
+    const q = ev.target.closest("[data-cs-qty]");
+    if (!q) return;
+    const n = Math.max(1, Math.min(1000, parseInt(q.value, 10) || 1));
+    const l = csLoad(); const e = l.find(x => x.id === Number(q.dataset.csQty));
+    if (e) { e.qty = n; csSave(l); loadConsumes(); }
+  });
+  document.getElementById("csClear").addEventListener("click", () => { csSave([]); loadConsumes(); });
+  const inp = document.getElementById("csSearch"), res = document.getElementById("csResults");
+  inp.addEventListener("input", () => {
+    clearTimeout(_csTimer);
+    const q = inp.value.trim();
+    if (q.length < 2) { res.classList.add("hidden"); return; }
+    _csTimer = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&house_id=${currentHouseId}`);
+        const xs = await r.json();
+        res.innerHTML = xs.length ? xs.map(x => `<button type="button" class="cs-res" data-cs-pick="${Number(x.item_id)}">${x.icon_url ? `<img src="${esc(x.icon_url)}" alt="" width="20" height="20"/>` : ""}<span>${esc(x.name)}</span><span class="ft-muted">${x.p5_copper ? fmtGold(x.p5_copper) : ""}</span></button>`).join("")
+          : `<div class="ft-muted cs-none">No items found</div>`;
+        res.classList.remove("hidden");
+      } catch { res.classList.add("hidden"); }
+    }, 250);
+  });
+  document.addEventListener("click", ev => { if (!ev.target.closest(".cs-add")) res.classList.add("hidden"); });
 })();

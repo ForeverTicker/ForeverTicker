@@ -16,6 +16,7 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `sql/migrations/`: schema changes in order; run each by hand once, as postgres. New tables need grants for `ftapp` (collector, engine, gamesync) and `ftweb` (site); 005 sets default privileges so tables postgres creates get them.
 - `web/leveling.py`: leveling routes (flat / recover), from engine craft costs and client skill colours.
 - `web/disenchant.py`: disenchant odds (Classic 1.12 tables by item level, which Forever players report match; unconfirmed until logged from the Floor) and expected value / batch-risk math for the item page and the Enchanting calculator.
+- `web/consumes.py`: Raid Consumes tab: a list's cost bought off the AH now (walking real listings in `market.depth_latest`) vs crafted with every material bought now (needs added up across the list), using the engine's own recipe choices.
 - `web/profits.py`: the Crafts tab's top 20 per profession (50s+ on the first post, still positive after a repost, sells on 55%+ of posts).
 - `web/api.py` + `web/static/`: the website, FastAPI on `127.0.0.1:8080` behind a Cloudflare Tunnel, read-only DB role `ftweb`.
 - `deploy/install.sh`: copies everything into `/opt/foreverticker` and restarts the site. Schema changes are run by hand.

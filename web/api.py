@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 import leveling
 import profits
 import crafthistory
+import consumes
 import disenchant as _disenchant
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
@@ -334,6 +335,35 @@ def _best_recipe(made: list[dict]) -> dict:
                                     c["cost_c"] / float(c["mats"].get("avg_yield") or 1)))
 
 
+def _cheapest_recipes(conn, house_id: int, items) -> dict:
+    """{item: calc.craft mats} for the cheapest recipe per item made, among recipes
+    anyone can repeat (no cooldown) — the engine's own material choices."""
+    found = {}
+    for r in rows(conn, """
+            SELECT r.output_item_id AS out, c.cost_c, c.mats FROM calc.craft c JOIN game.recipe r USING (recipe_id)
+            WHERE c.house_id = %s AND r.output_item_id = ANY(%s)
+              AND NOT coalesce((c.mats->>'cooldown')::boolean, false)""", (house_id, list(items))):
+        per = r["cost_c"] / float(r["mats"].get("avg_yield") or 1)
+        if r["out"] not in found or per < found[r["out"]][0]:
+            found[r["out"]] = (per, r["mats"])
+    return {i: mats for i, (_, mats) in found.items()}
+
+
+def _makers_for(conn, house_id: int, start) -> dict:
+    """{item: (reagents, avg_yield)} for crafted parts, following parts of parts."""
+    makers, frontier, seen = {}, set(start), set()
+    for _ in range(crafthistory.MAX_DEPTH):
+        frontier -= seen
+        if not frontier:
+            break
+        seen |= frontier
+        found = _cheapest_recipes(conn, house_id, frontier)
+        for iid, mats in found.items():
+            makers[iid] = (mats["reagents"], mats.get("avg_yield") or 1)
+        frontier = {m["item_id"] for mats in found.values() for m in mats["reagents"] if m["how"] == "craft"}
+    return makers
+
+
 def _craft_history(conn, house_id: int, made: list[dict], hour_ts: list[int], day_list: list[str],
                    days: int) -> dict:
     """Craft cost of the item page's recipe at each hour and day on the chart
@@ -342,23 +372,7 @@ def _craft_history(conn, house_id: int, made: list[dict], hour_ts: list[int], da
     if not made:
         return out
     best = _best_recipe(made)
-    makers, frontier, seen = {}, {m["item_id"] for m in best["mats"]["reagents"] if m["how"] == "craft"}, set()
-    for _ in range(crafthistory.MAX_DEPTH):
-        frontier -= seen
-        if not frontier:
-            break
-        seen |= frontier
-        found = {}
-        for r in rows(conn, """
-                SELECT r.output_item_id AS out, c.cost_c, c.mats FROM calc.craft c JOIN game.recipe r USING (recipe_id)
-                WHERE c.house_id = %s AND r.output_item_id = ANY(%s)
-                  AND NOT coalesce((c.mats->>'cooldown')::boolean, false)""", (house_id, list(frontier))):
-            per = r["cost_c"] / float(r["mats"].get("avg_yield") or 1)
-            if r["out"] not in found or per < found[r["out"]][0]:
-                found[r["out"]] = (per, r["mats"])
-        for iid, (_, mats) in found.items():
-            makers[iid] = (mats["reagents"], mats.get("avg_yield") or 1)
-        frontier = {m["item_id"] for _, mats in found.values() for m in mats["reagents"] if m["how"] == "craft"}
+    makers = _makers_for(conn, house_id, {m["item_id"] for m in best["mats"]["reagents"] if m["how"] == "craft"})
     flat = crafthistory.flatten(best["mats"]["reagents"], best["mats"].get("avg_yield") or 1, makers)
     if flat is None:
         return out
@@ -496,6 +510,55 @@ def item_disenchant_block(conn, house_id: int, item: dict, buy_c: int, craft_c: 
                                                  "batch_net_p10_c", "batch_net_p90_c", "batch_safe_net_c",
                                                  "prob_profit")}
     return res
+
+
+# ---------------------------------------------------------------------------
+# Raid consumables calculator (math in consumes.py)
+# ---------------------------------------------------------------------------
+@app.get("/api/consumes/{house_id}")
+def consumes_calc(house_id: int, items: str = Query(..., max_length=800)):
+    """items=13512:2,13454:20 -> AH buy-now vs craft-now cost for the list."""
+    check_house(house_id)
+    lines = []
+    for part in items.split(",")[:40]:
+        iid, _, qty = part.partition(":")
+        if iid.strip().isdigit() and qty.strip().isdigit() and 0 < int(qty) <= 1000:
+            lines.append((int(iid), int(qty)))
+    if not lines:
+        raise HTTPException(400, "Give items as id:qty, e.g. 13512:2,13454:20")
+    ids = [i for i, _ in lines]
+    with db() as conn:
+        best = _cheapest_recipes(conn, house_id, ids)
+        recipes = {i: (mats["reagents"], mats.get("avg_yield") or 1) for i, mats in best.items()}
+        makers = _makers_for(conn, house_id, {m["item_id"] for rec in recipes.values() for m in rec[0]
+                                                if m["how"] == "craft"})
+        involved = set(ids) | {m["item_id"] for rec in list(recipes.values()) + list(makers.values()) for m in rec[0]}
+        depth = {iid: (list(p), list(q)) for iid, p, q in conn.execute(
+            "SELECT item_id, prices, qtys FROM market.depth_latest WHERE house_id = %s AND item_id = ANY(%s)",
+            (house_id, list(involved)))}
+        info = {r["item_id"]: r for r in rows(conn,
+            "SELECT item_id, name, icon, quality FROM game.item WHERE item_id = ANY(%s)", (list(involved),))}
+        snap = conn.execute("SELECT max(seen_at) FROM market.depth_latest WHERE house_id = %s",
+                            (house_id,)).fetchone()[0]
+    out = consumes.plan(lines, recipes, makers, depth)
+
+    def named(d):
+        it = info.get(d["item_id"], {})
+        return {**d, "name": it.get("name") or f"Item {d['item_id']}", "icon_url": icon_url(it.get("icon")),
+                "quality": it.get("quality")}
+    out["lines"] = [named(l) for l in out["lines"]]
+    for l in out["lines"]:
+        if l.get("craft") and l["craft"]["farm"]:
+            l["craft"]["farm"] = [{"item_id": k, "qty": v, "name": (info.get(k) or {}).get("name") or f"Item {k}"}
+                                  for k, v in l["craft"]["farm"].items()]
+        elif l.get("craft"):
+            l["craft"]["farm"] = []
+        if l.get("craft"):
+            l["craft"]["short_mats"] = [(info.get(k) or {}).get("name") or f"Item {k}" for k in l["craft"]["short_mats"]]
+    out["materials"] = sorted((named(m) for m in out["materials"]),
+                              key=lambda m: ({"buy": 0, "vendor": 1, "farm": 2}[m["how"]], -m.get("cost", 0)))
+    out["as_of"] = snap.isoformat() if snap else None
+    return out
 
 
 @app.get("/api/disenchant/table")
