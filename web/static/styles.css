@@ -149,11 +149,12 @@
   .watchlist-pin.pinned { background: rgba(250,204,21,0.16); border-color: rgba(250,204,21,0.55); color: #fde047; }
   .overlay-toggle.us-active { background: rgba(192,132,252,0.16) !important; border-color: rgba(192,132,252,0.55) !important; color: #e9d5ff !important; }
   .res-item.kb-active { background: rgba(56,189,248,0.16) !important; }
-  .chart-wrap { position: relative; }
+  /* The chart leaves a strip on its right for the line labels, so no label covers a line. */
+  .chart-wrap { position: relative; padding-right: 146px; }
   .axis-pill {
-    position: absolute; right: 78px; z-index: 6; pointer-events: none;
+    position: absolute; left: calc(100% - 140px); z-index: 6; pointer-events: none;
     transform: translateY(-50%); display: none; align-items: center; gap: 7px;
-    padding: 4px 10px; border-radius: 6px;
+    padding: 4px 8px; border-radius: 6px;
     background: #0f172a;
     border: 1px solid rgba(148, 163, 184, 0.35);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
@@ -161,7 +162,7 @@
     font-size: 0.78rem; line-height: 1.1; white-space: nowrap;
   }
   .axis-pill::after {
-    content: ""; position: absolute; right: -7px; top: 50%; transform: translateY(-50%);
+    content: ""; position: absolute; left: -7px; top: 50%; transform: translateY(-50%);
     width: 6px; height: 2px; background: currentColor; opacity: 0.85;
   }
   .axis-pill .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
@@ -182,6 +183,8 @@
   .axis-pill.us .dot   { background: #c084fc; }
   .axis-pill.craft { border-color: rgba(251, 146, 60, 0.60); color: #fb923c; }
   .axis-pill.craft .dot { background: #fb923c; }
+  .axis-pill.vol { border-color: rgba(56, 189, 248, 0.35); color: #7dd3fc; }
+  .axis-pill.vol .dot { background: rgba(56, 189, 248, 0.5); border-radius: 2px; }
 
   /* Mobile Responsive Overrides (<= 768px — Desktop untouched) */
   @media (max-width: 768px) {
@@ -214,7 +217,9 @@
     .ohlc-bar { display: flex; width: 100%; font-size: 0.73rem; gap: 6px 10px; }
 
     #chart { height: 280px; }
-    .axis-pill { right: 58px; padding: 3px 7px; font-size: 0.7rem; gap: 5px; }
+    .chart-wrap { padding-right: 108px; }
+    .axis-pill { left: calc(100% - 104px); padding: 3px 6px; font-size: 0.66rem; gap: 4px; }
+    .axis-pill .dot { display: none; }
     .axis-pill .val { font-size: 0.72rem; }
     .axis-pill .at-tag { display: none; }
     .stats-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
