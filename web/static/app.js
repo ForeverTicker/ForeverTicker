@@ -55,7 +55,7 @@ function buildChart() {
     layout: { attributionLogo: false, background: { color: isLight ? "#ffffff" : "#111a2e" }, textColor: isLight ? "#475569" : "#94a3b8" },
     grid: { vertLines: { color: isLight ? "#e2e8f0" : "#1e293b" }, horzLines: { color: isLight ? "#e2e8f0" : "#1e293b" } },
     timeScale: { timeVisible: true, secondsVisible: false, borderColor: isLight ? "#cbd5e1" : "#23314f" },
-    rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f", minimumWidth: window.innerWidth < 640 ? 112 : 132 },
+    rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f", minimumWidth: window.innerWidth < 640 ? 88 : 132 },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
   });
   volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", title: "", lastValueVisible: false, priceLineVisible: false });
@@ -322,13 +322,14 @@ function renderChart() {
       if (el && y != null && y >= 0 && y <= paneH) items.push({ el, y, html: `<span class="lbl">${name}</span><span class="val">${text}</span>` });
       else if (el) el.style.display = "none";
     };
-    add(livePill, mainSeries, points[points.length - 1].value, "AH Price", fmtGoldAxis(points[points.length - 1].value));
-    add(craftPill, showCraft ? craftCostSeries : null, window._lastCraftVal || 0, "Craft Cost", fmtGoldAxis(window._lastCraftVal || 0));
-    add(avgPill, showMA ? maSeries : null, window._lastMaVal, "Server Avg", fmtGoldAxis(window._lastMaVal || 0));
+    const short = chartBox.clientWidth < 520;          // phones: short names, narrow axis
+    const reg = esc(lastData.region || "Region");
+    add(livePill, mainSeries, points[points.length - 1].value, short ? "AH" : "AH Price", fmtGoldAxis(points[points.length - 1].value));
+    add(craftPill, showCraft ? craftCostSeries : null, window._lastCraftVal || 0, short ? "Craft" : "Craft Cost", fmtGoldAxis(window._lastCraftVal || 0));
+    add(avgPill, showMA ? maSeries : null, window._lastMaVal, short ? "Avg" : "Server Avg", fmtGoldAxis(window._lastMaVal || 0));
     const usVal = lastData.region_avg_c ? lastData.region_avg_c / 10000 : 0;
-    add(usPill, showUSAvg ? usAvgSeries : null, usVal, `${esc(lastData.region || "Region")} Avg`, fmtGoldAxis(usVal));
-    const volVal = points[points.length - 1].vol;
-    add(volPill, volSeries, volVal, "Listed", fmtCount(volVal));
+    add(usPill, showUSAvg ? usAvgSeries : null, usVal, short ? reg : `${reg} Avg`, fmtGoldAxis(usVal));
+    if (volPill) volPill.style.display = "none";       // counts are in the bars and the legend
     items.sort((p, q) => p.y - q.y);
     const gap = 19, minY = 9, maxY = Math.max(minY, paneH - 9);
     for (let i = 1; i < items.length; i++) if (items[i].y < items[i - 1].y + gap) items[i].y = items[i - 1].y + gap;
