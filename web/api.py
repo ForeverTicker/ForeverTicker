@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 import leveling
 import profits
+import disenchant as _disenchant
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -376,6 +377,10 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
     related = [_craft_row(c, c["out_market"]) for c in uses]
     related.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
     region = REGION_NAME.get(house_id // 10000, "Region")
+    with db() as conn:
+        de_block = item_disenchant_block(
+            conn, house_id, item, int(latest["p5_copper"] or 0),
+            craft_c=(this_recipe or {}).get("craft_cost_c") or 0 if (this_recipe or {}).get("status") != "NO DATA" else 0)
     return {
         "house_id": house_id, "house_name": HOUSES[house_id], "item_id": item_id,
         "name": item["name"], "icon_url": icon_url(item["icon"]),
@@ -397,8 +402,83 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         "region": region, "region_avg_c": v.get("region_c"),
         "trend": trend[0] if trend else None,
         "this_recipe": this_recipe, "related_crafts": related[:12],
-        "disenchant": {"can_de": False, "reason": "Disenchant odds arrive with the v2 addon (WoW: Forever data only)."},
+        "disenchant": de_block,
     }
+
+
+# ---------------------------------------------------------------------------
+# Disenchanting (odds and math in disenchant.py)
+# ---------------------------------------------------------------------------
+def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
+    """{material: (today's cheap end p5, 7-day average p5)} on this house, from
+    Blizzard AH data only. (0, 0) when the material has no price here."""
+    out = {i: (0, 0) for i in item_ids}
+    if not out:
+        return out
+    for iid, live, avg in conn.execute("""
+            SELECT l.item_id, CASE WHEN l.qty > 0 THEN l.p5_c ELSE 0 END,
+                   (SELECT avg(h.p5_c) FROM market.price_hourly h WHERE h.house_id = l.house_id
+                     AND h.item_id = l.item_id AND h.hour > now() - interval '7 days')
+            FROM market.price_latest l WHERE l.house_id = %s AND l.item_id = ANY(%s)""",
+            (house_id, list(out))):
+        out[iid] = (int(live or 0), int(avg or 0))
+    return out
+
+
+def item_disenchant_block(conn, house_id: int, item: dict, buy_c: int, craft_c: int = 0,
+                          batch: int = _disenchant.MIN_BATCH) -> dict:
+    kind, reason = _disenchant.classify(item)
+    if not kind:
+        return {"can_de": False, "reason": reason, "ilvl": item.get("item_level")}
+    ilvl = int(item["item_level"])
+    prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, ilvl))
+    res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=buy_c)
+    res["can_de"] = True
+    res["cost_basis"] = "buy"
+    if craft_c > 0:
+        crafted = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=craft_c)
+        res["craft"] = {k: crafted[k] for k in ("cost_per_item_c", "batch_cost_c", "batch_net_ev_c",
+                                                 "batch_net_p10_c", "batch_net_p90_c", "batch_safe_net_c",
+                                                 "prob_profit")}
+    return res
+
+
+@app.get("/api/disenchant/table")
+def disenchant_table():
+    """The odds and quantities used, per kind and item-level band."""
+    return _disenchant.table_json()
+
+
+@app.get("/api/disenchant/{house_id}/item/{item_id}")
+def item_disenchant(house_id: int, item_id: int, batch: int = Query(10, ge=10, le=1000),
+                    cost_c: int | None = Query(None, ge=0)):
+    check_house(house_id)
+    with db() as conn:
+        it = rows(conn, "SELECT item_level, quality, class_id, meta FROM game.item WHERE item_id = %s", (item_id,))
+        if not it:
+            raise HTTPException(404, "Unknown item.")
+        if cost_c is None:
+            last = conn.execute("SELECT p5_c FROM market.price_latest WHERE house_id = %s AND item_id = %s "
+                                "AND qty > 0", (house_id, item_id)).fetchone()
+            if not last:
+                raise HTTPException(404, "No price for this item on this realm right now.")
+            cost_c = int(last[0])
+        return item_disenchant_block(conn, house_id, it[0], cost_c, batch=batch)
+
+
+@app.get("/api/disenchant/{house_id}/calc")
+def disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Query(60, ge=1, le=88),
+                    batch: int = Query(25, ge=10, le=1000), cost_c: int = Query(0, ge=0)):
+    check_house(house_id)
+    if kind not in _disenchant.KINDS:
+        raise HTTPException(400, "kind must be armor, weapon, rare or epic")
+    if not _disenchant.find_band(kind, ilvl):
+        raise HTTPException(400, f"No disenchant table row for {kind} item level {ilvl}")
+    with db() as conn:
+        prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, ilvl))
+    res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=cost_c)
+    res["can_de"] = True
+    return res
 
 
 @app.get("/api/movers")
