@@ -16,6 +16,11 @@ if (_houseSel) _houseSel.value = String(currentHouseId);
 function esc(v) {
   return String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
+// " + 6 Demonic Rune (farm)" when a craft needs soulbound materials you farm yourself.
+function farmNote(r) {
+  const f = (r && r.farm) || [];
+  return f.length ? " + " + f.map(x => `${x.qty} ${x.name}`).join(", ") + " (farm)" : "";
+}
 
 function syncUrlParams() {
   const url = new URL(window.location);
@@ -80,7 +85,10 @@ const STATUS_TIPS = {
 };
 const STATUS_RANK = { PROFIT: 0, TIGHT: 1, SLOW: 2, LOSS: 3, "NO DATA": 4 };
 function cooldownTag(c) {
-  return c.cooldown ? ` <span class="pill pill-none" title="Cooldown craft: can only be made every few days, so you can't repeat it at will">Cooldown</span>` : "";
+  const cd = c.cooldown ? ` <span class="pill pill-none" title="Cooldown craft: can only be made every few days, so you can't repeat it at will">Cooldown</span>` : "";
+  const f = c.farm || [];
+  const farm = f.length ? ` <span class="pill pill-none" title="${esc("Also needs soulbound materials you farm yourself, not in the cost: " + f.map(x => `${x.qty} ${x.name}`).join(", "))}">+ Farm</span>` : "";
+  return cd + farm;
 }
 
 function pillClass(st) {
@@ -222,7 +230,7 @@ function renderChart() {
   const defaultBar = () => {
     const p = [`<span class="ohlc-item">Live AH <b class="ft-s-42">${fmtGold(lastP.value*10000)}</b></span>`, `<span class="ohlc-item">Range <b class="ft-s-43">${fmtGold(points[loIdx].value*10000)}</b><span class="ohlc-meta">–</span><b class="ft-s-44">${fmtGold(points[hiIdx].value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${Math.round(lastP.vol).toLocaleString()}</b></span>`];
     if (usC > 0) p.push(`<span class="ohlc-item">US Realm Avg <b class="ft-s-45">${fmtGold(usC)}</b></span>`);
-    if (craftC > 0) { const netC = (lastP.value*10000*0.95) - craftC; const mCls = netC >= 0 ? "ft-c-pos" : "ft-c-neg"; const mSign = netC >= 0 ? "+" : "-"; p.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(craftC)}</b><span class="ohlc-meta ${mCls}">(${mSign}${fmtGold(Math.abs(netC))} net)</span></span>`); }
+    if (craftC > 0) { const netC = (lastP.value*10000*0.95) - craftC; const mCls = netC >= 0 ? "ft-c-pos" : "ft-c-neg"; const mSign = netC >= 0 ? "+" : "-"; p.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(craftC)}</b><span class="ohlc-meta ${mCls}">(${mSign}${fmtGold(Math.abs(netC))} net)</span></span>`); }
     bar.innerHTML = p.join(`<span class="ohlc-sep"></span>`);
   };
   defaultBar();
@@ -259,7 +267,7 @@ function renderChart() {
       const hp = [`<span class="ohlc-item">Live AH <b class="ft-s-42">${fmtGold(d.value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>`];
       if (m) hp.push(`<span class="ohlc-item">Server Avg <b class="ft-s-46">${fmtGold(m.value*10000)}</b></span>`);
       if (u) hp.push(`<span class="ohlc-item">US Realm Avg <b class="ft-s-45">${fmtGold(u.value*10000)}</b></span>`);
-      if (cc) { const ccGold = cc.value*10000; const netH = (d.value*10000*0.95) - ccGold; const hCls = netH >= 0 ? "ft-c-pos" : "ft-c-neg"; const hSign = netH >= 0 ? "+" : "-"; hp.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(ccGold)}</b><span class="ohlc-meta ${hCls}">(${hSign}${fmtGold(Math.abs(netH))} net)</span></span>`); }
+      if (cc) { const ccGold = cc.value*10000; const netH = (d.value*10000*0.95) - ccGold; const hCls = netH >= 0 ? "ft-c-pos" : "ft-c-neg"; const hSign = netH >= 0 ? "+" : "-"; hp.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(ccGold)}</b><span class="ohlc-meta ${hCls}">(${hSign}${fmtGold(Math.abs(netH))} net)</span></span>`); }
       bar.innerHTML = hp.join(`<span class="ohlc-sep"></span>`);
     });
   }
@@ -337,7 +345,7 @@ function renderMargins(d) {
   } else if (d.this_recipe) {
     const r = d.this_recipe;
     title.textContent = `${d.name} — Live Reagent Breakdown (${r.profession})`;
-    sub.textContent = `Craft Cost${cdNote(r)}: ${fmtGold(r.craft_cost_c)} • Break-even: ${r.break_even_c ? fmtGold(r.break_even_c) : '--'} • Net Profit: ${r.net_profit_c>=0?'+':''}${fmtGold(r.net_profit_c)} (${r.roi_pct}% ROI)`;
+    sub.textContent = `Craft Cost${cdNote(r)}: ${fmtGold(r.craft_cost_c)}${farmNote(r)} • Break-even: ${r.break_even_c ? fmtGold(r.break_even_c) : '--'} • Net Profit: ${r.net_profit_c>=0?'+':''}${fmtGold(r.net_profit_c)} (${r.roi_pct}% ROI)`;
     head.innerHTML = `<tr><th>Reagent</th><th>Source</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Subtotal</th></tr>`;
     body.innerHTML = r.breakdown.map(b => `
       <tr class="${b.item_id ? 'click-row' : ''}" data-open-item="${Number(b.item_id || 0)}">

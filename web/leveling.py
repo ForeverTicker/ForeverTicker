@@ -214,7 +214,8 @@ def _prepare(data: dict, start: int, target: int, skip: set):
     # Who makes what, for crafting materials along the way (never cooldown recipes).
     makers = {}
     for r in recs:
-        if r["out"] and r["cost"] is not None and r["mats"] and not r["cooldown"]:
+        if (r["out"] and r["cost"] is not None and r["mats"] and not r["cooldown"]
+                and not any(m["how"] == "farm" for m in r["mats"])):
             unit = r["cost"] / r["yield"]
             cur = makers.get(r["out"])
             if cur is None or unit < cur["unit"]:
@@ -233,8 +234,8 @@ def _prepare(data: dict, start: int, target: int, skip: set):
         if r["cooldown"]:
             skipped["cooldown"].append(r["name"])
             continue
-        if r["cost"] is None or not r["mats"]:
-            skipped["no_price"] += 1
+        if r["cost"] is None or not r["mats"] or any(m["how"] == "farm" for m in r["mats"]):
+            skipped["no_price"] += 1            # no price, or needs soulbound mats you farm
             continue
         pat = pattern_source(r, data["patterns"].get(r["name"].lower()), items)
         if pat is None:

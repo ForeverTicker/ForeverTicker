@@ -77,3 +77,9 @@ def test_one_row_per_item_cheapest_recipe():
 def test_professions_kept_apart():
     r = P.rank([craft(prof="Tailoring", item_id=1), craft(prof="Alchemy", item_id=2)])
     assert set(r) == {"Tailoring", "Alchemy"}
+
+
+def test_craft_needing_farmed_soulbound_mats_is_not_ranked():
+    c = craft()
+    c["farm"] = [12662]                 # Demonic Rune
+    assert not P.rank([c])

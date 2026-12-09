@@ -171,8 +171,9 @@ def _craft_row(c: dict, sell_c: int | None) -> dict:
     avg_yield = float(c["mats"].get("avg_yield") or 1)
     unit_cost = int(round(c["cost_c"] / avg_yield))
     breakdown = [{"name": m.get("name") or f"Item {m['item_id']}", "qty": m["qty"], "item_id": m["item_id"],
-                  "unit_copper": m["unit_c"], "subtotal_copper": m["unit_c"] * m["qty"],
-                  "source": {"buy": "AH", "vendor": "Vendor", "craft": "Crafted"}.get(m["how"], m["how"]),
+                  "unit_copper": m["unit_c"] or 0, "subtotal_copper": (m["unit_c"] or 0) * m["qty"],
+                  "source": {"buy": "AH", "vendor": "Vendor", "craft": "Crafted",
+                             "farm": "Farm (soulbound)"}.get(m["how"], m["how"]),
                   "confidence": m.get("confidence"), "icon_url": icon_url(m.get("icon"))}
                  for m in c["mats"]["reagents"]]
     has = bool(sell_c) and c["value_c"] is not None
@@ -200,6 +201,8 @@ def _craft_row(c: dict, sell_c: int | None) -> dict:
         "cooldown_h": c.get("cooldown_h"), "sell_confidence": c.get("out_conf"),
         "expected_profit_c": None, "sold_per_day": None, "sale_rate": None,
         "breakdown": breakdown,
+        "farm": [{"item_id": b["item_id"], "name": b["name"], "qty": b["qty"]}
+                 for b, m in zip(breakdown, c["mats"]["reagents"]) if m["how"] == "farm"],
     }
 
 
@@ -273,6 +276,7 @@ def top_profits(house_id: int):
                 c["yield"] = float(c["mats"].get("avg_yield") or 1)
                 c["deposit_c"] = c["mats"].get("deposit_24h_c")
                 c["cooldown"] = bool(c["mats"].get("cooldown"))
+                c["farm"] = c["mats"].get("farm") or []
                 c["icon_url"] = icon_url(c.pop("icon"))
                 c.pop("mats")
             ranked = profits.rank(cs)

@@ -299,3 +299,10 @@ def test_vendor_thread_bought_from_vendor_with_no_stock_warning():
     assert thread[0]["avail_qty"] is None and not thread[0]["low_stock"]     # vendors don't run out
     assert any(w["code"] == "VENDOR_MATS" for w in r["warnings"])
     assert not any(w["code"] in ("LOW_STOCK", "OUT_OF_STOCK") and "Thread" in w["message"] for w in r["warnings"])
+
+
+def test_recipe_needing_soulbound_mats_is_left_out_of_routes():
+    d = tailoring()
+    d["recipes"][0]["mats"].append({"item_id": 12662, "qty": 6, "how": "farm", "unit_c": None, "confidence": None})
+    r = L.plan(d, 1, 80)
+    assert all(b["recipe_id"] != d["recipes"][0]["id"] for b in r["brackets"])

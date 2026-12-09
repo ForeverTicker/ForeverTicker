@@ -300,6 +300,11 @@ def compute_crafts(conn, started):
         "SELECT item_id, price_c FROM game.vendor_item WHERE NOT limited")}
     sell = {iid: v for iid, v in conn.execute(
         "SELECT item_id, vendor_sell_c FROM game.item WHERE vendor_sell_c IS NOT NULL")}
+    # Soulbound materials (Demonic Rune, Core of Earth from quests...) never reach
+    # the AH, so they can't have a price. Rather than drop every craft that needs
+    # one, the craft is costed without them and marked "farm" so pages can say so.
+    soulbound = {iid for (iid,) in conn.execute(
+        "SELECT item_id FROM game.item WHERE meta->>'binding' = 'ON_ACQUIRE'")}
 
     market = defaultdict(dict)                      # house -> item -> (price, confidence)
     for h, iid, m, conf in conn.execute(
@@ -341,11 +346,14 @@ def compute_crafts(conn, started):
                 parts = reagents.get(rid)
                 if not parts:
                     continue
-                if any(i not in best for i, _ in parts):
-                    skipped += 1
+                missing = {i for i, _ in parts if i not in best}
+                if missing - soulbound or len(missing) == len(parts):
+                    skipped += 1                    # a buyable material has no usable price
                     continue
-                cost = math.ceil(sum(best[i][0] * q for i, q in parts))
-                mats = [{"item_id": i, "qty": q, "how": best[i][1], "unit_c": math.ceil(best[i][0]),
+                cost = math.ceil(sum(best[i][0] * q for i, q in parts if i not in missing))
+                mats = [{"item_id": i, "qty": q, "how": "farm", "unit_c": None, "confidence": None}
+                        if i in missing else
+                        {"item_id": i, "qty": q, "how": best[i][1], "unit_c": math.ceil(best[i][0]),
                          "confidence": round(best[i][2], 2)} for i, q in parts]
                 value = profit = be = None
                 if out and out in prices:
@@ -357,7 +365,8 @@ def compute_crafts(conn, started):
                 rows.append((h, rid, cost, value, profit, be,
                              Jsonb({"reagents": mats, "avg_yield": avg_yield, "ah_cut": cut,
                                     "deposit_24h_c": deposit, "rules_confirmed": rule_verified,
-                                    "cooldown": rid in no_chain}),
+                                    "cooldown": rid in no_chain,
+                                    "farm": sorted(missing)}),
                              started))
     with conn.cursor() as cur:
         cur.execute("CREATE TEMP TABLE t_craft (LIKE calc.craft) ON COMMIT DROP")
