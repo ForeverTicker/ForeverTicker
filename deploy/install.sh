@@ -17,6 +17,12 @@ install -m 644 sql/schema.sql sql/retention.sql "$OPT/sql/"
 install -m 644 web/*.py "$OPT/web/"
 rm -rf "$OPT/web/static.new"
 cp -r web/static "$OPT/web/static.new"
+# Stamp app.js / styles.css with their content hash so browsers and Cloudflare
+# fetch the new files after every deploy (index.html itself is sent no-cache).
+for f in app.js styles.css; do
+  h=$(sha256sum "$OPT/web/static.new/$f" | cut -c1-10)
+  sed -i "s#/static/$f\"#/static/$f?v=$h\"#" "$OPT/web/static.new/index.html" "$OPT/web/static.new/legal.html" 2>/dev/null || true
+done
 chmod -R a+rX "$OPT/web/static.new"
 rm -rf "$OPT/web/static.old"
 [ -d "$OPT/web/static" ] && mv "$OPT/web/static" "$OPT/web/static.old"
