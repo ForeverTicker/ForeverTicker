@@ -79,7 +79,8 @@ def test_professions_kept_apart():
     assert set(r) == {"Tailoring", "Alchemy"}
 
 
-def test_craft_needing_farmed_soulbound_mats_is_not_ranked():
+def test_craft_needing_farmed_soulbound_mats_is_ranked_on_what_is_bought():
     c = craft()
-    c["farm"] = [12662]                 # Demonic Rune
-    assert not P.rank([c])
+    c["farm"] = [{"item_id": 12662, "qty": 6, "name": "Demonic Rune"}]   # the player farms these
+    r = P.rank([c])["Tailoring"]["ranked"]
+    assert len(r) == 1 and r[0]["profit_first_c"] == 9000

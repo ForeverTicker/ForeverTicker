@@ -272,11 +272,13 @@ def top_profits(house_id: int):
     with db() as conn:
         def build():
             cs = rows(conn, PROFITS_SQL, (house_id,))
+            _names_for(conn, [c for c in cs if c["mats"].get("farm")])
             for c in cs:
                 c["yield"] = float(c["mats"].get("avg_yield") or 1)
                 c["deposit_c"] = c["mats"].get("deposit_24h_c")
                 c["cooldown"] = bool(c["mats"].get("cooldown"))
-                c["farm"] = c["mats"].get("farm") or []
+                c["farm"] = [{"item_id": m["item_id"], "qty": m["qty"], "name": m.get("name") or f"Item {m['item_id']}"}
+                             for m in c["mats"].get("reagents", []) if m["how"] == "farm"]
                 c["icon_url"] = icon_url(c.pop("icon"))
                 c.pop("mats")
             ranked = profits.rank(cs)
@@ -288,7 +290,7 @@ def top_profits(house_id: int):
                 return {k: e.get(k) for k in (
                     "recipe_id", "name", "category", "item_id", "icon_url", "cooldown", "cooldown_h",
                     "unit_cost_c", "sell_c", "market_c", "profit_first_c", "profit_second_c", "deposit_c",
-                    "sell_rate", "within_two_posts", "sold_per_day", "yield", "confidence")}
+                    "sell_rate", "within_two_posts", "sold_per_day", "yield", "confidence", "farm")}
             return {
                 "rules": {"min_profit_c": profits.MIN_PROFIT_C, "min_sell_rate": profits.MIN_SELL_RATE,
                           "top_n": profits.TOP_N, "ah_cut": profits.AH_CUT},

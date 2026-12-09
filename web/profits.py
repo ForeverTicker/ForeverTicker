@@ -12,8 +12,8 @@ A craft makes the list when, at current market data:
     the last 7 days (at least 10 finished), so about 80% sell within two posts.
   * The price is trustworthy (confidence >= 0.5, not flagged far above the
     region) and the item can be sold (not bind on pickup).
-  * Every material can be bought: crafts that need soulbound materials you farm
-    (Demonic Rune...) are left out, since farming time has no price.
+  * Soulbound materials (Demonic Rune...) can't be bought; the player farms
+    them, so the cost covers only what is bought and the row is tagged "+ Farm".
 Crafts that pass on profit but whose sell rate hasn't been measured yet are
 listed separately as "not ranked yet", never mixed into the ranking.
 """
@@ -41,8 +41,8 @@ def within_two_posts(rate):
 
 def evaluate(c: dict) -> dict | None:
     """One craft -> its numbers, or None if it can't be judged or sold at all."""
-    if not c.get("item_id") or c.get("bop") or c.get("far_above_region") or c.get("farm"):
-        return None                     # farm: needs soulbound mats; their cost is your time
+    if not c.get("item_id") or c.get("bop") or c.get("far_above_region"):
+        return None
     if (c.get("confidence") or 0) < MIN_CONFIDENCE:
         return None
     sell = sell_price(c.get("market_c"), c.get("latest_c"), c.get("listed_qty"))
