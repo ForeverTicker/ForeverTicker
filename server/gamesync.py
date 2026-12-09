@@ -27,6 +27,7 @@ Run:  gamesync.py            new and changed items only (items already stored
       gamesync.py --full     re-fetch everything
 """
 import os
+from collections import defaultdict
 import sys
 import threading
 import time
@@ -290,6 +291,15 @@ def main() -> int:
             known_items = {x for (x,) in conn.execute(
                 "SELECT item_id FROM game.item WHERE NOT coalesce((meta->>'missing')::boolean, false)")}
             new_recipes = [r for r in recipes if r["id"] not in known_recipes]
+            # What a patch changed in existing recipes: materials, or the amount made.
+            old_mats = defaultdict(dict)
+            for rid, iid, q in conn.execute("SELECT recipe_id, item_id, qty FROM game.recipe_reagent"):
+                old_mats[rid][iid] = q
+            old_yield = {rid: (lo, hi) for rid, lo, hi in conn.execute(
+                "SELECT recipe_id, yield_min, yield_max FROM game.recipe")}
+            changed_recipes = [r for r in recipes if r["id"] in known_recipes and
+                               (old_mats.get(r["id"], {}) != r["reagents"] or
+                                old_yield.get(r["id"]) != (r["lo"], r["hi"]))]
             new_items = [(i, d["name"]) for i, d in items.items() if i not in known_items]
 
             with conn.transaction():
@@ -337,6 +347,17 @@ def main() -> int:
             log(f"new recipes this run: {len(new_recipes):,}")
             for r in new_recipes[:50]:
                 log(f"  + recipe {r['id']}: {r['name']} ({pname.get(r['prof'], r['prof'])})")
+            log(f"changed recipes this run: {len(changed_recipes):,}")
+            names = {i: d["name"] for i, d in items.items()}
+            names.update({i: n for i, n in conn.execute(
+                "SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)",
+                ([i for r in changed_recipes for i in list(r["reagents"]) + list(old_mats.get(r["id"], {}))],))})
+            fmt = lambda m: ", ".join(f"{q} {names.get(i, i)}" for i, q in sorted(m.items()))
+            for r in changed_recipes[:80]:
+                was = old_mats.get(r["id"], {})
+                msg = f"  ~ recipe {r['id']}: {r['name']}: {fmt(was)} -> {fmt(r['reagents'])}" if was != r["reagents"] \
+                    else f"  ~ recipe {r['id']}: {r['name']}: makes {old_yield[r['id']]} -> {(r['lo'], r['hi'])}"
+                log(msg)
             log(f"new items this run: {len(new_items):,}")
             for i, n in sorted(new_items)[:50]:
                 log(f"  + item {i}: {n}")
