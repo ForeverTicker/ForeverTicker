@@ -55,14 +55,35 @@ function buildChart() {
     layout: { attributionLogo: false, background: { color: isLight ? "#ffffff" : "#111a2e" }, textColor: isLight ? "#475569" : "#94a3b8" },
     grid: { vertLines: { color: isLight ? "#e2e8f0" : "#1e293b" }, horzLines: { color: isLight ? "#e2e8f0" : "#1e293b" } },
     timeScale: { timeVisible: true, secondsVisible: false, borderColor: isLight ? "#cbd5e1" : "#23314f" },
-    rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f" },
+    rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f", minimumWidth: window.innerWidth < 640 ? 112 : 132 },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
   });
-  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", title: "" });
+  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", title: "", lastValueVisible: false, priceLineVisible: false });
   volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
   mainSeries = null; maSeries = null;
 }
 buildChart();
+
+// Supply counts: 289, 4.4K, 12K.
+function fmtCount(n) {
+  n = Math.round(Number(n) || 0);
+  return n >= 10000 ? Math.round(n / 1000) + "K" : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "K" : String(n);
+}
+
+// Each supply bar's count written vertically inside it, at the bottom. Hidden
+// when the bars are too thin for the text.
+function updateVolLabels(points, paneH) {
+  const box = document.getElementById("volLabels");
+  if (!box) return;
+  const ts = chart.timeScale();
+  const xs = points.map(p => ts.timeToCoordinate(p.time));
+  const spacing = xs.length > 1 ? Math.min(...xs.slice(1).map((x, i) => (x != null && xs[i] != null) ? x - xs[i] : Infinity)) : 0;
+  if (!(spacing >= 11)) { box.innerHTML = ""; return; }
+  box.style.height = `${paneH}px`;
+  box.innerHTML = points.map((p, i) => xs[i] == null ? "" :
+    `<span class="vol-num" data-x="${Math.round(xs[i])}">${fmtCount(p.vol)}</span>`).join("");
+  box.querySelectorAll(".vol-num").forEach(el => { el.style.left = `${el.dataset.x}px`; });
+}
 
 function fmtGold(c) {
   if (c == null) return "--";
@@ -164,7 +185,7 @@ function renderChart() {
     crosshairMarkerBorderWidth: 2,
     crosshairMarkerBorderColor: "#0b1220",
     crosshairMarkerBackgroundColor: "#38bdf8",
-    lastValueVisible: true,
+    lastValueVisible: false,
     priceLineVisible: true,
     priceFormat: pf,
   });
@@ -189,7 +210,7 @@ function renderChart() {
   if (showMA && points.length >= 2) {
     maSeries = chart.addLineSeries({
       color: "#facc15", lineWidth: 2, lineType: curved,
-      priceLineVisible: false, lastValueVisible: true, title: "",
+      priceLineVisible: false, lastValueVisible: false, title: "",
       crosshairMarkerRadius: 4, priceFormat: pf,
     });
     const win = useDaily ? 7 : 24;
@@ -205,7 +226,7 @@ function renderChart() {
   if (showUSAvg && usC > 0) {
     usAvgSeries = chart.addLineSeries({
       color: "#c084fc", lineWidth: 2, lineStyle: 2,
-      priceLineVisible: true, lastValueVisible: true, title: "",
+      priceLineVisible: true, lastValueVisible: false, title: "",
       crosshairMarkerVisible: false, priceFormat: pf,
     });
     usAvgSeries.setData(points.map(p => ({ time: p.time, value: usC / 10000 })));
@@ -231,7 +252,7 @@ function renderChart() {
     const craftPts = hist.filter(x => onChart.has(x.time));
     craftCostSeries = chart.addLineSeries({
       color: "#fb923c", lineWidth: 2, lineStyle: 2, lineType: curved,
-      priceLineVisible: false, lastValueVisible: true, title: "",
+      priceLineVisible: false, lastValueVisible: false, title: "",
       crosshairMarkerVisible: false, priceFormat: pf,
     });
     const craftData = craftPts.length >= 2 ? craftPts : points.map(p => ({ time: p.time, value: craftC / 10000 }));
@@ -278,20 +299,7 @@ function renderChart() {
         if (tip) tip.style.display = "none";
         return;
       }
-      if (tip) {
-        const supQty = (v && v.value != null) ? Math.round(v.value).toLocaleString() : "0";
-        const px = param.point && typeof param.point.x === "number" ? param.point.x : null;
-        const py = param.point && typeof param.point.y === "number" ? param.point.y : null;
-        const rect = document.getElementById("chart").getBoundingClientRect();
-        if (px != null && py != null && px >= 0 && py >= 0 && px <= rect.width && py <= rect.height) {
-          tip.innerHTML = `Supply: <span class="ft-s-42">${supQty}</span> listed`;
-          tip.style.left = `${Math.min(window.innerWidth - 150, rect.left + px + 14)}px`;
-          tip.style.top = `${Math.max(8, rect.top + py - 28)}px`;
-          tip.style.display = "block";
-        } else {
-          tip.style.display = "none";
-        }
-      }
+      if (tip) tip.style.display = "none";
       bar.innerHTML = legend(d.value * 10000, m ? m.value * 10000 : 0, u ? u.value * 10000 : 0,
                              cc ? cc.value * 10000 : 0, v ? v.value : null);
     });
@@ -299,8 +307,43 @@ function renderChart() {
   chart.timeScale().fitContent();
 
   const [livePill, avgPill, usPill, craftPill, volPill] = ["liveAxisPill", "avgAxisPill", "usAxisPill", "craftAxisPill", "volAxisPill"].map(id => document.getElementById(id));
+  // Named value tags drawn ON the price axis (the column of price numbers on the
+  // right), one per line, in its colour: "AH Price 44g 95s". Kept apart so they
+  // never overlap, and never over the plot.
   const updateLivePill = () => {
-    [livePill, avgPill, usPill, craftPill, volPill].forEach(p => { if (p) p.style.display = "none"; });
+    const tags = [livePill, avgPill, usPill, craftPill, volPill];
+    if (!mainSeries || !lastData || !points.length) { tags.forEach(p => { if (p) p.style.display = "none"; }); return; }
+    const chartBox = document.getElementById("chart");
+    const axisW = chart.priceScale("right").width();
+    const paneH = chartBox.clientHeight - chart.timeScale().height();
+    const items = [];
+    const add = (el, series, value, name, text) => {
+      const y = (series && value != null && value > 0) ? series.priceToCoordinate(value) : null;
+      if (el && y != null && y >= 0 && y <= paneH) items.push({ el, y, html: `<span class="lbl">${name}</span><span class="val">${text}</span>` });
+      else if (el) el.style.display = "none";
+    };
+    add(livePill, mainSeries, points[points.length - 1].value, "AH Price", fmtGoldAxis(points[points.length - 1].value));
+    add(craftPill, showCraft ? craftCostSeries : null, window._lastCraftVal || 0, "Craft Cost", fmtGoldAxis(window._lastCraftVal || 0));
+    add(avgPill, showMA ? maSeries : null, window._lastMaVal, "Server Avg", fmtGoldAxis(window._lastMaVal || 0));
+    const usVal = lastData.region_avg_c ? lastData.region_avg_c / 10000 : 0;
+    add(usPill, showUSAvg ? usAvgSeries : null, usVal, `${esc(lastData.region || "Region")} Avg`, fmtGoldAxis(usVal));
+    const volVal = points[points.length - 1].vol;
+    add(volPill, volSeries, volVal, "Listed", fmtCount(volVal));
+    items.sort((p, q) => p.y - q.y);
+    const gap = 19, minY = 9, maxY = Math.max(minY, paneH - 9);
+    for (let i = 1; i < items.length; i++) if (items[i].y < items[i - 1].y + gap) items[i].y = items[i - 1].y + gap;
+    if (items.length && items[items.length - 1].y > maxY) {
+      items[items.length - 1].y = maxY;
+      for (let i = items.length - 2; i >= 0; i--) if (items[i].y > items[i + 1].y - gap) items[i].y = Math.max(minY, items[i + 1].y - gap);
+    }
+    items.forEach(it => {
+      it.el.innerHTML = it.html;
+      it.el.style.top = `${it.y}px`;
+      it.el.style.left = `${chartBox.clientWidth - axisW + 1}px`;
+      it.el.style.width = `${axisW - 2}px`;
+      it.el.style.display = "flex";
+    });
+    updateVolLabels(points, paneH);
   };
   requestAnimationFrame(updateLivePill);
   if (!window._ftPillBound) {
