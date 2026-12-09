@@ -58,7 +58,7 @@ function buildChart() {
     rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f" },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
   });
-  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", title: "", lastValueVisible: false });
+  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", title: "" });
   volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
   mainSeries = null; maSeries = null;
 }
@@ -164,7 +164,7 @@ function renderChart() {
     crosshairMarkerBorderWidth: 2,
     crosshairMarkerBorderColor: "#0b1220",
     crosshairMarkerBackgroundColor: "#38bdf8",
-    lastValueVisible: false,
+    lastValueVisible: true,
     priceLineVisible: true,
     priceFormat: pf,
   });
@@ -189,7 +189,7 @@ function renderChart() {
   if (showMA && points.length >= 2) {
     maSeries = chart.addLineSeries({
       color: "#facc15", lineWidth: 2, lineType: curved,
-      priceLineVisible: false, lastValueVisible: false, title: "",
+      priceLineVisible: false, lastValueVisible: true, title: "",
       crosshairMarkerRadius: 4, priceFormat: pf,
     });
     const win = useDaily ? 7 : 24;
@@ -205,7 +205,7 @@ function renderChart() {
   if (showUSAvg && usC > 0) {
     usAvgSeries = chart.addLineSeries({
       color: "#c084fc", lineWidth: 2, lineStyle: 2,
-      priceLineVisible: true, lastValueVisible: false, title: "",
+      priceLineVisible: true, lastValueVisible: true, title: "",
       crosshairMarkerVisible: false, priceFormat: pf,
     });
     usAvgSeries.setData(points.map(p => ({ time: p.time, value: usC / 10000 })));
@@ -231,7 +231,7 @@ function renderChart() {
     const craftPts = hist.filter(x => onChart.has(x.time));
     craftCostSeries = chart.addLineSeries({
       color: "#fb923c", lineWidth: 2, lineStyle: 2, lineType: curved,
-      priceLineVisible: false, lastValueVisible: false, title: "",
+      priceLineVisible: false, lastValueVisible: true, title: "",
       crosshairMarkerVisible: false, priceFormat: pf,
     });
     const craftData = craftPts.length >= 2 ? craftPts : points.map(p => ({ time: p.time, value: craftC / 10000 }));
@@ -241,18 +241,33 @@ function renderChart() {
 
   const bar = document.getElementById("ohlcBar");
   const lastP = points[points.length - 1];
+  // Legend above the chart: one entry per line, its colour dot, name and value.
+  // Shows the latest values, and the hovered point's values while you hover.
+  const lg = (cls, name, val, extra = "") =>
+    `<span class="ohlc-item"><span class="lg-dot ${cls}"></span>${name} <b>${val}</b>${extra}</span>`;
+  const netTag = (sellC, costC) => {
+    const net = sellC * 0.95 - costC;
+    return `<span class="ohlc-meta ${net >= 0 ? "ft-c-pos" : "ft-c-neg"}">(${net >= 0 ? "+" : "-"}${fmtGold(Math.abs(net))} net)</span>`;
+  };
+  const legend = (ahC, avgC, usCv, craftCv, listed) => {
+    const p = [lg("lg-ah", "AH Price", fmtGold(ahC))];
+    if (craftCv > 0) p.push(lg("lg-craft", `Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))}`, fmtGold(craftCv), netTag(ahC, craftCv)));
+    if (avgC > 0) p.push(lg("lg-avg", "Server Avg", fmtGold(avgC)));
+    if (usCv > 0) p.push(lg("lg-us", `${esc(lastData.region || "Region")} Avg`, fmtGold(usCv)));
+    if (listed != null) p.push(lg("lg-vol", "Listed", Math.round(listed).toLocaleString()));
+    return p.join(`<span class="ohlc-sep"></span>`);
+  };
   const defaultBar = () => {
-    const p = [`<span class="ohlc-item">Live AH <b class="ft-s-42">${fmtGold(lastP.value*10000)}</b></span>`, `<span class="ohlc-item">Range <b class="ft-s-43">${fmtGold(points[loIdx].value*10000)}</b><span class="ohlc-meta">–</span><b class="ft-s-44">${fmtGold(points[hiIdx].value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${Math.round(lastP.vol).toLocaleString()}</b></span>`];
-    if (usC > 0) p.push(`<span class="ohlc-item">US Realm Avg <b class="ft-s-45">${fmtGold(usC)}</b></span>`);
-    if (craftC > 0) { const netC = (lastP.value*10000*0.95) - craftC; const mCls = netC >= 0 ? "ft-c-pos" : "ft-c-neg"; const mSign = netC >= 0 ? "+" : "-"; p.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(craftC)}</b><span class="ohlc-meta ${mCls}">(${mSign}${fmtGold(Math.abs(netC))} net)</span></span>`); }
-    bar.innerHTML = p.join(`<span class="ohlc-sep"></span>`);
+    bar.innerHTML = legend(lastP.value * 10000, showMA && window._lastMaVal ? window._lastMaVal * 10000 : 0,
+                           showUSAvg ? usC : 0, showCraft ? (window._lastCraftVal || 0) * 10000 : 0, lastP.vol);
   };
   defaultBar();
+  window._ftDefaultBar = defaultBar;
 
   if (!window._ftHoverBound) {
     window._ftHoverBound = true;
     chart.subscribeCrosshairMove(param => {
-      if (!param || !param.time || !mainSeries) return;
+      if (!param || !param.time || !mainSeries) { window._ftDefaultBar?.(); return; }
       const d = param.seriesData.get(mainSeries);
       const v = param.seriesData.get(volSeries);
       const m = maSeries ? param.seriesData.get(maSeries) : null;
@@ -277,60 +292,15 @@ function renderChart() {
           tip.style.display = "none";
         }
       }
-      const tl = (typeof param.time === "number") ? new Date(param.time * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ("daily avg " + param.time);
-      const hp = [`<span class="ohlc-item">Live AH <b class="ft-s-42">${fmtGold(d.value*10000)}</b></span>`, `<span class="ohlc-item">Supply <b>${v ? Math.round(v.value).toLocaleString() : "--"}</b></span>`];
-      if (m) hp.push(`<span class="ohlc-item">Server Avg <b class="ft-s-46">${fmtGold(m.value*10000)}</b></span>`);
-      if (u) hp.push(`<span class="ohlc-item">US Realm Avg <b class="ft-s-45">${fmtGold(u.value*10000)}</b></span>`);
-      if (cc) { const ccGold = cc.value*10000; const netH = (d.value*10000*0.95) - ccGold; const hCls = netH >= 0 ? "ft-c-pos" : "ft-c-neg"; const hSign = netH >= 0 ? "+" : "-"; hp.push(`<span class="ohlc-item">Server Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))} <b class="ft-c-craft">${fmtGold(ccGold)}</b><span class="ohlc-meta ${hCls}">(${hSign}${fmtGold(Math.abs(netH))} net)</span></span>`); }
-      bar.innerHTML = hp.join(`<span class="ohlc-sep"></span>`);
+      bar.innerHTML = legend(d.value * 10000, m ? m.value * 10000 : 0, u ? u.value * 10000 : 0,
+                             cc ? cc.value * 10000 : 0, v ? v.value : null);
     });
   }
   chart.timeScale().fitContent();
 
   const [livePill, avgPill, usPill, craftPill, volPill] = ["liveAxisPill", "avgAxisPill", "usAxisPill", "craftAxisPill", "volAxisPill"].map(id => document.getElementById(id));
   const updateLivePill = () => {
-    const hChart = document.getElementById("chart").clientHeight;
-    if (!mainSeries || !lastData || !points.length) {
-      [livePill, avgPill, usPill, craftPill, volPill].forEach(p => { if (p) p.style.display = "none"; });
-      return;
-    }
-    const items = [];
-    const val = points[points.length - 1].value;
-    const yLive = mainSeries.priceToCoordinate(val);
-    if (yLive != null) {
-      items.push({
-        el: livePill, y: yLive,
-        html: `<span class="dot"></span><span class="lbl">AH Price</span><span class="val">${fmtGoldAxis(val)}</span>`
-      });
-    } else livePill.style.display = "none";
-
-    const yAvg = (showMA && maSeries && window._lastMaVal != null) ? maSeries.priceToCoordinate(window._lastMaVal) : null;
-    if (yAvg != null) items.push({ el: avgPill, y: yAvg, html: `<span class="dot"></span><span class="lbl">Server Avg</span><span class="val">${fmtGoldAxis(window._lastMaVal)}</span>` });
-    else avgPill.style.display = "none";
-
-    const usVal = lastData.region_avg_c ? lastData.region_avg_c / 10000 : 0;
-    const yUs = (showUSAvg && usAvgSeries && usVal > 0) ? usAvgSeries.priceToCoordinate(usVal) : null;
-    if (yUs != null) items.push({ el: usPill, y: yUs, html: `<span class="dot"></span><span class="lbl">${esc(lastData.region || "Region")} Avg</span><span class="val">${fmtGoldAxis(usVal)}</span>` });
-    else usPill.style.display = "none";
-
-    const craftVal = window._lastCraftVal || 0;
-    const yCraft = (showCraft && craftCostSeries && craftVal > 0) ? craftCostSeries.priceToCoordinate(craftVal) : null;
-    if (yCraft != null && craftPill) items.push({ el: craftPill, y: yCraft, html: `<span class="dot"></span><span class="lbl">Craft Cost${esc(cdNote(lastData.this_recipe))}</span><span class="val">${fmtGoldAxis(craftVal)}</span>` });
-    else if (craftPill) craftPill.style.display = "none";
-
-    const volVal = points[points.length - 1].vol;
-    const yVol = (volSeries && volVal != null) ? volSeries.priceToCoordinate(volVal) : null;
-    if (yVol != null && volPill) items.push({ el: volPill, y: yVol, html: `<span class="dot"></span><span class="lbl">Listed</span><span class="val">${Math.round(volVal).toLocaleString()}</span>` });
-    else if (volPill) volPill.style.display = "none";
-
-    items.sort((a, b) => a.y - b.y);
-    const gap = 28, minY = 14, maxY = Math.max(minY, hChart - 32);
-    for (let i = 1; i < items.length; i++) if (items[i].y < items[i - 1].y + gap) items[i].y = items[i - 1].y + gap;
-    if (items.length && items[items.length - 1].y > maxY) {
-      items[items.length - 1].y = maxY;
-      for (let i = items.length - 2; i >= 0; i--) if (items[i].y > items[i + 1].y - gap) items[i].y = Math.max(minY, items[i + 1].y - gap);
-    }
-    items.forEach(it => { it.el.innerHTML = it.html; it.el.style.top = `${it.y}px`; it.el.style.display = "inline-flex"; });
+    [livePill, avgPill, usPill, craftPill, volPill].forEach(p => { if (p) p.style.display = "none"; });
   };
   requestAnimationFrame(updateLivePill);
   if (!window._ftPillBound) {
