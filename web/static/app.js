@@ -58,7 +58,7 @@ function buildChart() {
     rightPriceScale: { borderColor: isLight ? "#cbd5e1" : "#23314f" },
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
   });
-  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
+  volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", title: "Listed" });
   volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } });
   mainSeries = null; maSeries = null;
 }
@@ -167,6 +167,7 @@ function renderChart() {
     lastValueVisible: true,
     priceLineVisible: true,
     priceFormat: pf,
+    title: "AH Price",
   });
   mainSeries.setData(points.map(p => ({ time: p.time, value: p.value })));
   volSeries.setData(points.map(p => ({ time: p.time, value: p.vol, color: "rgba(56,189,248,0.20)" })));
@@ -189,7 +190,7 @@ function renderChart() {
   if (showMA && points.length >= 2) {
     maSeries = chart.addLineSeries({
       color: "#facc15", lineWidth: 2, lineType: curved,
-      priceLineVisible: false, lastValueVisible: true, title: "",
+      priceLineVisible: false, lastValueVisible: true, title: "Server Avg",
       crosshairMarkerRadius: 4, priceFormat: pf,
     });
     const win = useDaily ? 7 : 24;
@@ -205,7 +206,7 @@ function renderChart() {
   if (showUSAvg && usC > 0) {
     usAvgSeries = chart.addLineSeries({
       color: "#c084fc", lineWidth: 2, lineStyle: 2,
-      priceLineVisible: true, lastValueVisible: true, title: "",
+      priceLineVisible: true, lastValueVisible: true, title: `${lastData.region || "Region"} Avg`,
       crosshairMarkerVisible: false, priceFormat: pf,
     });
     usAvgSeries.setData(points.map(p => ({ time: p.time, value: usC / 10000 })));
@@ -231,7 +232,7 @@ function renderChart() {
     const craftPts = hist.filter(x => onChart.has(x.time));
     craftCostSeries = chart.addLineSeries({
       color: "#fb923c", lineWidth: 2, lineStyle: 2, lineType: curved,
-      priceLineVisible: false, lastValueVisible: true, title: "",
+      priceLineVisible: false, lastValueVisible: true, title: "Craft Cost",
       crosshairMarkerVisible: false, priceFormat: pf,
     });
     craftCostSeries.setData(craftPts.length >= 2 ? craftPts : points.map(p => ({ time: p.time, value: craftC / 10000 })));
