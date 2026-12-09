@@ -1563,7 +1563,7 @@ async function loadDeDeals() {
   const minI = clampN(v("ddMin").value, 1, 88, 56), maxI = clampN(v("ddMax").value, 1, 88, 88);
   const batch = clampN(v("ddBatch").value, 10, 1000, 25);
   const qs = new URLSearchParams({ quality: v("ddQuality").value, type: v("ddType").value, min_ilvl: String(Math.min(minI, maxI)),
-    max_ilvl: String(Math.max(minI, maxI)), batch: String(batch), sort: v("ddSort").value, only_profit: v("ddOnlyProfit").checked ? "true" : "false" });
+    max_ilvl: String(Math.max(minI, maxI)), batch: String(batch), sort: v("ddSort").value, only_profit: v("ddOnlyProfit").checked ? "true" : "false", level_by: v("ddLevelBy").value });
   body.innerHTML = `<tr><td colspan="8" class="ft-muted">Loading…</td></tr>`;
   let d;
   try {
@@ -1583,8 +1583,8 @@ async function loadDeDeals() {
     <tr class="click-row" data-open-item="${Number(e.item_id)}">
       <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" decoding="async" width="28" height="28"/>` : ""}
         <div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • DE band iLvl ${Number(e.band[0])}–${Number(e.band[1])}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
-      <td class="num">${Number(e.ilvl)}</td>
       <td class="num">${e.required_level ? Number(e.required_level) : "--"}</td>
+      <td class="num">${Number(e.ilvl)}</td>
       <td class="num">${Number(e.listed)}</td>
       <td class="num">${fmtGold(e.buy_c)}</td>
       <td class="num">${fmtGold(e.break_even_c)}</td>
@@ -1594,6 +1594,6 @@ async function loadDeDeals() {
 }
 (function initDeDeals() {
   let t;
-  ["ddQuality", "ddType", "ddSort", "ddOnlyProfit"].forEach(id => document.getElementById(id)?.addEventListener("change", loadDeDeals));
+  ["ddQuality", "ddType", "ddSort", "ddOnlyProfit", "ddLevelBy"].forEach(id => document.getElementById(id)?.addEventListener("change", loadDeDeals));
   ["ddMin", "ddMax", "ddBatch"].forEach(id => document.getElementById(id)?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadDeDeals, 400); }));
 })();

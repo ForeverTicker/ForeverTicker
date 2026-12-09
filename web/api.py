@@ -470,7 +470,8 @@ def item_disenchant(house_id: int, item_id: int, batch: int = Query(10, ge=10, l
 def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: str = Query("any"),
                      min_ilvl: int = Query(56, ge=1, le=88), max_ilvl: int = Query(88, ge=1, le=88),
                      batch: int = Query(25, ge=10, le=1000), only_profit: bool = True,
-                     sort: str = Query("profit"), limit: int = Query(100, ge=1, le=300)):
+                     sort: str = Query("profit"), limit: int = Query(100, ge=1, le=300),
+                     level_by: str = Query("req")):
     """Gear listed on this realm right now, against what disenchanting it is worth.
     Value depends only on type, quality and item-level band, so each band is worked
     out once. Buy price = the cheapest listing now."""
@@ -484,7 +485,8 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
                        l.min_c, l.qty
                 FROM market.price_latest l JOIN game.item i USING (item_id)
                 WHERE l.house_id = %s AND l.qty > 0 AND i.quality = %s AND i.class_id IN (2, 4)
-                  AND i.item_level BETWEEN %s AND %s""", (house_id, quality, min_ilvl, max_ilvl))
+                  AND """ + ("coalesce((i.meta->>'required_level')::int, 0)" if level_by == "req" else "i.item_level")
+                + " BETWEEN %s AND %s", (house_id, quality, min_ilvl, max_ilvl))
             bands, out = {}, []
             for it in items:
                 kind, _ = _disenchant.classify(it)
@@ -514,7 +516,8 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
             return {"batch": batch, "count": len(out), "items": out[:limit],
                     "note": "Buy price is each item's cheapest listing right now. Value assumes a batch of "
                             f"{batch} disenchants from the same band; odds are unconfirmed for WoW: Forever."}
-        key = ("dedeals", house_id, quality, type, min_ilvl, max_ilvl, batch, only_profit, sort, limit)
+        level_by = "req" if level_by == "req" else "ilvl"
+        key = ("dedeals", house_id, quality, type, min_ilvl, max_ilvl, batch, only_profit, sort, limit, level_by)
         return cached(key, engine_version(conn), build)
 
 
