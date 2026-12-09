@@ -699,7 +699,7 @@ function showView(v, opts = {}) {
   if (changed && opts.scroll !== false) window.scrollTo({ top: 0 });
   if (v === "leveling") loadLeveling();
   if (v === "crafts") loadCrafts();
-  if (v === "enchants") { loadEnchants(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
+  if (v === "enchants") { loadEnchants(); loadDeDeals(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
 }
 
 window.addEventListener("popstate", () => {
@@ -928,7 +928,7 @@ document.getElementById("house").addEventListener("change", (e) => {
   loadTicker();
   if (currentView === "crafts") loadCrafts();
   if (currentView === "leveling") loadLeveling();
-  if (currentView === "enchants") loadEnchants();
+  if (currentView === "enchants") { loadEnchants(); loadDeDeals(); }
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
@@ -1551,4 +1551,49 @@ function useSelectedItemCraftCost() {
     const id = Number(row.dataset.openItem);
     if (id > 0 && typeof openItem === "function") openItem(id);
   });
+})();
+
+
+// ---- Disenchant deals: gear on the AH worth more as disenchant materials ----
+async function loadDeDeals() {
+  const body = document.getElementById("ddBody");
+  if (!body) return;
+  const v = id => document.getElementById(id);
+  const clampN = (x, lo, hi, d) => { const n = parseInt(x, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const minI = clampN(v("ddMin").value, 1, 88, 56), maxI = clampN(v("ddMax").value, 1, 88, 88);
+  const batch = clampN(v("ddBatch").value, 10, 1000, 25);
+  const qs = new URLSearchParams({ quality: v("ddQuality").value, type: v("ddType").value, min_ilvl: String(Math.min(minI, maxI)),
+    max_ilvl: String(Math.max(minI, maxI)), batch: String(batch), sort: v("ddSort").value, only_profit: v("ddOnlyProfit").checked ? "true" : "false" });
+  body.innerHTML = `<tr><td colspan="8" class="ft-muted">Loading…</td></tr>`;
+  let d;
+  try {
+    const r = await fetch(`/api/disenchant/${currentHouseId}/deals?${qs}`);
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch {
+    body.innerHTML = `<tr><td colspan="8" class="ft-muted">Couldn't load disenchant deals right now.</td></tr>`;
+    return;
+  }
+  v("ddNote").textContent = `${d.count} item${d.count === 1 ? "" : "s"} found. ${d.note}`;
+  if (!d.items.length) {
+    body.innerHTML = `<tr><td colspan="8" class="ft-muted">Nothing listed in that range is worth more as materials right now.</td></tr>`;
+    return;
+  }
+  body.innerHTML = d.items.map(e => `
+    <tr class="click-row" data-open-item="${Number(e.item_id)}">
+      <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" decoding="async" width="28" height="28"/>` : ""}
+        <div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • DE band iLvl ${Number(e.band[0])}–${Number(e.band[1])}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
+      <td class="num">${Number(e.ilvl)}</td>
+      <td class="num">${e.required_level ? Number(e.required_level) : "--"}</td>
+      <td class="num">${Number(e.listed)}</td>
+      <td class="num">${fmtGold(e.buy_c)}</td>
+      <td class="num">${fmtGold(e.break_even_c)}</td>
+      <td class="num">${fmtGold(e.safe_max_buy_c)}</td>
+      <td class="num ${e.profit_safe_c >= 0 ? "ft-profit-up" : "ft-profit-down"}">${e.profit_safe_c >= 0 ? "+" : "-"}${fmtGold(Math.abs(e.profit_safe_c))}</td>
+    </tr>`).join("");
+}
+(function initDeDeals() {
+  let t;
+  ["ddQuality", "ddType", "ddSort", "ddOnlyProfit"].forEach(id => document.getElementById(id)?.addEventListener("change", loadDeDeals));
+  ["ddMin", "ddMax", "ddBatch"].forEach(id => document.getElementById(id)?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadDeDeals, 400); }));
 })();

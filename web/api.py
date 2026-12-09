@@ -466,6 +466,58 @@ def item_disenchant(house_id: int, item_id: int, batch: int = Query(10, ge=10, l
         return item_disenchant_block(conn, house_id, it[0], cost_c, batch=batch)
 
 
+@app.get("/api/disenchant/{house_id}/deals")
+def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: str = Query("any"),
+                     min_ilvl: int = Query(56, ge=1, le=88), max_ilvl: int = Query(88, ge=1, le=88),
+                     batch: int = Query(25, ge=10, le=1000), only_profit: bool = True,
+                     sort: str = Query("profit"), limit: int = Query(100, ge=1, le=300)):
+    """Gear listed on this realm right now, against what disenchanting it is worth.
+    Value depends only on type, quality and item-level band, so each band is worked
+    out once. Buy price = the cheapest listing now."""
+    check_house(house_id)
+    if type not in ("any", "armor", "weapon"):
+        raise HTTPException(400, "type must be any, armor or weapon")
+    with db() as conn:
+        def build():
+            items = rows(conn, """
+                SELECT i.item_id, i.name, i.icon, i.item_level, i.quality, i.class_id, i.meta,
+                       l.min_c, l.qty
+                FROM market.price_latest l JOIN game.item i USING (item_id)
+                WHERE l.house_id = %s AND l.qty > 0 AND i.quality = %s AND i.class_id IN (2, 4)
+                  AND i.item_level BETWEEN %s AND %s""", (house_id, quality, min_ilvl, max_ilvl))
+            bands, out = {}, []
+            for it in items:
+                kind, _ = _disenchant.classify(it)
+                if not kind or (type != "any" and quality == 2 and kind != type):
+                    continue
+                band = _disenchant.find_band(kind, int(it["item_level"]))
+                key = (kind, band[0])
+                if key not in bands:
+                    prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, band[0]))
+                    r = _disenchant.evaluate(kind, band[0], prices, batch=batch)
+                    bands[key] = {"ev": r["ev_per_de_c"], "safe": r["safe_max_buy_c"],
+                                  "missing": r["missing_prices"]}
+                b = bands[key]
+                buy = int(it["min_c"])
+                row = {"item_id": it["item_id"], "name": it["name"], "icon_url": icon_url(it["icon"]),
+                       "ilvl": it["item_level"], "required_level": (it["meta"] or {}).get("required_level"),
+                       "kind": kind, "kind_label": _disenchant.KIND_LABELS[kind], "band": [band[0], band[1]],
+                       "listed": it["qty"], "buy_c": buy, "break_even_c": b["ev"], "safe_max_buy_c": b["safe"],
+                       "profit_avg_c": b["ev"] - buy, "profit_safe_c": b["safe"] - buy,
+                       "missing_prices": b["missing"]}
+                if only_profit and row["profit_avg_c"] <= 0:
+                    continue
+                out.append(row)
+            key_fn = {"price": lambda r: (r["buy_c"], -r["profit_safe_c"]),
+                      "ilvl": lambda r: (-r["ilvl"], r["buy_c"])}.get(sort, lambda r: (-r["profit_safe_c"], r["buy_c"]))
+            out.sort(key=key_fn)
+            return {"batch": batch, "count": len(out), "items": out[:limit],
+                    "note": "Buy price is each item's cheapest listing right now. Value assumes a batch of "
+                            f"{batch} disenchants from the same band; odds are unconfirmed for WoW: Forever."}
+        key = ("dedeals", house_id, quality, type, min_ilvl, max_ilvl, batch, only_profit, sort, limit)
+        return cached(key, engine_version(conn), build)
+
+
 @app.get("/api/disenchant/{house_id}/calc")
 def disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Query(60, ge=1, le=88),
                     batch: int = Query(25, ge=10, le=1000), cost_c: int = Query(0, ge=0)):

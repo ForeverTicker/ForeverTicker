@@ -457,3 +457,5 @@
 .lvl-notes ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .lvl-notes li { font-size: 0.8rem; line-height: 1.4; color: var(--muted); }
 .lvl-notes li b { color: var(--text, inherit); margin-right: 4px; }
+
+.dd-check { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; }
