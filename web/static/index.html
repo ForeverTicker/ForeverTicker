@@ -41,7 +41,8 @@
       <nav class="nav-tabs" aria-label="Pages">
         <button class="nav-tab active" id="tabTerminal" data-view="terminal">Market</button>
         <button class="nav-tab" id="tabCrafts" data-view="crafts">Crafting<span class="tab-long"> Profits</span></button>
-        <button class="nav-tab" id="tabEnchants" data-view="enchants" title="Enchant costs and the disenchant calculator">Enchanting</button>
+        <button class="nav-tab" id="tabEnchants" data-view="enchants" title="What each enchant costs in materials">Enchanting</button>
+        <button class="nav-tab" id="tabDisenchant" data-view="disenchant" title="Gear worth more as disenchant materials, and the disenchant calculator">Disenchanting</button>
         <button class="nav-tab" id="tabLeveling" data-view="leveling">Leveling<span class="tab-long"> Guide</span></button>
       </nav>
     </div>
@@ -206,7 +207,7 @@
     </div>
   </div>
 
-  <!-- VIEW: ENCHANTING (enchant costs + disenchant calculator) -->
+  <!-- VIEW: ENCHANTING (enchant costs) -->
   <div id="viewEnchants" class="hidden">
     <div class="card">
       <div class="table-head">
@@ -255,6 +256,10 @@
         </table>
       </div>
     </div>
+  </div>
+
+  <!-- VIEW: DISENCHANTING (deal finder + calculator) -->
+  <div id="viewDisenchant" class="hidden">
     <div class="card" id="deDealsCard">
       <div class="table-head">
         <div>

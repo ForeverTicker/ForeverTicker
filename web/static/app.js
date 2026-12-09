@@ -678,7 +678,7 @@ let allEnchants = [];
 let expandedEnchantName = null;
 
 // Pages live in the URL (?tab=crafts|enchants|leveling) so refresh, shared links and the Back button work.
-const VIEWS = { terminal: "Terminal", crafts: "Crafts", enchants: "Enchants", leveling: "Leveling" };
+const VIEWS = { terminal: "Terminal", crafts: "Crafts", enchants: "Enchants", disenchant: "Disenchant", leveling: "Leveling" };
 let currentView = "terminal";
 
 function showView(v, opts = {}) {
@@ -699,7 +699,8 @@ function showView(v, opts = {}) {
   if (changed && opts.scroll !== false) window.scrollTo({ top: 0 });
   if (v === "leveling") loadLeveling();
   if (v === "crafts") loadCrafts();
-  if (v === "enchants") { loadEnchants(); loadDeDeals(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
+  if (v === "enchants") loadEnchants();
+  if (v === "disenchant") { loadDeDeals(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
 }
 
 window.addEventListener("popstate", () => {
@@ -928,7 +929,8 @@ document.getElementById("house").addEventListener("change", (e) => {
   loadTicker();
   if (currentView === "crafts") loadCrafts();
   if (currentView === "leveling") loadLeveling();
-  if (currentView === "enchants") { loadEnchants(); loadDeDeals(); }
+  if (currentView === "enchants") loadEnchants();
+  if (currentView === "disenchant") { loadDeDeals(); if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
@@ -1462,7 +1464,7 @@ function deFillBands() {
 
 async function recalcDeShuffle() {
   const cardEl = document.getElementById("deShuffleCard");
-  if (!cardEl || cardEl.offsetParent === null) return; // only while the Enchanting view is visible
+  if (!cardEl || cardEl.offsetParent === null) return; // only while the Disenchanting view is visible
   const note = document.getElementById("deShuffleNote");
   if (!(await deLoadTable())) { if (note) note.textContent = "Could not load disenchant tables."; return; }
   if (!document.getElementById("deBand")?.options.length) deFillBands();
