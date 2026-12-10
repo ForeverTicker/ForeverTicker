@@ -509,3 +509,8 @@
 .de-salv-calc { font-size: 0.8rem; }
 .salv-tag { font-size: 0.66rem; font-weight: 800; color: #4ade80; margin-left: 3px; }
 .dc-filter { width: 220px; }
+
+/* right now (as of the last scan) beside a typical 3-day cost */
+.ft-now { font-size: .78em; color: var(--muted); font-weight: 400; white-space: nowrap; }
+.ft-now-lo { color: #34d399; }
+.ft-now-hi { color: #fb7185; }

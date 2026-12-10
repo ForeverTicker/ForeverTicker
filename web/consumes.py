@@ -202,5 +202,7 @@ def now_cost(mats: list[dict], avg_yield: float, makers: dict, depth: dict) -> d
                     "short": short})
         total += int(round(cost))
         complete &= short == 0
+    if not any(r["how"] != "farm" for r in out):
+        complete = False                 # nothing to buy: no right-now price to give
     y = float(avg_yield or 1) or 1.0
     return {"cost": total, "per_item": int(round(total / y)), "complete": complete, "reagents": out}

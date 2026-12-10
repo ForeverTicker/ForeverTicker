@@ -370,7 +370,7 @@ function renderMargins(d) {
     body.innerHTML = d.related_crafts.map(c => `
       <tr class="click-row" data-open-item="${Number(c.item_id || 0)}">
         <td><b>${esc(c.name)}</b>${(c.yield_qty > 1) ? ` <span class="ft-s-47">Makes ${c.yield_qty}x</span>` : ""}${cooldownTag(c)}<div class="ft-s-48">${(c.role_note && c.role_note.startsWith(c.profession)) ? esc(c.role_note) : `${esc(c.profession)} • ${esc(c.role_note || c.category || "")}`}${(c.yield_qty > 1) ? " • Cost shown per unit" : ""}</div></td>
-        <td class="num">${fmtGold(c.craft_cost_c)}</td>
+        <td class="num">${fmtGold(c.craft_cost_c)}${nowLine(c.now_cost_c, c.now_complete, c.craft_cost_c)}</td>
         <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
         ${profitCell(c)}
         <td class="num"><span class="${pillClass(c.status)}" title="${esc(STATUS_TIPS[c.status] || "")}">${esc(c.status)}</span></td>
@@ -527,6 +527,14 @@ async function loadProfits() {
 
 function pct(x) { return x == null ? "--" : Math.round(x * 100) + "%"; }
 
+// "Right now (as of the last scan)" beside a typical (3-day) cost: green when cheaper now.
+function nowLine(nowC, complete, typicalC) {
+  if (nowC == null) return "";
+  const cls = !complete ? "ft-now" : (nowC < typicalC ? "ft-now ft-now-lo" : (nowC > typicalC ? "ft-now ft-now-hi" : "ft-now"));
+  const tip = complete ? "Every material bought off the listings up at the last scan" : "Not enough of a material is listed right now; this covers what is";
+  return `<div class="${cls}" title="${tip}">now ${complete ? "" : "≥"}${fmtGold(nowC)}</div>`;
+}
+
 function profitsRows(list, measured) {
   return list.map((e, i) => `
     <tr class="click-row" data-open-item="${Number(e.item_id || 0)}">
@@ -537,9 +545,9 @@ function profitsRows(list, measured) {
           <div><b>${esc(e.name)}</b>${cooldownTag(e)}<div class="ft-s-52">${esc(e.category || "")}${e.yield > 1 ? ` • makes ${esc(String(e.yield))}` : ""}</div></div>
         </div>
       </td>
-      <td class="num">${fmtGold(e.unit_cost_c)}</td>
+      <td class="num">${fmtGold(e.unit_cost_c)}${nowLine(e.now_cost_c, e.now_complete, e.unit_cost_c)}</td>
       <td class="num" title="${e.sell_c < e.market_c ? "Today's cheapest listings are under the market value, so this is what you'd list at" : "Market value"}">${fmtGold(e.sell_c)}</td>
-      <td class="num ft-profit-up">+${fmtGold(e.profit_first_c)}</td>
+      <td class="num ft-profit-up">+${fmtGold(e.profit_first_c)}${e.now_profit_first_c != null ? `<div class="ft-now ${e.now_profit_first_c >= 0 ? "ft-now-lo" : "ft-now-hi"}">now ${e.now_profit_first_c >= 0 ? "+" : "-"}${fmtGold(Math.abs(e.now_profit_first_c))}</div>` : ""}</td>
       <td class="num ${e.profit_second_c >= 0 ? "" : "ft-profit-down"}" title="If the first post doesn't sell: one 24h deposit (${esc(fmtGold(e.deposit_c))}) lost">${e.profit_second_c >= 0 ? "+" : ""}${fmtGold(e.profit_second_c)}</td>
       <td class="num ${measured ? "ft-up" : "ft-muted"}" title="${measured ? `Sells within two posts about ${esc(pct(e.within_two_posts))} of the time` : "Not measured yet"}">${measured ? pct(e.sell_rate) : "--"}</td>
       <td class="num">${e.sold_per_day == null ? "--" : Number(e.sold_per_day).toFixed(1)}</td>
@@ -639,7 +647,7 @@ function renderCraftsTable(keepCount) {
         </div>
       </td>
       <td class="ft-s-49">${esc(c.profession)}</td>
-      <td class="num">${fmtGold(c.craft_cost_c)}</td>
+      <td class="num">${fmtGold(c.craft_cost_c)}${nowLine(c.now_cost_c, c.now_complete, c.craft_cost_c)}</td>
       <td class="num">${c.sell_price_c ? fmtGold(c.sell_price_c) : "--"}</td>
       ${profitCell(c)}
       <td class="num">${c.status === "NO DATA" ? "—" : c.roi_pct + "%"}</td>
@@ -822,7 +830,7 @@ function renderEnchantsTable() {
         <td><b>${esc(e.name)}</b> ${tags}<div class="ft-s-48">${sub}</div></td>
         <td><span class="id-tag">${esc(e.slot)}</span></td>
         <td class="num">${e.skill || "--"}</td>
-        <td class="num ft-s-54">${e.total_cost_c ? fmtGold(e.total_cost_c) : "--"}</td>
+        <td class="num ft-s-54">${e.total_cost_c ? fmtGold(e.total_cost_c) : "--"}${e.total_cost_c ? nowLine(e.now_cost_c, e.now_complete, e.total_cost_c) : ""}</td>
         <td class="num ft-s-55">${summary}</td>
       </tr>
       ${isOpen ? `<tr class="ft-s-56"><td colspan="5" class="ft-s-57">${rows}</td></tr>` : ""}`;
@@ -915,7 +923,7 @@ async function fetchSearch(q) {
       .map(e => ({
         kind: "enchant",
         name: e.name,
-        total_cost_c: e.total_cost_c,
+        total_cost_c: e.total_cost_c, now_cost_c: e.now_cost_c, now_complete: e.now_complete,
       }));
   } catch (_) {
     enchants = [];
@@ -1193,6 +1201,18 @@ async function loadLeveling() {
       totLiveEl.style.color = "";
     }
     document.getElementById("lvlTotalBase").textContent = fmtGold(d.total_base_c);
+    let nowEl = document.getElementById("lvlTotalNow");
+    if (!nowEl && totLiveEl.parentNode) {
+      nowEl = document.createElement("div");
+      nowEl.id = "lvlTotalNow";
+      totLiveEl.parentNode.appendChild(nowEl);
+    }
+    if (nowEl) {
+      const n = d.total_now_c;
+      nowEl.className = n == null ? "ft-now" : (n < d.total_live_c ? "ft-now ft-now-lo" : (n > d.total_live_c ? "ft-now ft-now-hi" : "ft-now"));
+      nowEl.title = "Every AH material on the shopping list bought off the listings up at the last scan";
+      nowEl.textContent = n == null ? "" : (n < 0 ? `now +${fmtGold(-n)} profit` : `now ${d.now_complete ? "" : "≥"}${fmtGold(n)}${d.now_complete ? "" : " (not enough listed)"}`);
+    }
     const pct = d.route_overpay_pct || 0;
     const pctEl = document.getElementById("lvlOverpayPct");
     pctEl.textContent = `${pct >= 0 ? "+" : ""}${pct}%`;
@@ -1348,9 +1368,9 @@ async function loadLeveling() {
         <td><b class="ft-s-72">${esc(m.name)}</b></td>
         <td>${esc(m.source)}</td>
         <td>${m.qty_needed}</td>
-        <td>${fmtGold(m.unit_live_c)}</td>
+        <td>${fmtGold(m.unit_live_c)}${m.source === "AH" && m.unit_now_c != null ? nowLine(m.unit_now_c, !m.short_now, m.unit_live_c) : ""}</td>
         <td>${fmtGold(m.max_buy_c)}</td>
-        <td><b>${fmtGold(m.subtotal_live_c)}</b></td>
+        <td><b>${fmtGold(m.subtotal_live_c)}</b>${m.source === "AH" && m.subtotal_now_c != null ? nowLine(m.subtotal_now_c, !m.short_now, m.subtotal_live_c) : ""}</td>
         <td>${st}</td>
       </tr>`;
     }).join("");
@@ -1635,7 +1655,7 @@ async function loadDeCraft() {
       <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" width="26" height="26"/>` : ""}<div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • item level ${Number(e.ilvl)}</div></div></div></td>
       <td>${esc(e.profession)}</td>
       <td class="num">${Number(e.required_level)}</td>
-      <td class="num"><b>${fmtGold(e.craft_c)}</b></td>
+      <td class="num"><b>${fmtGold(e.craft_c)}</b><div class="ft-now" title="The 3-day typical cost the rest of the site uses">typical ${fmtGold(e.typical_c)}</div></td>
       <td class="num"><button type="button" class="dc-calc" data-dc-kind="${esc(e.kind)}" data-dc-ilvl="${Number(e.ilvl)}" data-dc-cost="${Number(e.craft_c)}" data-dc-name="${esc(e.name)}" title="Send this craft cost to the disenchant calculator below">Calculate ↓</button></td></tr>`).join("")).join("");
 }
 (function initDeCraft() {

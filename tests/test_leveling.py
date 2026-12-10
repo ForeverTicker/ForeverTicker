@@ -306,3 +306,15 @@ def test_recipe_needing_soulbound_mats_is_left_out_of_routes():
     d["recipes"][0]["mats"].append({"item_id": 12662, "qty": 6, "how": "farm", "unit_c": None, "confidence": None})
     r = L.plan(d, 1, 80)
     assert all(b["recipe_id"] != d["recipes"][0]["id"] for b in r["brackets"])
+
+
+def test_price_now_buys_shopping_list_off_listings():
+    out = {"total_raw_c": 1000, "total_live_c": 900,
+           "shopping_list": [{"item_id": 1, "source": "AH", "qty_needed": 5, "unit_live_c": 100, "subtotal_live_c": 500},
+                             {"item_id": 2, "source": "Vendor", "qty_needed": 2, "unit_live_c": 50, "subtotal_live_c": 100},
+                             {"item_id": 3, "source": "AH", "qty_needed": 4, "unit_live_c": 10, "subtotal_live_c": 40}]}
+    L.price_now(out, {1: ([80, 120], [3, 10]), 3: ([10], [2])})
+    a, v, c = out["shopping_list"]
+    assert a["subtotal_now_c"] == 3 * 80 + 2 * 120 and a["unit_now_c"] == 96
+    assert v["subtotal_now_c"] == 100 and c["short_now"] == 2
+    assert out["total_raw_now_c"] == 1000 - 20 and out["total_now_c"] == 880 and not out["now_complete"]

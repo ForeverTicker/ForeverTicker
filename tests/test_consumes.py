@@ -119,3 +119,8 @@ def test_now_cost_crafts_when_cheaper_and_flags_short():
     assert by[2]["how"] == "craft" and by[2]["cost"] == 300       # one craft, 3 x 100
     assert by[5]["short"] == 2 and by[5]["unit"] is None and not r["complete"]
     assert r["per_item"] == round((300 + 30) / 2)
+
+
+def test_now_cost_with_nothing_to_buy_is_not_complete():
+    assert not C.now_cost([], 1, {}, {})["complete"]
+    assert not C.now_cost([{"item_id": 9, "qty": 1, "how": "farm", "unit_c": None}], 1, {}, {})["complete"]

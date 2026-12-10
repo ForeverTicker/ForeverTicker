@@ -140,6 +140,35 @@ def solve(conn, house_id: int, profession: str, start: int, target: int, mode: s
     out = plan(data, start, target, mode=mode, max_overpay_pct=max_overpay_pct, rng_buffer_pct=rng_buffer_pct,
                skip=skip)
     out.update(house_id=house_id, profession=profession, baseline=baseline)
+    if out.get("shopping_list"):
+        ids = [m["item_id"] for m in out["shopping_list"] if m["source"] == "AH"]
+        depth = {iid: (list(p), list(q)) for iid, p, q in conn.execute(
+            "SELECT item_id, prices, qtys FROM market.depth_latest WHERE house_id = %s AND item_id = ANY(%s)",
+            (house_id, ids))}
+        price_now(out, depth)
+    return out
+
+
+def price_now(out: dict, depth: dict) -> dict:
+    """Adds what the route costs with its AH materials bought right now (as of the last
+    scan): each one bought off the current listings for the whole quantity the route
+    needs, cheapest first. Vendor goods, patterns and crafted parts are unchanged.
+    A material without enough listed is marked short and the total flagged incomplete."""
+    import consumes                                   # web/consumes.py: the same listing walk everywhere
+    delta, complete = 0, True
+    for m in out["shopping_list"]:
+        if m["source"] != "AH":
+            m.update(unit_now_c=m["unit_live_c"], subtotal_now_c=m["subtotal_live_c"], short_now=0)
+            continue
+        w = consumes.walk(*(depth.get(m["item_id"]) or ([], [])), m["qty_needed"])
+        m["short_now"] = w["short"]
+        m["subtotal_now_c"] = w["cost"]
+        m["unit_now_c"] = int(round(w["cost"] / w["filled"])) if w["filled"] else None
+        complete &= w["short"] == 0
+        delta += w["cost"] - m["subtotal_live_c"] if not w["short"] else 0
+    out["total_raw_now_c"] = out["total_raw_c"] + delta
+    out["total_now_c"] = out["total_live_c"] + delta
+    out["now_complete"] = complete
     return out
 
 

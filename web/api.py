@@ -171,7 +171,7 @@ def search(q: str = Query(..., min_length=2, max_length=80), house_id: int = 110
     return out
 
 
-def _craft_row(c: dict, sell_c: int | None) -> dict:
+def _craft_row(c: dict, sell_c: int | None, now: dict | None = None) -> dict:
     """calc.craft row -> the per-item shape the page uses."""
     avg_yield = float(c["mats"].get("avg_yield") or 1)
     unit_cost = int(round(c["cost_c"] / avg_yield))
@@ -208,6 +208,7 @@ def _craft_row(c: dict, sell_c: int | None) -> dict:
         "breakdown": breakdown,
         "farm": [{"item_id": b["item_id"], "name": b["name"], "qty": b["qty"]}
                  for b, m in zip(breakdown, c["mats"]["reagents"]) if m["how"] == "farm"],
+        **_now_fields(now, sell_c if has else None),
     }
 
 
@@ -242,7 +243,8 @@ def crafts(house_id: int, profession: str = "All"):
         def build():
             cs = rows(conn, CRAFT_SQL.format(extra=""), (house_id,))
             _names_for(conn, cs)
-            out = [_craft_row(c, c["out_market"]) for c in cs if c["output_item_id"]]
+            now = _now_all(conn, house_id)
+            out = [_craft_row(c, c["out_market"], now.get(c["recipe_id"])) for c in cs if c["output_item_id"]]
             out.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
             return out
         res = cached(("crafts", house_id), engine_version(conn), build)
@@ -277,6 +279,7 @@ def top_profits(house_id: int):
     with db() as conn:
         def build():
             cs = rows(conn, PROFITS_SQL, (house_id,))
+            now = _now_all(conn, house_id)
             _names_for(conn, [c for c in cs if c["mats"].get("farm")])
             for c in cs:
                 c["yield"] = float(c["mats"].get("avg_yield") or 1)
@@ -286,6 +289,9 @@ def top_profits(house_id: int):
                              for m in c["mats"].get("reagents", []) if m["how"] == "farm"]
                 c["icon_url"] = icon_url(c.pop("icon"))
                 c.pop("mats")
+                n = now.get(c["recipe_id"])
+                c["now_cost_c"] = n["per_item"] if n else None
+                c["now_complete"] = bool(n and n["complete"])
             ranked = profits.rank(cs)
             st = conn.execute("SELECT tracking_since, last_taken FROM market.listing_state WHERE house_id = %s",
                               (house_id,)).fetchone()
@@ -295,7 +301,8 @@ def top_profits(house_id: int):
                 return {k: e.get(k) for k in (
                     "recipe_id", "name", "category", "item_id", "icon_url", "cooldown", "cooldown_h",
                     "unit_cost_c", "sell_c", "market_c", "profit_first_c", "profit_second_c", "deposit_c",
-                    "sell_rate", "within_two_posts", "sold_per_day", "yield", "confidence", "farm")}
+                    "sell_rate", "within_two_posts", "sold_per_day", "yield", "confidence", "farm",
+                    "now_cost_c", "now_complete", "now_profit_first_c")}
             return {
                 "rules": {"min_profit_c": profits.MIN_PROFIT_C, "min_sell_rate": profits.MIN_SELL_RATE,
                           "top_n": profits.TOP_N, "ah_cut": profits.AH_CUT},
@@ -319,12 +326,15 @@ def enchants(house_id: int, raw: bool = False):
     with db() as conn:
         def build():
             cs = rows(conn, CRAFT_SQL.format(extra="AND r.output_item_id IS NULL AND p.name = 'Enchanting'"), (house_id,))
+            now = _now_all(conn, house_id)
             _names_for(conn, cs)
             out = []
             for c in cs:
                 e = _craft_row(c, None)
                 out.append({"name": c["recipe_name"], "slot": _enchant_slot(c["recipe_name"]), "skill": None,
                             "note": None, "total_cost_c": c["cost_c"], "missing_price": False,
+                            "now_cost_c": (now.get(c["recipe_id"]) or {}).get("cost"),
+                            "now_complete": bool((now.get(c["recipe_id"]) or {}).get("complete")),
                             "breakdown": e["breakdown"], "bis": []})
             out.sort(key=lambda e: (e["slot"], e["name"]))
             return out
@@ -376,12 +386,51 @@ def _craft_now(conn, house_id: int, best: dict) -> dict:
         "SELECT item_id, prices, qtys FROM market.depth_latest WHERE house_id = %s AND item_id = ANY(%s)",
         (house_id, list(involved)))}
     out = consumes.now_cost(mats, best["mats"].get("avg_yield") or 1, makers, depth)
+    if not any(x["how"] != "farm" for x in out["reagents"]):
+        return None                      # nothing to buy: no right-now price to show
+    out["seen_at"] = None
     snap = conn.execute("SELECT max(seen_at) FROM market.depth_latest WHERE house_id = %s", (house_id,)).fetchone()[0]
     out["snapshot_age_min"] = None if not snap else int((time.time() - snap.timestamp()) // 60)
+    out["seen_at"] = snap.timestamp() if snap else None
     return out
 
 
-def _craft_history(conn,house_id: int, made: list[dict], hour_ts: list[int], day_list: list[str],
+def _now_all(conn, house_id: int) -> dict:
+    """{recipe_id: now_cost} for every recipe on the house: the "right now (as of the
+    last scan)" cost shown beside the engine's typical cost everywhere a craft cost
+    appears. Worked out once per engine run (each scan) and cached."""
+    def build():
+        recs = rows(conn, "SELECT recipe_id, mats FROM calc.craft WHERE house_id = %s", (house_id,))
+        makers = _makers_for(conn, house_id, {m["item_id"] for r in recs for m in r["mats"]["reagents"]
+                                               if m["how"] == "craft"})
+        involved = ({m["item_id"] for r in recs for m in r["mats"]["reagents"]} |
+                    {m["item_id"] for rec in makers.values() for m in rec[0]})
+        depth = {iid: (list(p), list(q)) for iid, p, q in conn.execute(
+            "SELECT item_id, prices, qtys FROM market.depth_latest WHERE house_id = %s AND item_id = ANY(%s)",
+            (house_id, list(involved)))}
+        snap = conn.execute("SELECT max(seen_at) FROM market.depth_latest WHERE house_id = %s", (house_id,)).fetchone()[0]
+        out = {}
+        for r in recs:
+            n = consumes.now_cost(r["mats"]["reagents"], r["mats"].get("avg_yield") or 1, makers, depth)
+            if not any(x["how"] != "farm" for x in n["reagents"]):
+                continue                 # nothing to buy: no right-now price to show
+            n["seen_at"] = snap.timestamp() if snap else None
+            out[r["recipe_id"]] = n
+        return out
+    return cached(("now", house_id), engine_version(conn), build)
+
+
+def _now_fields(now: dict | None, sell_c: int | None) -> dict:
+    """The right-now cost per item made, and the profit on it, for a craft row."""
+    if not now:
+        return {"now_cost_c": None, "now_complete": False, "now_net_profit_c": None, "now_age_min": None}
+    return {"now_cost_c": now["per_item"], "now_complete": now["complete"],
+            "now_net_profit_c": (int(math.floor(sell_c * (1 - AH_CUT))) - now["per_item"]
+                                 if sell_c and now["complete"] else None),
+            "now_age_min": int((time.time() - now["seen_at"]) // 60) if now.get("seen_at") else None}
+
+
+def _craft_history(conn, house_id: int, made: list[dict], hour_ts: list[int], day_list: list[str],
                    days: int) -> dict:
     """Craft cost of the item page's recipe at each hour and day on the chart
     (web/crafthistory.py): today's material choices, priced at that time."""
@@ -442,6 +491,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         craft_history = _craft_history(conn, house_id, made, [h["ts"] for h in hourly],
                                        [d["day"] for d in daily], max(30, days))
         craft_now = _craft_now(conn, house_id, _best_recipe(made)) if made else None
+        now_all = _now_all(conn, house_id) if uses else {}
 
     latest = hourly[-1]
     now_ts = latest["ts"]
@@ -459,9 +509,9 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
     if made:
         # Prefer a recipe anyone can repeat; a cooldown recipe only when it is the only way.
         best = _best_recipe(made)
-        this_recipe = _craft_row(best, best["out_market"])
+        this_recipe = _craft_row(best, best["out_market"], craft_now)
         this_recipe["now"] = craft_now
-    related =[_craft_row(c, c["out_market"]) for c in uses]
+    related = [_craft_row(c, c["out_market"], now_all.get(c["recipe_id"])) for c in uses]
     related.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
     region = REGION_NAME.get(house_id // 10000, "Region")
     with db() as conn:
@@ -735,16 +785,15 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
 def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
     """Cheapest gear to craft for disenchanting, per required-level bracket of 5:
     every craftable weapon or armor piece (green or better) that can be
-    disenchanted, priced at what it costs to craft RIGHT NOW: the engine's
-    material choices at the latest snapshot's cheap end, vendor goods (thread...)
-    at vendor price, crafted parts broken down. Recipes with a cooldown or
+    disenchanted, priced at what it costs to craft RIGHT NOW (_now_all: the last
+    scan's listings), with the typical 3-day cost beside it. Recipes with a cooldown or
     soulbound materials are left out (can't be repeated); a recipe with a
     material not listed right now is skipped, never guessed."""
     check_house(house_id)
     with db() as conn:
         def build():
             items = rows(conn, """
-                SELECT c.recipe_id, c.mats, r.name AS recipe, p.name AS profession,
+                SELECT c.recipe_id, c.cost_c, c.mats, r.name AS recipe, p.name AS profession,
                        i.item_id, i.name, i.icon, i.item_level, i.quality, i.class_id, i.meta
                 FROM calc.craft c JOIN game.recipe r USING (recipe_id)
                 JOIN game.profession p USING (profession_id)
@@ -752,29 +801,23 @@ def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
                 WHERE c.house_id = %s AND i.class_id IN (2, 4) AND i.quality BETWEEN 2 AND 4
                   AND NOT coalesce((c.mats->>'cooldown')::boolean, false)
                   AND coalesce(jsonb_array_length(c.mats->'farm'), 0) = 0""", (house_id,))
-            makers = _makers_for(conn, house_id, {m["item_id"] for it in items for m in it["mats"]["reagents"]
-                                                   if m["how"] == "craft"})
-            flat = {it["recipe_id"]: crafthistory.flatten(it["mats"]["reagents"], it["mats"].get("avg_yield") or 1,
-                                                          makers) for it in items}
-            leaf_ids = {i for f in flat.values() if f for i in f[0]}
-            latest = {iid: p for iid, p in conn.execute(
-                "SELECT item_id, p5_c FROM market.price_latest WHERE house_id = %s AND qty > 0 AND item_id = ANY(%s)",
-                (house_id, list(leaf_ids)))}
+            now = _now_all(conn, house_id)
             best, unpriced = {}, 0
             for it in items:
                 kind, _ = _disenchant.classify(it)
                 if not kind:
                     continue
-                f = flat.get(it["recipe_id"])
-                if f is None or any(i not in latest for i in f[0]):
-                    unpriced += 1
+                n = now.get(it["recipe_id"])
+                if not n or not n["complete"]:
+                    unpriced += 1            # a material isn't listed in the quantity needed right now
                     continue
-                cost = int(round(sum(q * latest[i] for i, q in f[0].items()) + f[1]))
+                cost = n["per_item"]
+                typical = int(round(it["cost_c"] / float(it["mats"].get("avg_yield") or 1)))
                 req = (it["meta"] or {}).get("required_level") or max(1, int(it["item_level"]) - _disenchant.REQ_OFFSET)
                 row = {"item_id": it["item_id"], "name": it["name"], "icon_url": icon_url(it["icon"]),
                        "profession": it["profession"], "recipe": it["recipe"], "required_level": int(req),
                        "ilvl": it["item_level"], "kind": kind, "kind_label": _disenchant.KIND_LABELS[kind],
-                       "craft_c": cost}
+                       "craft_c": cost, "typical_c": typical}
                 if it["item_id"] not in best or cost < best[it["item_id"]]["craft_c"]:
                     best[it["item_id"]] = row          # one row per item: its cheapest recipe
             brackets = {}
@@ -785,9 +828,11 @@ def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
                     "items": sorted(brackets[lo], key=lambda r: (r["craft_c"], r["name"]))[:per_bracket]}
                    for lo in sorted(brackets, reverse=True)]
             return {"brackets": out, "unpriced": unpriced,
-                    "note": "Craft cost now = every material at its latest AH price, vendor goods like thread at "
-                            "vendor price, crafted parts broken down."
-                            + (f" {unpriced} recipes skipped: a material isn't listed right now." if unpriced else "")}
+                    "note": "Right now = every material bought off the listings up at the last scan (walking up "
+                            "them for the quantity), vendor goods like thread at vendor price, and crafted parts "
+                            "made or bought, whichever is cheaper. Typical = the 3-day price the rest of the site uses."
+                            + (f" {unpriced} recipes skipped: a material isn't listed in the quantity needed right now."
+                               if unpriced else "")}
         return cached(("decraft", house_id, per_bracket), engine_version(conn), build)
 
 

@@ -54,7 +54,10 @@ def evaluate(c: dict) -> dict | None:
     deposit = c.get("deposit_c") or 0
     second = first - deposit
     rate = c.get("sell_rate")
+    now = c.get("now_cost_c")
+    now_first = math.floor(sell * (1 - AH_CUT)) - now if now is not None and c.get("now_complete") else None
     return {**c, "sell_c": sell, "unit_cost_c": int(round(unit_cost)), "profit_first_c": int(math.floor(first)),
+            "now_profit_first_c": now_first,
             "profit_second_c": int(math.floor(second)), "deposit_c": deposit,
             "within_two_posts": within_two_posts(rate)}
 
