@@ -323,31 +323,6 @@
       </div>
       <div class="table-sub ft-s-17" id="dcNote"></div>
     </div>
-    <div class="card" id="deDealsCard">
-      <div class="table-head">
-        <div>
-          <div class="table-title">Disenchant Deals — Gear Worth More as Mats</div>
-          <div class="table-sub" id="deDealsSub">Gear listed on this realm right now, compared with what disenchanting it is worth • Click a row to open the item</div>
-        </div>
-        <div class="de-controls">
-          <select id="ddQuality" aria-label="Quality"><option value="2">Green (Uncommon)</option><option value="3">Blue (Rare)</option></select>
-          <select id="ddType" aria-label="Type"><option value="any">Armor &amp; Weapons</option><option value="armor">Armor only</option><option value="weapon">Weapons only</option></select>
-          <select id="ddLevelBy" aria-label="Level type" title="Required level is the 'Requires Level' line on the tooltip; item level is the hidden level the disenchant tables use"><option value="req">Required level</option><option value="ilvl">Item level</option></select>
-          <label>from <input id="ddMin" type="number" min="1" max="88" value="56" class="ft-s-36" /></label>
-          <label>to <input id="ddMax" type="number" min="1" max="88" value="88" class="ft-s-36" /></label>
-          <label>Batch <input id="ddBatch" type="number" min="10" max="1000" value="25" class="ft-s-36" /></label>
-          <select id="ddSort" aria-label="Sort"><option value="profit">Best safe profit</option><option value="price">Cheapest first</option><option value="ilvl">Highest item level</option></select>
-          <label class="dd-check"><input id="ddOnlyProfit" type="checkbox" checked /> Profitable only</label>
-        </div>
-      </div>
-      <div class="ft-s-16">
-        <table>
-          <thead><tr><th>Item</th><th class="num" title="Required level (tooltip)">Req</th><th class="num" title="Item level (what the disenchant tables use)">iLvl</th><th class="num">Listed</th><th class="num" title="Cheapest listing right now">Buy At</th><th class="num" title="Average disenchant value: pay less than this to profit on average">Break-even</th><th class="num" title="Pay less than this and 9 in 10 batches of this size still profit">Safe Max Buy</th><th class="num" title="Safe max buy minus the price, per item">Safe Profit</th></tr></thead>
-          <tbody id="ddBody"></tbody>
-        </table>
-      </div>
-      <div class="table-sub ft-s-17" id="ddNote"></div>
-    </div>
     <div class="card" id="deShuffleCard">
       <div class="table-head">
         <div>
@@ -365,7 +340,6 @@
           <label>Batch <input id="deBatchQty" type="number" min="10" max="1000" step="1" value="25" /></label>
           <label>Cost / Item (g) <input id="deCostG" type="number" min="0" step="0.01" value="0" class="ft-s-36" /></label>
           <label class="dd-check de-salv-calc" title="Arcane Salvager: +15% dust and essence per disenchant, shards unchanged (players measured 15-25%; unconfirmed)"><input id="deSalvagerCalc" type="checkbox" /> Arcane Salvager (+15% dust &amp; essence)</label>
-          <button type="button" id="deUseSelected" title="Use the terminal's selected item: its craft cost if it has a recipe, otherwise its Clean Floor AH price">Use Selected Item</button>
         </div>
       </div>
       <div class="de-warn" id="deShuffleWarn" hidden></div>

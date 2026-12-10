@@ -732,7 +732,7 @@ function showView(v, opts = {}) {
   if (v === "crafts") loadCrafts();
   if (v === "enchants") loadEnchants();
   if (v === "consumes") loadConsumes();
-  if (v === "disenchant") { loadDeCraft(); loadDeDeals(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
+  if (v === "disenchant") { loadDeCraft(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
 }
 
 window.addEventListener("popstate", () => {
@@ -964,7 +964,7 @@ document.getElementById("house").addEventListener("change", (e) => {
   if (currentView === "leveling") loadLeveling();
   if (currentView === "enchants") loadEnchants();
   if (currentView === "consumes") loadConsumes();
-  if (currentView === "disenchant") { loadDeCraft(); loadDeDeals(); if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }
+  if (currentView === "disenchant") { loadDeCraft(); if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
@@ -1518,24 +1518,6 @@ async function recalcDeShuffle() {
   } catch { if (note) note.textContent = "DE estimate unavailable right now."; }
 }
 
-function useSelectedItemCraftCost() {
-  if (!lastData) return;
-  const recipeCost = lastData?.this_recipe && lastData.this_recipe.status !== "NO DATA" ? Number(lastData.this_recipe.craft_cost_c || 0) : 0;
-  const c = recipeCost > 0 ? recipeCost : Number(lastData?.latest?.p5_copper || 0);
-  const costEl = document.getElementById("deCostG");
-  if (costEl) costEl.value = (c / 10000).toFixed(2);
-  // If the selected item is disenchantable, jump the calculator to its exact table row.
-  const de = lastData.disenchant;
-  if (de && de.can_de && DE_TABLE) {
-    const typeEl = document.getElementById("deType");
-    if (typeEl) typeEl.value = de.kind;
-    deFillBands();
-    const idx = (DE_TABLE[de.kind] || []).findIndex(b => b.ilvl_min === de.band[0]);
-    if (idx >= 0) document.getElementById("deBand").value = String(idx);
-  }
-  recalcDeShuffle();
-}
-
 (function initDeShuffle() {
   deLoadTable().then(() => { deFillBands(); recalcDeShuffle(); });
   document.getElementById("deType")?.addEventListener("change", () => { deFillBands(); recalcDeShuffle(); });
@@ -1544,7 +1526,6 @@ function useSelectedItemCraftCost() {
   ["deBatchQty", "deCostG"].forEach(id => document.getElementById(id)?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(recalcDeShuffle, 250); }));
   const bq = document.getElementById("deBatchQty");
   bq?.addEventListener("change", () => { bq.value = deClampBatch(bq.value, 25); recalcDeShuffle(); });
-  document.getElementById("deUseSelected")?.addEventListener("click", useSelectedItemCraftCost);
   // Prices differ per house; gold format changes the display.
   document.getElementById("house")?.addEventListener("change", () => setTimeout(recalcDeShuffle, 0));
   document.getElementById("btnFmt")?.addEventListener("click", () => setTimeout(recalcDeShuffle, 0));
@@ -1604,7 +1585,7 @@ function deSalvager() { return SALV_BOXES.some(id => document.getElementById(id)
     el.addEventListener("change", () => {
       SALV_BOXES.forEach(o => { const x = document.getElementById(o); if (x) x.checked = el.checked; });
       try { localStorage.setItem("ft_salvager", el.checked ? "1" : "0"); } catch {}
-      loadDeCraft(); loadDeDeals(); recalcDeShuffle();
+      loadDeCraft(); recalcDeShuffle();
     });
   });
 })();
@@ -1658,52 +1639,6 @@ async function loadDeCraft() {
     recalcDeShuffle();
   }, true);
 })();
-
-// ---- Disenchant deals: gear on the AH worth more as disenchant materials ----
-async function loadDeDeals() {
-  const body = document.getElementById("ddBody");
-  if (!body) return;
-  const v = id => document.getElementById(id);
-  const clampN = (x, lo, hi, d) => { const n = parseInt(x, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-  const minI = clampN(v("ddMin").value, 1, 88, 56), maxI = clampN(v("ddMax").value, 1, 88, 88);
-  const batch = clampN(v("ddBatch").value, 10, 1000, 25);
-  const qs = new URLSearchParams({ quality: v("ddQuality").value, type: v("ddType").value, min_ilvl: String(Math.min(minI, maxI)),
-    max_ilvl: String(Math.max(minI, maxI)), batch: String(batch), sort: v("ddSort").value, only_profit: v("ddOnlyProfit").checked ? "true" : "false", level_by: v("ddLevelBy").value,
-    salvager: deSalvager() ? "true" : "false" });
-  body.innerHTML = `<tr><td colspan="8" class="ft-muted">Loading…</td></tr>`;
-  let d;
-  try {
-    const r = await fetch(`/api/disenchant/${currentHouseId}/deals?${qs}`);
-    if (!r.ok) throw new Error(r.status);
-    d = await r.json();
-  } catch {
-    body.innerHTML = `<tr><td colspan="8" class="ft-muted">Couldn't load disenchant deals right now.</td></tr>`;
-    return;
-  }
-  v("ddNote").textContent = `${d.count} item${d.count === 1 ? "" : "s"} found. ${d.note}`;
-  if (!d.items.length) {
-    body.innerHTML = `<tr><td colspan="8" class="ft-muted">Nothing listed in that range is worth more as materials right now.</td></tr>`;
-    return;
-  }
-  body.innerHTML = d.items.map(e => `
-    <tr class="click-row" data-open-item="${Number(e.item_id)}">
-      <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" decoding="async" width="28" height="28"/>` : ""}
-        <div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • DE band req ${Number(e.req_band[0])}–${Number(e.req_band[1])}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
-      <td class="num">${e.required_level ? Number(e.required_level) : "--"}</td>
-      <td class="num">${Number(e.ilvl)}</td>
-      <td class="num">${Number(e.listed)}</td>
-      <td class="num">${fmtGold(e.buy_c)}</td>
-      <td class="num">${fmtGold(e.break_even_c)}</td>
-      <td class="num">${fmtGold(e.safe_max_buy_c)}</td>
-      <td class="num ${e.profit_safe_c >= 0 ? "ft-profit-up" : "ft-profit-down"}">${e.profit_safe_c >= 0 ? "+" : "-"}${fmtGold(Math.abs(e.profit_safe_c))}</td>
-    </tr>`).join("");
-}
-(function initDeDeals() {
-  let t;
-  ["ddQuality", "ddType", "ddSort", "ddOnlyProfit", "ddLevelBy"].forEach(id => document.getElementById(id)?.addEventListener("change", loadDeDeals));
-  ["ddMin", "ddMax", "ddBatch"].forEach(id => document.getElementById(id)?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadDeDeals, 400); }));
-})();
-
 
 // ---- Raid consumables: buy now on the AH vs craft now ----
 // The list lives in this browser only (localStorage), never on our server.
