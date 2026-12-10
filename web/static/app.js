@@ -1677,12 +1677,11 @@ const CS_PRESETS = [
   ["Food", [[250072, "Swiftstrike Steak"], [13935, "Baked Salmon"], [13928, "Grilled Squid"], [13931, "Nightfin Soup"], [21023, "Chimaerok Chops"], [12217, "Dragonbreath Chili"]]],
   ["Stones", [[12643, "Dense Weightstone"]]],
 ];
-function csAddMany(pairs) {
+// A kit puts its items on the list at 1 each (items already there keep their count);
+// you type how many you want on each row.
+function csAddKit(ids) {
   const l = csLoad();
-  for (const [id, qty] of pairs) {
-    const e = l.find(x => x.id === id);
-    if (e) e.qty = Math.min(1000, e.qty + qty); else if (l.length < 40) l.push({ id, qty });
-  }
+  for (const id of ids) if (!l.some(x => x.id === id) && l.length < 40) l.push({ id, qty: 1 });
   csSave(l); loadConsumes();
 }
 function csLoad() { try { const l = JSON.parse(localStorage.getItem(CS_KEY) || "[]"); return Array.isArray(l) ? l.filter(x => Number.isInteger(x.id) && Number.isInteger(x.qty)).slice(0, 40) : []; } catch { return []; } }
@@ -1698,8 +1697,8 @@ async function loadConsumes() {
   const pre = document.getElementById("csPresets");
   if (pre && !pre.dataset.built) {
     pre.innerHTML = `<div class="cs-kits">` + CS_KITS.map(([role, who, xs], k) =>
-      `<button type="button" class="cs-kit" data-cs-kit="${k}" title="${esc(xs.map(([, q, n]) => `${q}x ${n}`).join("\n"))}"><b>+ ${esc(role)} kit</b><span>${esc(who)}</span></button>`).join("") +
-      `</div><div class="cs-kitnote ft-muted">A kit adds a full raid night (about 3 hours) for that role. Hover a kit to see what's in it, then swap anything below.</div>` +
+      `<button type="button" class="cs-kit" data-cs-kit="${k}" title="${esc(xs.map(([, , n]) => n).join("\n"))}"><b>+ ${esc(role)} kit</b><span>${esc(who)}</span></button>`).join("") +
+      `</div><div class="cs-kitnote ft-muted">A kit adds that role's usual raid consumables to your list. Type how many you want of each in the Qty box. Hover a kit to see what's in it.</div>` +
       CS_PRESETS.map(([g, xs]) => `<div class="cs-group"><span class="cs-glabel">${esc(g)}</span>` +
       xs.map(([id, n]) => `<button type="button" class="cs-chip" data-cs-add="${Number(id)}" title="Add 1 (Shift: add 10)">+ ${esc(n)}</button>`).join("") + `</div>`).join("");
     pre.dataset.built = "1";
@@ -1731,20 +1730,36 @@ async function loadConsumes() {
     card("Cheapest Mix", "best of each line", fmtGold(t.best), (t.ah > t.best ? `Saves ${fmtGold(t.ah - t.best)} vs buying it all` : "Buying on the AH is cheapest") +
          (t.best_complete ? "" : " • some items short (see list)"), "cs-best");
   document.getElementById("csAsOf").textContent = d.as_of ? `Prices from the latest Blizzard AH snapshot (${new Date(d.as_of).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : "";
+  const each = (c, n) => n > 0 ? `<div class="cs-each">${fmtGold(Math.round(c / n))} each</div>` : "";
   body.innerHTML = d.lines.map(l => {
-    const ah = l.ah.filled ? fmtGold(l.ah.cost) + (l.ah.short ? `<div class="cs-warn">only ${l.ah.filled} listed</div>` : "") : `<span class="ft-muted">none listed</span>`;
+    const useCraft = l.cheaper === "craft";
+    const hasAh = l.ah.filled > 0, hasCraft = !!l.craft;
+    const tie = hasAh && hasCraft && l.ah.cost === l.craft.cost;
+    let ah = `<span class="ft-muted">none listed</span>`;
+    if (hasAh) ah = `<div class="cs-price${!useCraft && hasCraft && !tie ? " cs-win" : ""}">${fmtGold(l.ah.cost)}</div>${each(l.ah.cost, l.ah.filled)}` +
+      (l.ah.short ? `<div class="cs-warn">only ${Number(l.ah.filled)} listed</div>` : "");
     let cr = `<span class="ft-muted">not craftable</span>`;
-    if (l.craft) {
-      cr = fmtGold(l.craft.cost);
+    if (hasCraft) {
+      cr = `<div class="cs-price${useCraft && !tie ? " cs-win" : ""}">${fmtGold(l.craft.cost)}</div>${each(l.craft.cost, l.qty)}`;
       if (l.craft.short_mats.length) cr += `<div class="cs-warn">short: ${esc(l.craft.short_mats.join(", "))}</div>`;
       if (l.craft.farm.length) cr += `<div class="cs-note">+ farm ${esc(l.craft.farm.map(f => `${f.qty} ${f.name}`).join(", "))}</div>`;
-      if (l.crafts && l.crafts * 1 !== l.qty) cr += `<div class="cs-note">${l.crafts} crafts</div>`;
+      if (l.crafts && Number(l.crafts) !== Number(l.qty)) cr += `<div class="cs-note">${Number(l.crafts)} crafts</div>`;
     }
-    const pill = l.cheaper === "craft" ? `<span class="pill pill-profit">Craft</span>` : `<span class="pill pill-none">Buy</span>`;
+    // Cheaper: which way wins and by how much, only when both sides are fully priced.
+    let verdict;
+    if (!hasCraft) verdict = hasAh ? `<span class="pill pill-none">Buy</span><div class="cs-note">only option</div>` : `<span class="ft-muted">--</span>`;
+    else if (!hasAh) verdict = `<span class="pill pill-profit">Craft</span><div class="cs-note">none on the AH</div>`;
+    else {
+      const both = l.craft.complete && !l.ah.short;
+      const diff = Math.abs(l.ah.cost - l.craft.cost);
+      verdict = (useCraft ? `<span class="pill pill-profit">Craft</span>` : `<span class="pill pill-none">Buy</span>`) +
+        (both ? (diff > 0 ? `<div class="cs-save">saves ${fmtGold(diff)}</div>` : `<div class="cs-note">same price</div>`)
+              : `<div class="cs-note">some prices short</div>`);
+    }
     return `<tr>
       <td><div class="ft-s-51">${l.icon_url ? `<img class="res-icon" src="${esc(l.icon_url)}" alt="" loading="lazy" width="28" height="28"/>` : ""}<span class="cs-open click-link" data-open-item="${Number(l.item_id)}"><b>${esc(l.name)}</b></span></div></td>
-      <td class="num"><input type="number" class="cs-qty" min="1" max="1000" value="${Number(l.qty)}" data-cs-qty="${Number(l.item_id)}" aria-label="Quantity" /></td>
-      <td class="num">${ah}</td><td class="num">${cr}</td><td>${pill}</td>
+      <td class="num"><input type="number" class="cs-qty" min="1" max="1000" value="${Number(l.qty)}" data-cs-qty="${Number(l.item_id)}" aria-label="How many ${esc(l.name)}" /></td>
+      <td class="num">${ah}</td><td class="num">${cr}</td><td class="cs-verdict">${verdict}</td>
       <td><button type="button" class="cs-del" data-cs-del="${Number(l.item_id)}" aria-label="Remove">✕</button></td></tr>`;
   }).join("");
   const where = { buy: "AH", vendor: "Vendor", farm: "Farm (soulbound)" };
@@ -1764,7 +1779,7 @@ async function loadConsumes() {
     const add = ev.target.closest("[data-cs-add]");
     if (add) { csAdd(Number(add.dataset.csAdd), ev.shiftKey ? 10 : 1); return; }
     const kit = ev.target.closest("[data-cs-kit]");
-    if (kit) { const k = CS_KITS[Number(kit.dataset.csKit)]; if (k) csAddMany(k[2].map(([id, q]) => [id, q])); return; }
+    if (kit) { const k = CS_KITS[Number(kit.dataset.csKit)]; if (k) csAddKit(k[2].map(([id]) => id)); return; }
     const del = ev.target.closest("[data-cs-del]");
     if (del) { csSave(csLoad().filter(x => x.id !== Number(del.dataset.csDel))); loadConsumes(); return; }
     const pick = ev.target.closest("[data-cs-pick]");
@@ -1774,9 +1789,17 @@ async function loadConsumes() {
       document.getElementById("csSearch").value = "";
     }
   });
+  let qtyTimer = null;
+  view.addEventListener("input", ev => {
+    const q = ev.target.closest("[data-cs-qty]");
+    if (!q || !(parseInt(q.value, 10) > 0)) return;
+    clearTimeout(qtyTimer);
+    qtyTimer = setTimeout(() => q.dispatchEvent(new Event("change", { bubbles: true })), 600);
+  });
   view.addEventListener("change", ev => {
     const q = ev.target.closest("[data-cs-qty]");
     if (!q) return;
+    clearTimeout(qtyTimer);
     const n = Math.max(1, Math.min(1000, parseInt(q.value, 10) || 1));
     const l = csLoad(); const e = l.find(x => x.id === Number(q.dataset.csQty));
     if (e) { e.qty = n; csSave(l); loadConsumes(); }
