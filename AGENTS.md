@@ -21,6 +21,7 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `web/profits.py`: the Crafts tab's top 20 per profession (50s+ on the first post, still positive after a repost, sells on 55%+ of posts).
 - `web/addondata.py`: the addon's per-realm `Data.lua` (format 2), served at `/api/addon/{house}.lua` and written into the addon folder by the companion app.
 - `web/floor.py`: the companion app's upload format and every check on it (pure). `/api/floor/upload` only queues into `crowd.inbox`, the one table the site may write (INSERT); the random install ID is the only tag, never an IP.
+- `app/`: the ForeverTicker Floor Windows app (C#, .NET Framework 4.8, `app/build.sh` builds it with Mono's `mcs`): downloads `Data.lua`, uploads what the player shares (format 1) with a random install ID, optional Start with Windows (HKCU Run key). Tested by `tests/test_app.py`.
 - `web/api.py` + `web/static/`: the website, FastAPI on `127.0.0.1:8080` behind a Cloudflare Tunnel, read-only DB role `ftweb`.
 - `deploy/install.sh`: copies everything into `/opt/foreverticker` and restarts the site. Schema changes are run by hand.
 

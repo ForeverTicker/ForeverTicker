@@ -70,3 +70,22 @@ Later in this file: what the addon records for "Verified from the Floor" (vendor
 buy prices, recipe skill colours, trainer costs, cooldowns, deposits), and the
 privacy rules for sharing it. Nothing is shared until that section exists and
 PRIVACY.md lists it.
+
+## The Windows app (app/)
+
+`app/ForeverTicker/` holds the ForeverTicker Floor app: `App.cs` (window, tray, sync, signed self-update,
+Start with Windows), `SavedVars.cs` (a Lua table parser for SavedVariables) and `Floor.cs` (builds the
+format 1 upload). Build with `app/build.sh` (Mono `mcs` against the .NET Framework 4.8 reference assemblies;
+the output runs on any Windows 10/11 PC with nothing to install).
+
+- Every 10/30/60 minutes, or when WoW rewrites its saved data (logout, /reload), it uploads first, then
+  downloads `/api/addon/{house}.lua` beside the old `Data.lua`, checks it is format 2, and swaps it in.
+- Uploads only when sharing is on in game (`shareData`) and in the app. Only rows newer than the last
+  accepted upload are sent (`mark_*` in `%APPDATA%\ForeverTicker\floor.ini`); the scan is sent once per
+  `floor.scanAt`. The install ID is a random UUID v4 made on first run.
+- Start with Windows writes `"...\ForeverTickerFloor.exe" --tray` to
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (value `ForeverTicker Floor`); `--tray` starts hidden.
+- Keeps v1's realm and folder choices (`config.ini`) on first run. It only writes inside
+  `Interface\AddOns\ForeverTicker\`, and only reads WoW: Forever's `_forever_` WTF folder.
+- Self-update and addon updates need a GitHub release with a signed `SHA256SUMS.txt`; the release key is
+  stamped into `ReleaseVerifier.PublicModulusHex` by the release build. Until then both stay off.

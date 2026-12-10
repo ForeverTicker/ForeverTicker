@@ -126,6 +126,33 @@ for _, k in ipairs(keys) do parts[#parts + 1] = '"' .. k .. '":' .. enc(db.floor
 f:write("{" .. table.concat(parts, ",") .. "}")
 f:close()
 
+-- and the whole saved table the way WoW writes SavedVariables, for the app's parser
+if SV_OUT then
+  local out = {}
+  local function key(k)
+    if type(k) == "number" then return "[" .. k .. "]" end
+    return '["' .. k .. '"]'
+  end
+  local function val(v, ind)
+    local t = type(v)
+    if t == "string" then return string.format("%q", v) end
+    if t == "number" or t == "boolean" then return tostring(v) end
+    if t ~= "table" then return "nil" end
+    local lines, n = { "{" }, #v
+    for i = 1, n do lines[#lines + 1] = ind .. "\t" .. val(v[i], ind .. "\t") .. ", -- [" .. i .. "]" end
+    for k, x in pairs(v) do
+      if not (type(k) == "number" and k >= 1 and k <= n and k % 1 == 0) then
+        lines[#lines + 1] = ind .. "\t" .. key(k) .. " = " .. val(x, ind .. "\t") .. ","
+      end
+    end
+    lines[#lines + 1] = ind .. "}"
+    return table.concat(lines, "\n")
+  end
+  local sv = assert(io.open(SV_OUT, "w"))
+  sv:write("\nForeverTickerDB = " .. val(db, "") .. "\n")
+  sv:close()
+end
+
 -- turning sharing off deletes the queue
 SlashCmdList.FOREVERTICKER("share off")
 assert(#db.floor.trades == 0 and #db.floor.disenchants == 0 and db.shareData == false, "off clears the queue")
