@@ -298,6 +298,28 @@
 
   <!-- VIEW: DISENCHANTING (deal finder + calculator) -->
   <div id="viewDisenchant" class="hidden">
+    <div class="card de-settings">
+      <label class="dd-check de-salv" title="WoW: Forever's Arcane Salvager gives more dust per disenchant. Players measured 15-25%; 15% is used. Unconfirmed.">
+        <input id="deSalvager" type="checkbox" /> <b>Arcane Salvager</b> <span class="ft-muted">+15% dust on every disenchant (player-tested, unconfirmed)</span>
+      </label>
+      <span class="ft-muted de-settings-note">Applies to everything on this tab. Levels are the tooltip's "Requires Level".</span>
+    </div>
+    <div class="card" id="deCraftCard">
+      <div class="table-head">
+        <div>
+          <div class="table-title">Craft to Disenchant — Best 5 per Level Bracket</div>
+          <div class="table-sub">Every craftable weapon and armor piece, its craft cost now against what disenchanting it is worth • Cooldown and farm-only recipes left out • Click a row to open the item</div>
+        </div>
+        <div class="de-controls"><label>Batch <input id="dcBatch" type="number" min="10" max="1000" value="25" class="ft-s-36" /></label></div>
+      </div>
+      <div class="ft-s-16">
+        <table>
+          <thead><tr><th>Item</th><th>Profession</th><th class="num">Req</th><th class="num" title="What it costs to craft one now">Craft Cost</th><th class="num" title="Average disenchant value">DE Value</th><th class="num" title="9 in 10 batches of this size are worth at least this per item">Safe DE Value</th><th class="num" title="Safe DE value minus craft cost, per craft">Safe Profit</th></tr></thead>
+          <tbody id="dcBody"></tbody>
+        </table>
+      </div>
+      <div class="table-sub ft-s-17" id="dcNote"></div>
+    </div>
     <div class="card" id="deDealsCard">
       <div class="table-head">
         <div>
@@ -336,7 +358,7 @@
             <option value="rare">Rare (Blue)</option>
             <option value="epic">Epic (Purple)</option>
           </select>
-          <select id="deBand" aria-label="Item level band"></select>
+          <select id="deBand" aria-label="Required level band"></select>
           <label>Batch <input id="deBatchQty" type="number" min="10" max="1000" step="1" value="25" /></label>
           <label>Cost / Item (g) <input id="deCostG" type="number" min="0" step="0.01" value="0" class="ft-s-36" /></label>
           <button type="button" id="deUseSelected" title="Use the terminal's selected item: its craft cost if it has a recipe, otherwise its Clean Floor AH price">Use Selected Item</button>

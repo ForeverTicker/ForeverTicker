@@ -732,7 +732,7 @@ function showView(v, opts = {}) {
   if (v === "crafts") loadCrafts();
   if (v === "enchants") loadEnchants();
   if (v === "consumes") loadConsumes();
-  if (v === "disenchant") { loadDeDeals(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
+  if (v === "disenchant") { loadDeCraft(); loadDeDeals(); setTimeout(() => { if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }, 0); }
 }
 
 window.addEventListener("popstate", () => {
@@ -964,7 +964,7 @@ document.getElementById("house").addEventListener("change", (e) => {
   if (currentView === "leveling") loadLeveling();
   if (currentView === "enchants") loadEnchants();
   if (currentView === "consumes") loadConsumes();
-  if (currentView === "disenchant") { loadDeDeals(); if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }
+  if (currentView === "disenchant") { loadDeCraft(); loadDeDeals(); if (typeof recalcDeShuffle === "function") recalcDeShuffle(); }
 });
 document.querySelectorAll(".tf").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll(".tf").forEach(x => x.classList.remove("active"));
@@ -1438,9 +1438,9 @@ function renderItemDisenchant(d) {
   }
   if (!craftC && _deBasis === "craft") _deBasis = "buy";
   document.querySelectorAll("#deBasisGroup button").forEach(b => b.classList.toggle("active", b.dataset.basis === _deBasis));
-  document.getElementById("deTitle").textContent = `Disenchant Value — ${de.kind_label}, iLvl ${de.ilvl}`;
+  document.getElementById("deTitle").textContent = `Disenchant Value — ${de.kind_label}${de.required_level ? `, requires level ${de.required_level}` : ""}`;
   document.getElementById("deSub").textContent =
-    `DE table iLvl ${de.band[0]}–${de.band[1]} • cost basis: ${_deBasis === "craft" ? `craft cost ${fmtGold(craftC)}` : `Clean Floor ${fmtGold(d.latest?.p5_copper || 0)}`} • 5% AH cut on mats`;
+    `DE table: requires level ${(de.req_band || de.band)[0]}–${(de.req_band || de.band)[1]} (item level ${de.ilvl}) • cost basis: ${_deBasis === "craft" ? `craft cost ${fmtGold(craftC)}` : `Clean Floor ${fmtGold(d.latest?.p5_copper || 0)}`} • 5% AH cut on mats`;
   const batch = deClampBatch(document.getElementById("deItemBatch")?.value, DE_MIN_BATCH);
   const els = { stats: document.getElementById("deItemStats"), body: document.getElementById("deItemBody"), note: document.getElementById("deItemNote"), warn: document.getElementById("deItemWarn") };
   if (batch === de.batch && _deBasis === "buy") { renderDeResult(de, els); return; }
@@ -1492,7 +1492,7 @@ function deFillBands() {
   if (!sel || !DE_TABLE) return;
   const bands = DE_TABLE[type] || [];
   const prev = sel.value;
-  sel.innerHTML = bands.map((b, i) => `<option value="${i}">iLvl ${b.ilvl_min}–${b.ilvl_max}</option>`).join("");
+  sel.innerHTML = bands.map((b, i) => `<option value="${i}">Requires level ${b.req_min}–${b.req_max}</option>`).join("");
   sel.value = prev !== "" && Number(prev) < bands.length ? prev : String(bands.length - 1);
 }
 
@@ -1509,7 +1509,7 @@ async function recalcDeShuffle() {
   const batch = deClampBatch(document.getElementById("deBatchQty")?.value, 25);
   const costC = Math.max(0, Math.round((parseFloat(document.getElementById("deCostG")?.value || "0") || 0) * 10000));
   try {
-    const r = await fetch(`/api/disenchant/${currentHouseId}/calc?kind=${type}&ilvl=${band.ilvl_min}&batch=${batch}&cost_c=${costC}`);
+    const r = await fetch(`/api/disenchant/${currentHouseId}/calc?kind=${type}&ilvl=${band.ilvl_min}&batch=${batch}&cost_c=${costC}&salvager=${deSalvager()}`);
     if (seq !== _deCalcSeq) return;
     if (!r.ok) { if (note) note.textContent = "DE estimate unavailable right now."; return; }
     const res = await r.json();
@@ -1590,6 +1590,51 @@ function useSelectedItemCraftCost() {
 })();
 
 
+// ---- Disenchanting tab: Arcane Salvager flag, kept in this browser ----
+function deSalvager() { const el = document.getElementById("deSalvager"); return !!(el && el.checked); }
+(function initSalvager() {
+  const el = document.getElementById("deSalvager");
+  if (!el) return;
+  try { el.checked = localStorage.getItem("ft_salvager") === "1"; } catch {}
+  el.addEventListener("change", () => {
+    try { localStorage.setItem("ft_salvager", el.checked ? "1" : "0"); } catch {}
+    loadDeCraft(); loadDeDeals(); recalcDeShuffle();
+  });
+})();
+
+// ---- Craft to disenchant: best crafts per required-level bracket ----
+async function loadDeCraft() {
+  const body = document.getElementById("dcBody");
+  if (!body) return;
+  const n = parseInt(document.getElementById("dcBatch").value, 10);
+  const batch = Number.isFinite(n) ? Math.min(1000, Math.max(10, n)) : 25;
+  body.innerHTML = `<tr><td colspan="7" class="ft-muted">Loading…</td></tr>`;
+  let d;
+  try {
+    const r = await fetch(`/api/disenchant/${currentHouseId}/craft?batch=${batch}&salvager=${deSalvager()}`);
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch {
+    body.innerHTML = `<tr><td colspan="7" class="ft-muted">Couldn't load craft-to-disenchant right now.</td></tr>`;
+    return;
+  }
+  document.getElementById("dcNote").textContent = d.note + (d.salvager ? " Arcane Salvager bonus included." : "");
+  if (!d.brackets.length) { body.innerHTML = `<tr><td colspan="7" class="ft-muted">No craftable gear has prices on this realm yet.</td></tr>`; return; }
+  body.innerHTML = d.brackets.map(b => `<tr class="dc-bracket"><td colspan="7">Requires level ${Number(b.req_min)}–${Number(b.req_max)} <span class="ft-muted">• ${Number(b.count)} craftable</span></td></tr>` +
+    b.items.map(e => `<tr class="click-row" data-open-item="${Number(e.item_id)}">
+      <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" width="26" height="26"/>` : ""}<div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
+      <td>${esc(e.profession)}</td>
+      <td class="num">${Number(e.required_level)}</td>
+      <td class="num">${fmtGold(e.craft_c)}</td>
+      <td class="num">${fmtGold(e.de_avg_c)}</td>
+      <td class="num">${fmtGold(e.de_safe_c)}</td>
+      <td class="num ${e.profit_safe_c >= 0 ? "ft-profit-up" : "ft-profit-down"}">${e.profit_safe_c >= 0 ? "+" : "-"}${fmtGold(Math.abs(e.profit_safe_c))}</td></tr>`).join("")).join("");
+}
+(function initDeCraft() {
+  let t;
+  document.getElementById("dcBatch")?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadDeCraft, 400); });
+})();
+
 // ---- Disenchant deals: gear on the AH worth more as disenchant materials ----
 async function loadDeDeals() {
   const body = document.getElementById("ddBody");
@@ -1599,7 +1644,8 @@ async function loadDeDeals() {
   const minI = clampN(v("ddMin").value, 1, 88, 56), maxI = clampN(v("ddMax").value, 1, 88, 88);
   const batch = clampN(v("ddBatch").value, 10, 1000, 25);
   const qs = new URLSearchParams({ quality: v("ddQuality").value, type: v("ddType").value, min_ilvl: String(Math.min(minI, maxI)),
-    max_ilvl: String(Math.max(minI, maxI)), batch: String(batch), sort: v("ddSort").value, only_profit: v("ddOnlyProfit").checked ? "true" : "false", level_by: v("ddLevelBy").value });
+    max_ilvl: String(Math.max(minI, maxI)), batch: String(batch), sort: v("ddSort").value, only_profit: v("ddOnlyProfit").checked ? "true" : "false", level_by: v("ddLevelBy").value,
+    salvager: deSalvager() ? "true" : "false" });
   body.innerHTML = `<tr><td colspan="8" class="ft-muted">Loading…</td></tr>`;
   let d;
   try {
@@ -1618,7 +1664,7 @@ async function loadDeDeals() {
   body.innerHTML = d.items.map(e => `
     <tr class="click-row" data-open-item="${Number(e.item_id)}">
       <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" decoding="async" width="28" height="28"/>` : ""}
-        <div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • DE band iLvl ${Number(e.band[0])}–${Number(e.band[1])}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
+        <div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • DE band req ${Number(e.req_band[0])}–${Number(e.req_band[1])}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
       <td class="num">${e.required_level ? Number(e.required_level) : "--"}</td>
       <td class="num">${Number(e.ilvl)}</td>
       <td class="num">${Number(e.listed)}</td>

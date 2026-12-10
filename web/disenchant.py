@@ -43,6 +43,22 @@ ITEM_NAMES: dict[int, str] = {
 }
 
 Outcome = tuple[int, float, int, int]          # (item_id, prob, qty_min, qty_max)
+
+# Required level to wear vs item level: the tables are keyed by item level, which
+# the tooltip doesn't show. For greens and blues item level is usually required
+# level + 5, so bands are shown to players as required-level ranges. Items with a
+# known item level (deal finder, craft list, item page) always use it exactly.
+REQ_OFFSET = 5
+
+# Arcane Salvager (WoW: Forever): more dust per disenchant. Players measured
+# 15-25%; the low end is used. Unconfirmed until logged from the Floor.
+SALVAGER_DUST_BONUS = 0.15
+DUST_IDS = frozenset({10940, 11083, 11137, 11176, 16204})
+
+
+def req_band(lo: int, hi: int) -> tuple[int, int]:
+    """Item-level band -> the matching required-level range shown to players."""
+    return max(1, lo - REQ_OFFSET), max(1, hi - REQ_OFFSET)
 Band = tuple[int, int, list[Outcome]]          # (ilvl_min, ilvl_max, outcomes)
 
 ARMOR_BANDS: list[Band] = [
@@ -327,7 +343,7 @@ def _pct(sorted_vals: list[float], q: float) -> float:
 
 
 def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: int = MIN_BATCH,
-             cost_per_item_c: int = 0) -> dict[str, Any] | None:
+             cost_per_item_c: int = 0, salvager: bool = False) -> dict[str, Any] | None:
     """Full DE evaluation under the blended (observed Forever + Classic prior) model.
 
     prices: {mat_id: (live_c, avg7d_c)} — live = current clean floor (p5), avg7d = 7-day average.
@@ -341,11 +357,13 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
     cost_per_item_c = max(0, int(cost_per_item_c or 0))
     lo, hi = model["band"]
     mats = _material_rows(model)
+    # Arcane Salvager: each disenchant gives more dust, so dust is worth more per DE.
+    bonus = {i: (1 + SALVAGER_DUST_BONUS) if (salvager and i in DUST_IDS) else 1.0 for i in mats}
     net_live, net_cons = {}, {}
     for i in mats:
         live, avg = prices.get(i, (0, 0))
-        net_live[i] = live * (1 - AH_CUT)
-        net_cons[i] = (min(live, avg) if live > 0 and avg > 0 else live) * (1 - AH_CUT)
+        net_live[i] = live * (1 - AH_CUT) * bonus[i]
+        net_cons[i] = (min(live, avg) if live > 0 and avg > 0 else live) * (1 - AH_CUT) * bonus[i]
 
     ev, sd = per_de_moments(model, net_live)
     ev_cons, _ = per_de_moments(model, net_cons)
@@ -362,18 +380,22 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
         if r["p"] <= 0:
             continue
         live, avg = prices.get(iid, (0, 0))
-        avg_q = r["eq"] / r["p"]
+        b = bonus[iid]
+        avg_q = r["eq"] / r["p"] * b
         rows.append({
             "item_id": iid, "name": mat_name(iid), "prob": round(r["p"], 4),
             "qty_min": int(r["qmin"]), "qty_max": int(r["qmax"]), "avg_qty": round(avg_q, 2),
+            "salvager_bonus": b > 1,
             "observed": int(r["seen"]),
-            "live_c": int(live), "avg7d_c": int(avg), "net_c": int(round(net_live[iid])),
+            "live_c": int(live), "avg7d_c": int(avg), "net_c": int(round(net_live[iid] / b)),
             "ev_per_de_c": int(round(r["eq"] * net_live[iid])),
-            "expected_qty_batch": round(r["eq"] * batch, 1),
+            "expected_qty_batch": round(r["eq"] * b * batch, 1),
         })
     missing = [r["name"] for r in rows if not r["live_c"]]
     return {
         "kind": kind, "kind_label": KIND_LABELS[kind], "ilvl": ilvl, "band": [lo, hi],
+        "req_band": list(req_band(lo, hi)), "salvager": bool(salvager),
+        "salvager_bonus": SALVAGER_DUST_BONUS if salvager else 0,
         "odds_source": model["source"], "odds_label": model["label"],
         "observed_n": model["n"], "observed_weight": round(model["w"], 3), "prior_strength": PRIOR_STRENGTH,
         "table_source": TABLE_SOURCE, "table_warning": model["warning"],
@@ -414,10 +436,13 @@ def table_json() -> dict:
         res = []
         for lo, hi, outs in bs:
             m = band_model(kind, lo)
-            res.append({"ilvl_min": lo, "ilvl_max": hi, "observed_n": m["n"], "odds_source": m["source"],
+            rl, rh = req_band(lo, hi)
+            res.append({"ilvl_min": lo, "ilvl_max": hi, "req_min": rl, "req_max": rh,
+                        "observed_n": m["n"], "odds_source": m["source"],
                         "outcomes": [{"item_id": i, "name": ITEM_NAMES[i], "prob": p, "qty_min": a, "qty_max": b}
                                      for i, p, a, b in outs]})
         return res
-    return {"ah_cut": AH_CUT, "min_batch": MIN_BATCH, "max_batch": MAX_BATCH,
+    return {"ah_cut": AH_CUT, "min_batch": MIN_BATCH, "max_batch": MAX_BATCH, "req_offset": REQ_OFFSET,
+            "salvager_dust_bonus": SALVAGER_DUST_BONUS,
             "table_source": TABLE_SOURCE, "table_warning": TABLE_WARNING, "prior_strength": PRIOR_STRENGTH,
             "labels": KIND_LABELS, "kinds": {k: ser(k, v) for k, v in KINDS.items()}}

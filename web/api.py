@@ -495,17 +495,18 @@ def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
 
 
 def item_disenchant_block(conn, house_id: int, item: dict, buy_c: int, craft_c: int = 0,
-                          batch: int = _disenchant.MIN_BATCH) -> dict:
+                          batch: int = _disenchant.MIN_BATCH, salvager: bool = False) -> dict:
     kind, reason = _disenchant.classify(item)
     if not kind:
         return {"can_de": False, "reason": reason, "ilvl": item.get("item_level")}
     ilvl = int(item["item_level"])
     prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, ilvl))
-    res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=buy_c)
+    res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=buy_c, salvager=salvager)
     res["can_de"] = True
     res["cost_basis"] = "buy"
+    res["required_level"] = (item.get("meta") or {}).get("required_level")
     if craft_c > 0:
-        crafted = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=craft_c)
+        crafted = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=craft_c, salvager=salvager)
         res["craft"] = {k: crafted[k] for k in ("cost_per_item_c", "batch_cost_c", "batch_net_ev_c",
                                                  "batch_net_p10_c", "batch_net_p90_c", "batch_safe_net_c",
                                                  "prob_profit")}
@@ -569,7 +570,7 @@ def disenchant_table():
 
 @app.get("/api/disenchant/{house_id}/item/{item_id}")
 def item_disenchant(house_id: int, item_id: int, batch: int = Query(10, ge=10, le=1000),
-                    cost_c: int | None = Query(None, ge=0)):
+                    cost_c: int | None = Query(None, ge=0), salvager: bool = False):
     check_house(house_id)
     with db() as conn:
         it = rows(conn, "SELECT item_level, quality, class_id, meta FROM game.item WHERE item_id = %s", (item_id,))
@@ -581,7 +582,7 @@ def item_disenchant(house_id: int, item_id: int, batch: int = Query(10, ge=10, l
             if not last:
                 raise HTTPException(404, "No price for this item on this realm right now.")
             cost_c = int(last[0])
-        return item_disenchant_block(conn, house_id, it[0], cost_c, batch=batch)
+        return item_disenchant_block(conn, house_id, it[0], cost_c, batch=batch, salvager=salvager)
 
 
 @app.get("/api/disenchant/{house_id}/deals")
@@ -589,7 +590,7 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
                      min_ilvl: int = Query(56, ge=1, le=88), max_ilvl: int = Query(88, ge=1, le=88),
                      batch: int = Query(25, ge=10, le=1000), only_profit: bool = True,
                      sort: str = Query("profit"), limit: int = Query(100, ge=1, le=300),
-                     level_by: str = Query("req")):
+                     level_by: str = Query("req"), salvager: bool = False):
     """Gear listed on this realm right now, against what disenchanting it is worth.
     Value depends only on type, quality and item-level band, so each band is worked
     out once. Buy price = the cheapest listing now."""
@@ -614,7 +615,7 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
                 key = (kind, band[0])
                 if key not in bands:
                     prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, band[0]))
-                    r = _disenchant.evaluate(kind, band[0], prices, batch=batch)
+                    r = _disenchant.evaluate(kind, band[0], prices, batch=batch, salvager=salvager)
                     bands[key] = {"ev": r["ev_per_de_c"], "safe": r["safe_max_buy_c"],
                                   "missing": r["missing_prices"]}
                 b = bands[key]
@@ -622,7 +623,7 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
                 row = {"item_id": it["item_id"], "name": it["name"], "icon_url": icon_url(it["icon"]),
                        "ilvl": it["item_level"], "required_level": (it["meta"] or {}).get("required_level"),
                        "kind": kind, "kind_label": _disenchant.KIND_LABELS[kind], "band": [band[0], band[1]],
-                       "listed": it["qty"], "buy_c": buy, "break_even_c": b["ev"], "safe_max_buy_c": b["safe"],
+                       "req_band": list(_disenchant.req_band(band[0], band[1])), "listed": it["qty"], "buy_c": buy, "break_even_c": b["ev"], "safe_max_buy_c": b["safe"],
                        "profit_avg_c": b["ev"] - buy, "profit_safe_c": b["safe"] - buy,
                        "missing_prices": b["missing"]}
                 if only_profit and row["profit_avg_c"] <= 0:
@@ -635,13 +636,69 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
                     "note": "Buy price is each item's cheapest listing right now. Value assumes a batch of "
                             f"{batch} disenchants from the same band; odds are unconfirmed for WoW: Forever."}
         level_by = "req" if level_by == "req" else "ilvl"
-        key = ("dedeals", house_id, quality, type, min_ilvl, max_ilvl, batch, only_profit, sort, limit, level_by)
+        key = ("dedeals", house_id, quality, type, min_ilvl, max_ilvl, batch, only_profit, sort, limit, level_by, salvager)
         return cached(key, engine_version(conn), build)
+
+
+@app.get("/api/disenchant/{house_id}/craft")
+def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salvager: bool = False,
+                     per_bracket: int = Query(5, ge=1, le=20)):
+    """Craft-to-disenchant: every craftable weapon or armor piece (green or better)
+    on this realm, its craft cost now (the engine's price) against what
+    disenchanting it is worth, grouped into required-level brackets of 5. Recipes
+    with a cooldown or soulbound materials are left out: they can't be repeated."""
+    check_house(house_id)
+    with db() as conn:
+        def build():
+            items = rows(conn, """
+                SELECT c.recipe_id, c.cost_c, c.mats, r.name AS recipe, p.name AS profession,
+                       i.item_id, i.name, i.icon, i.item_level, i.quality, i.class_id, i.meta
+                FROM calc.craft c JOIN game.recipe r USING (recipe_id)
+                JOIN game.profession p USING (profession_id)
+                JOIN game.item i ON i.item_id = r.output_item_id
+                WHERE c.house_id = %s AND i.class_id IN (2, 4) AND i.quality BETWEEN 2 AND 4
+                  AND NOT coalesce((c.mats->>'cooldown')::boolean, false)
+                  AND coalesce(jsonb_array_length(c.mats->'farm'), 0) = 0""", (house_id,))
+            bands, best = {}, {}
+            for it in items:
+                kind, _ = _disenchant.classify(it)
+                if not kind:
+                    continue
+                band = _disenchant.find_band(kind, int(it["item_level"]))
+                key = (kind, band[0])
+                if key not in bands:
+                    prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, band[0]))
+                    r = _disenchant.evaluate(kind, band[0], prices, batch=batch, salvager=salvager)
+                    bands[key] = {"ev": r["ev_per_de_c"], "safe": r["safe_max_buy_c"], "missing": r["missing_prices"]}
+                b = bands[key]
+                cost = int(round(it["cost_c"] / float(it["mats"].get("avg_yield") or 1)))
+                req = (it["meta"] or {}).get("required_level") or max(1, int(it["item_level"]) - _disenchant.REQ_OFFSET)
+                row = {"item_id": it["item_id"], "name": it["name"], "icon_url": icon_url(it["icon"]),
+                       "profession": it["profession"], "recipe": it["recipe"], "required_level": int(req),
+                       "ilvl": it["item_level"], "kind_label": _disenchant.KIND_LABELS[kind],
+                       "craft_c": cost, "de_avg_c": b["ev"], "de_safe_c": b["safe"],
+                       "profit_avg_c": b["ev"] - cost, "profit_safe_c": b["safe"] - cost,
+                       "missing_prices": b["missing"]}
+                if it["item_id"] not in best or row["craft_c"] < best[it["item_id"]]["craft_c"]:
+                    best[it["item_id"]] = row          # one row per item: its cheapest recipe
+            brackets = {}
+            for row in best.values():
+                lo = (row["required_level"] - 1) // 5 * 5 + 1
+                brackets.setdefault(lo, []).append(row)
+            out = []
+            for lo in sorted(brackets, reverse=True):
+                rs = sorted(brackets[lo], key=lambda r: (-r["profit_safe_c"], r["craft_c"]))
+                out.append({"req_min": lo, "req_max": lo + 4, "count": len(rs), "items": rs[:per_bracket]})
+            return {"batch": batch, "salvager": salvager, "brackets": out,
+                    "note": "Craft cost is the engine's current price for the cheapest recipe. Disenchant value is "
+                            f"for a batch of {batch}; odds unconfirmed for WoW: Forever."}
+        return cached(("decraft", house_id, batch, salvager, per_bracket), engine_version(conn), build)
 
 
 @app.get("/api/disenchant/{house_id}/calc")
 def disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Query(60, ge=1, le=88),
-                    batch: int = Query(25, ge=10, le=1000), cost_c: int = Query(0, ge=0)):
+                    batch: int = Query(25, ge=10, le=1000), cost_c: int = Query(0, ge=0),
+                    salvager: bool = False):
     check_house(house_id)
     if kind not in _disenchant.KINDS:
         raise HTTPException(400, "kind must be armor, weapon, rare or epic")
@@ -649,7 +706,7 @@ def disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Query
         raise HTTPException(400, f"No disenchant table row for {kind} item level {ilvl}")
     with db() as conn:
         prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, ilvl))
-    res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=cost_c)
+    res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=cost_c, salvager=salvager)
     res["can_de"] = True
     return res
 
