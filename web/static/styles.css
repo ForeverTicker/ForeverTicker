@@ -514,3 +514,6 @@
 .ft-now { font-size: .78em; color: var(--muted); font-weight: 400; white-space: nowrap; }
 .ft-now-lo { color: #34d399; }
 .ft-now-hi { color: #fb7185; }
+
+/* a table refreshing in place: old rows stay (so the page doesn't jump) until the new ones arrive */
+.ft-reloading { opacity: .55; transition: opacity .15s; }

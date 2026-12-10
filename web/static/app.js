@@ -1627,7 +1627,10 @@ function deSalvager() { return SALV_BOXES.some(id => document.getElementById(id)
     el.addEventListener("change", () => {
       SALV_BOXES.forEach(o => { const x = document.getElementById(o); if (x) x.checked = el.checked; });
       try { localStorage.setItem("ft_salvager", el.checked ? "1" : "0"); } catch {}
-      loadDeCraft(); recalcDeShuffle();
+      // Only the calculator uses the Salvager bonus (craft costs don't), and the page
+      // stays where it is while the result updates.
+      const y = window.scrollY;
+      recalcDeShuffle().finally(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); });
     });
   });
 })();
@@ -1636,7 +1639,8 @@ function deSalvager() { return SALV_BOXES.some(id => document.getElementById(id)
 async function loadDeCraft() {
   const body = document.getElementById("dcBody");
   if (!body) return;
-  body.innerHTML = `<tr><td colspan="5" class="ft-muted">Loading…</td></tr>`;
+  if (body.querySelector("tr.click-row")) body.classList.add("ft-reloading");   // keep the rows (and the page height) while loading
+  else body.innerHTML = `<tr><td colspan="5" class="ft-muted">Loading…</td></tr>`;
   const filt = (document.getElementById("dcFilter")?.value || "").trim().toLowerCase();
   const per = parseInt(document.getElementById("dcPer")?.value || "10", 10) || 10;
   let d;
@@ -1646,9 +1650,11 @@ async function loadDeCraft() {
     if (!r.ok) throw new Error(r.status);
     d = await r.json();
   } catch {
+    body.classList.remove("ft-reloading");
     body.innerHTML = `<tr><td colspan="5" class="ft-muted">Couldn't load craft costs right now.</td></tr>`;
     return;
   }
+  body.classList.remove("ft-reloading");
   document.getElementById("dcNote").textContent = d.note;
   if (filt) d.brackets = d.brackets.map(b => ({ ...b, items: b.items.filter(e => e.name.toLowerCase().includes(filt)).slice(0, per) }))
                                    .filter(b => b.items.length);
