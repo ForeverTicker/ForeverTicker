@@ -64,11 +64,45 @@ def materials(mats: list[dict], makers: dict, per: float = 1.0, depth: int = 0):
     return ah, vendor, farm
 
 
-def plan(lines: list[tuple[int, int]], recipes: dict, makers: dict, depth: dict) -> dict:
+def _buy_bill(line_mats: dict, ids, depth: dict):
+    """Add up the materials of the given lines and buy them together.
+    -> (bought {item: walk+need}, vendor {item: (qty, unit)}, farm {item: qty})."""
+    need_ah, need_vendor, need_farm = {}, {}, {}
+    for iid in ids:
+        ah, vendor, farm = line_mats[iid]
+        for k, v in ah.items():
+            need_ah[k] = need_ah.get(k, 0.0) + v
+        for k, (v, u) in vendor.items():
+            need_vendor[k] = (need_vendor.get(k, (0.0, u))[0] + v, u)
+        for k, v in farm.items():
+            need_farm[k] = need_farm.get(k, 0.0) + v
+    bought = {}
+    for k, v in need_ah.items():
+        n = math.ceil(v - 1e-9)
+        bought[k] = dict(walk(*(depth.get(k) or ([], [])), n), need=n)
+    return bought, need_vendor, need_farm
+
+
+def _mats_out(bought, need_vendor, need_farm) -> list[dict]:
+    return ([{"item_id": k, "how": "buy", **b} for k, b in bought.items()] +
+            [{"item_id": k, "how": "vendor", "need": math.ceil(v - 1e-9), "cost": int(round(math.ceil(v - 1e-9) * u)),
+              "unit": u} for k, (v, u) in need_vendor.items()] +
+            [{"item_id": k, "how": "farm", "need": math.ceil(v - 1e-9)} for k, v in need_farm.items()])
+
+
+def _bill_total(mats_out) -> int:
+    return sum(m["cost"] for m in mats_out if m["how"] in ("buy", "vendor"))
+
+
+def plan(lines: list[tuple[int, int]], recipes: dict, makers: dict, depth: dict,
+         picks: dict | None = None) -> dict:
     """lines: [(item, qty)]; recipes: {item: (mats, avg_yield)} for items that can be
-    crafted; depth: {item: (prices, qtys)}.
-    -> per-line AH and craft costs, the combined material list, and totals."""
-    out_lines, need_ah, need_vendor, need_farm, line_mats = [], {}, {}, {}, {}
+    crafted; depth: {item: (prices, qtys)}; picks: {item: "ah"|"craft"}, the player's
+    own choice per line (default: the cheaper way).
+    -> per-line AH and craft costs, totals, and the material list for the lines the
+    player is crafting (bought together)."""
+    picks = picks or {}
+    out_lines, line_mats = [], {}
     for iid, qty in lines:
         ah_buy = walk(*(depth.get(iid) or ([], [])), qty)
         line = {"item_id": iid, "qty": qty, "ah": ah_buy, "craftable": False, "crafts": None}
@@ -79,19 +113,10 @@ def plan(lines: list[tuple[int, int]], recipes: dict, makers: dict, depth: dict)
             if mats_ is not None:
                 line.update(craftable=True, crafts=crafts)
                 line_mats[iid] = mats_
-                for k, v in mats_[0].items():
-                    need_ah[k] = need_ah.get(k, 0.0) + v
-                for k, (v, u) in mats_[1].items():
-                    need_vendor[k] = (need_vendor.get(k, (0.0, u))[0] + v, u)
-                for k, v in mats_[2].items():
-                    need_farm[k] = need_farm.get(k, 0.0) + v
         out_lines.append(line)
 
-    # buy every AH material once, for the whole list
-    bought = {}
-    for k, v in need_ah.items():
-        n = math.ceil(v - 1e-9)
-        bought[k] = dict(walk(*(depth.get(k) or ([], [])), n), need=n)
+    # "Craft it all": every craftable line's materials bought once, together
+    bought, need_vendor, need_farm = _buy_bill(line_mats, list(line_mats), depth)
     avg_unit = {k: (b["cost"] / b["filled"] if b["filled"] else None) for k, b in bought.items()}
 
     # each line's share of the material bill, at the combined average price
@@ -104,16 +129,12 @@ def plan(lines: list[tuple[int, int]], recipes: dict, makers: dict, depth: dict)
         cost = sum(v * (avg_unit.get(k) or 0) for k, v in ah.items()) + sum(v * u for v, u in vendor.values())
         line["craft"] = {"cost": int(round(cost)), "complete": not short, "short_mats": short,
                          "farm": {k: math.ceil(v - 1e-9) for k, v in farm.items()}}
-
-    mats_out = ([{"item_id": k, "how": "buy", **b} for k, b in bought.items()] +
-                [{"item_id": k, "how": "vendor", "need": math.ceil(v - 1e-9), "cost": int(round(math.ceil(v - 1e-9) * u)),
-                  "unit": u} for k, (v, u) in need_vendor.items()] +
-                [{"item_id": k, "how": "farm", "need": math.ceil(v - 1e-9)} for k, v in need_farm.items()])
+    all_mats = _mats_out(bought, need_vendor, need_farm)
 
     ah_total = sum(l["ah"]["cost"] for l in out_lines)
     ah_complete = all(l["ah"]["short"] == 0 for l in out_lines)
     craft_lines = [l for l in out_lines if l["craftable"]]
-    craft_total = sum(b["cost"] for b in bought.values()) + sum(m["cost"] for m in mats_out if m["how"] == "vendor")
+    craft_total = _bill_total(all_mats)
     craft_complete = all(b["short"] == 0 for b in bought.values())
     # cheapest way per line: craft only when it's possible, fully priced, and cheaper
     best_total, best_complete = 0, True
@@ -123,8 +144,22 @@ def plan(lines: list[tuple[int, int]], recipes: dict, makers: dict, depth: dict)
         l["cheaper"] = "craft" if use_craft else "ah"
         best_total += c["cost"] if use_craft else l["ah"]["cost"]
         best_complete &= (c["complete"] if use_craft else l["ah"]["short"] == 0)
-    return {"lines": out_lines, "materials": mats_out,
+        # the player's pick; crafting is only possible when there is a recipe
+        p = picks.get(l["item_id"])
+        l["chosen"] = p if p in ("ah", "craft") and (p == "ah" or l["craftable"]) else l["cheaper"]
+        l["picked"] = l["item_id"] in picks
+
+    # "Your total": what you buy at AH prices + one material bill for what you craft
+    mine_craft = [l["item_id"] for l in out_lines if l["chosen"] == "craft"]
+    m_bought, m_vendor, m_farm = _buy_bill(line_mats, mine_craft, depth)
+    mine_mats = _mats_out(m_bought, m_vendor, m_farm)
+    mine_buy = [l for l in out_lines if l["chosen"] == "ah"]
+    mine_total = sum(l["ah"]["cost"] for l in mine_buy) + _bill_total(mine_mats)
+    mine_complete = all(l["ah"]["short"] == 0 for l in mine_buy) and all(b["short"] == 0 for b in m_bought.values())
+    return {"lines": out_lines, "materials": mine_mats,
             "totals": {"ah": ah_total, "ah_complete": ah_complete,
                        "craft": craft_total, "craft_complete": craft_complete,
                        "craft_covers_all": len(craft_lines) == len(out_lines),
-                       "best": best_total, "best_complete": best_complete}}
+                       "best": best_total, "best_complete": best_complete,
+                       "mine": mine_total, "mine_complete": mine_complete,
+                       "mine_crafting": len(mine_craft), "mine_buying": len(mine_buy)}}

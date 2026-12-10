@@ -517,9 +517,16 @@ def item_disenchant_block(conn, house_id: int, item: dict, buy_c: int, craft_c: 
 # Raid consumables calculator (math in consumes.py)
 # ---------------------------------------------------------------------------
 @app.get("/api/consumes/{house_id}")
-def consumes_calc(house_id: int, items: str = Query(..., max_length=800)):
-    """items=13512:2,13454:20 -> AH buy-now vs craft-now cost for the list."""
+def consumes_calc(house_id: int, items: str = Query(..., max_length=800),
+                  pick: str = Query("", max_length=600)):
+    """items=13512:2,13454:20 -> AH buy-now vs craft-now cost for the list.
+    pick=13512:c,13454:a -> the player's own buy (a) / craft (c) choice per item."""
     check_house(house_id)
+    picks = {}
+    for part in pick.split(",")[:40]:
+        iid, _, how = part.partition(":")
+        if iid.strip().isdigit() and how.strip() in ("a", "c"):
+            picks[int(iid)] = "ah" if how.strip() == "a" else "craft"
     lines = []
     for part in items.split(",")[:40]:
         iid, _, qty = part.partition(":")
@@ -541,7 +548,7 @@ def consumes_calc(house_id: int, items: str = Query(..., max_length=800)):
             "SELECT item_id, name, icon, quality FROM game.item WHERE item_id = ANY(%s)", (list(involved),))}
         snap = conn.execute("SELECT max(seen_at) FROM market.depth_latest WHERE house_id = %s",
                             (house_id,)).fetchone()[0]
-    out = consumes.plan(lines, recipes, makers, depth)
+    out = consumes.plan(lines, recipes, makers, depth, picks)
 
     def named(d):
         it = info.get(d["item_id"], {})

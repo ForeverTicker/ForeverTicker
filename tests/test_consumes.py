@@ -23,7 +23,7 @@ def test_shared_material_is_bought_in_one_walk():
                MONGOOSE: ([m(LOTUS, 1, "buy"), m(SUNGRASS, 2, "buy"), m(VIAL, 1, "vendor", 400)], 1)}
     depth = {LOTUS: ([1000, 2000], [2, 10]), DREAMFOIL: ([50], [100]), SUNGRASS: ([30], [100]),
              FLASK: ([20000], [5]), MONGOOSE: ([1500], [50])}
-    r = C.plan([(FLASK, 2), (MONGOOSE, 3)], recipes, {}, depth)
+    r = C.plan([(FLASK, 2), (MONGOOSE, 3)], recipes, {}, depth, {FLASK: "craft", MONGOOSE: "craft"})
     lotus = [x for x in r["materials"] if x["item_id"] == LOTUS][0]
     assert lotus["need"] == 5 and lotus["cost"] == 2 * 1000 + 3 * 2000      # one walk, not two
     vial = [x for x in r["materials"] if x["item_id"] == VIAL][0]
@@ -62,3 +62,32 @@ def test_short_materials_mark_craft_incomplete_and_best_picks_ah():
 def test_not_craftable_item_only_has_ah():
     r = C.plan([(FLASK, 2)], {}, {}, {FLASK: ([300], [5])})
     assert r["lines"][0]["craft"] is None and r["totals"]["ah"] == 600 and not r["totals"]["craft_covers_all"]
+
+
+def _two_item_setup():
+    recipes = {FLASK: ([m(LOTUS, 1, "buy"), m(VIAL, 1, "vendor", 400)], 1),
+               MONGOOSE: ([m(SUNGRASS, 2, "buy"), m(VIAL, 1, "vendor", 400)], 1)}
+    depth = {LOTUS: ([1000], [10]), SUNGRASS: ([30], [100]), VIAL: ([], []),
+             FLASK: ([20000], [5]), MONGOOSE: ([300], [50]), RUNE: ([700], [10])}
+    return recipes, depth
+
+
+def test_default_choice_is_the_cheaper_way_and_your_total_matches_best():
+    recipes, depth = _two_item_setup()
+    r = C.plan([(FLASK, 2), (MONGOOSE, 3), (RUNE, 1)], recipes, {}, depth)
+    chosen = {l["item_id"]: l["chosen"] for l in r["lines"]}
+    assert chosen == {FLASK: "craft", MONGOOSE: "ah", RUNE: "ah"}
+    assert r["totals"]["mine"] == r["totals"]["best"] == 2 * 1400 + 3 * 300 + 700
+    # materials list covers only what you're crafting (the flasks)
+    assert {x["item_id"] for x in r["materials"]} == {LOTUS, VIAL}
+
+
+def test_your_picks_override_and_reprice_the_material_bill():
+    recipes, depth = _two_item_setup()
+    r = C.plan([(FLASK, 2), (MONGOOSE, 3), (RUNE, 1)], recipes, {}, depth,
+               {FLASK: "ah", MONGOOSE: "craft", RUNE: "craft"})
+    chosen = {l["item_id"]: l["chosen"] for l in r["lines"]}
+    assert chosen == {FLASK: "ah", MONGOOSE: "craft", RUNE: "ah"}      # rune has no recipe
+    assert r["totals"]["mine"] == 2 * 20000 + (6 * 30 + 3 * 400) + 700
+    assert {x["item_id"] for x in r["materials"]} == {SUNGRASS, VIAL}
+    assert r["totals"]["mine_complete"]

@@ -486,6 +486,13 @@
 .cs-each { font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
 .cs-save { font-size: 0.72rem; color: var(--up); margin-top: 2px; }
 .cs-verdict { white-space: nowrap; }
+.cs-choose { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.cs-choose input { accent-color: #38bdf8; width: 15px; height: 15px; margin: 0; cursor: pointer; }
+.cs-off { opacity: 0.5; }
+.cs-off:hover { opacity: 0.85; }
+.cs-mine { border-color: rgba(56, 189, 248, 0.45); }
+.cs-mine .stat-main { color: #38bdf8; }
+.cs-reset { background: none; border: 0; padding: 0; color: #38bdf8; cursor: pointer; font: inherit; text-decoration: underline; }
 .cs-best .stat-main { color: var(--up); }
 .cs-open { cursor: pointer; }
 .cs-open:hover { text-decoration: underline; }

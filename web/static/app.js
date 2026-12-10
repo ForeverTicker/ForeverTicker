@@ -1684,7 +1684,7 @@ function csAddKit(ids) {
   for (const id of ids) if (!l.some(x => x.id === id) && l.length < 40) l.push({ id, qty: 1 });
   csSave(l); loadConsumes();
 }
-function csLoad() { try { const l = JSON.parse(localStorage.getItem(CS_KEY) || "[]"); return Array.isArray(l) ? l.filter(x => Number.isInteger(x.id) && Number.isInteger(x.qty)).slice(0, 40) : []; } catch { return []; } }
+function csLoad() { try { const l = JSON.parse(localStorage.getItem(CS_KEY) || "[]"); return Array.isArray(l) ? l.filter(x => Number.isInteger(x.id) && Number.isInteger(x.qty)).map(x => ({ id: x.id, qty: x.qty, ...(x.pick === "a" || x.pick === "c" ? { pick: x.pick } : {}) })).slice(0, 40) : []; } catch { return []; } }
 function csSave(l) { try { localStorage.setItem(CS_KEY, JSON.stringify(l)); } catch {} }
 function csAdd(id, qty) {
   const l = csLoad(); const e = l.find(x => x.id === id);
@@ -1713,7 +1713,8 @@ async function loadConsumes() {
   const seq = ++_csSeq;
   let d;
   try {
-    const r = await fetch(`/api/consumes/${currentHouseId}?items=${list.map(x => `${x.id}:${x.qty}`).join(",")}`);
+    const picks = list.filter(x => x.pick).map(x => `${x.id}:${x.pick}`).join(",");
+    const r = await fetch(`/api/consumes/${currentHouseId}?items=${list.map(x => `${x.id}:${x.qty}`).join(",")}${picks ? `&pick=${picks}` : ""}`);
     if (!r.ok) throw new Error(r.status);
     d = await r.json();
   } catch {
@@ -1723,7 +1724,11 @@ async function loadConsumes() {
   if (seq !== _csSeq) return;
   const t = d.totals;
   const card = (title, sub, val, note, cls = "") => `<div class="stat-card ${cls}"><div class="stat-top"><span>${title}</span><span>${sub}</span></div><div class="stat-main">${val}</div><div class="table-sub">${note}</div></div>`;
+  const anyPicked = list.some(x => x.pick);
   tot.innerHTML =
+    card("Your Total", `${t.mine_buying} buy • ${t.mine_crafting} craft`, fmtGold(t.mine),
+         (t.mine_complete ? (t.mine === t.best ? "Your picks are the cheapest mix" : `${fmtGold(t.mine - t.best)} more than the cheapest mix`) : "Some items are short on the AH (see list)") +
+         (anyPicked ? ` • <button type="button" class="cs-reset" id="csResetPicks">reset to cheapest</button>` : ""), "cs-mine") +
     card("Buy It All on the AH", "right now", fmtGold(t.ah), t.ah_complete ? "Everything is listed" : "Not enough listed for some items: total covers what is listed") +
     card("Craft It All", "materials bought now", t.craft ? fmtGold(t.craft) : "--",
          !t.craft_covers_all ? "Some items can't be crafted (see list)" : t.craft_complete ? "Every material is listed" : "Some materials are short on the AH") +
@@ -1735,12 +1740,17 @@ async function loadConsumes() {
     const useCraft = l.cheaper === "craft";
     const hasAh = l.ah.filled > 0, hasCraft = !!l.craft;
     const tie = hasAh && hasCraft && l.ah.cost === l.craft.cost;
+    const choice = l.chosen || l.cheaper, iid = Number(l.item_id);
+    const box = (how, label) => (hasAh && hasCraft)
+      ? `<label class="cs-choose${choice === (how === "a" ? "ah" : "craft") ? "" : " cs-off"}"><input type="radio" name="cs-pick-${iid}" data-cs-choose="${iid}" value="${how}" ${choice === (how === "a" ? "ah" : "craft") ? "checked" : ""} aria-label="${label} ${esc(l.name)}"/><span class="cs-price${(how === "a" ? !useCraft : useCraft) && !tie ? " cs-win" : ""}">`
+      : `<span class="cs-price${(how === "a" ? !useCraft : useCraft) && hasAh && hasCraft && !tie ? " cs-win" : ""}">`;
+    const boxEnd = (hasAh && hasCraft) ? `</span></label>` : `</span>`;
     let ah = `<span class="ft-muted">none listed</span>`;
-    if (hasAh) ah = `<div class="cs-price${!useCraft && hasCraft && !tie ? " cs-win" : ""}">${fmtGold(l.ah.cost)}</div>${each(l.ah.cost, l.ah.filled)}` +
+    if (hasAh) ah = `${box("a", "Buy")}${fmtGold(l.ah.cost)}${boxEnd}${each(l.ah.cost, l.ah.filled)}` +
       (l.ah.short ? `<div class="cs-warn">only ${Number(l.ah.filled)} listed</div>` : "");
     let cr = `<span class="ft-muted">not craftable</span>`;
     if (hasCraft) {
-      cr = `<div class="cs-price${useCraft && !tie ? " cs-win" : ""}">${fmtGold(l.craft.cost)}</div>${each(l.craft.cost, l.qty)}`;
+      cr = `${box("c", "Craft")}${fmtGold(l.craft.cost)}${boxEnd}${each(l.craft.cost, l.qty)}`;
       if (l.craft.short_mats.length) cr += `<div class="cs-warn">short: ${esc(l.craft.short_mats.join(", "))}</div>`;
       if (l.craft.farm.length) cr += `<div class="cs-note">+ farm ${esc(l.craft.farm.map(f => `${f.qty} ${f.name}`).join(", "))}</div>`;
       if (l.crafts && Number(l.crafts) !== Number(l.qty)) cr += `<div class="cs-note">${Number(l.crafts)} crafts</div>`;
@@ -1769,7 +1779,7 @@ async function loadConsumes() {
       <td>${where[m.how] || esc(m.how)}${m.how === "buy" && m.short ? `<div class="cs-warn">only ${Number(m.filled)} listed</div>` : ""}</td>
       <td class="num">${m.how === "farm" ? "--" : fmtGold(m.cost)}</td>
       <td class="num">${m.how === "buy" && m.top_unit ? fmtGold(m.top_unit) : m.how === "vendor" ? fmtGold(m.unit) : "--"}</td></tr>`).join("")
-    : `<tr><td colspan="5" class="ft-muted">Nothing on your list can be crafted.</td></tr>`;
+    : `<tr><td colspan="5" class="ft-muted">You're not crafting anything on your list: tick Craft on an item to see its materials.</td></tr>`;
 }
 
 (function initConsumes() {
@@ -1788,6 +1798,16 @@ async function loadConsumes() {
       document.getElementById("csResults").classList.add("hidden");
       document.getElementById("csSearch").value = "";
     }
+  });
+  view.addEventListener("change", ev => {
+    const c = ev.target.closest("[data-cs-choose]");
+    if (!c) return;
+    const l = csLoad(); const e = l.find(x => x.id === Number(c.dataset.csChoose));
+    if (e) { e.pick = c.value === "c" ? "c" : "a"; csSave(l); loadConsumes(); }
+  });
+  view.addEventListener("click", ev => {
+    if (!ev.target.closest("#csResetPicks")) return;
+    csSave(csLoad().map(({ id, qty }) => ({ id, qty }))); loadConsumes();
   });
   let qtyTimer = null;
   view.addEventListener("input", ev => {
