@@ -163,3 +163,44 @@ def plan(lines: list[tuple[int, int]], recipes: dict, makers: dict, depth: dict,
                        "best": best_total, "best_complete": best_complete,
                        "mine": mine_total, "mine_complete": mine_complete,
                        "mine_crafting": len(mine_craft), "mine_buying": len(mine_buy)}}
+
+
+def now_cost(mats: list[dict], avg_yield: float, makers: dict, depth: dict) -> dict:
+    """One craft of a recipe with every material bought right now, for the item page.
+
+    Each reagent costs the cheapest of what's possible right now: buying it off the
+    current listings (walking up them for the quantity needed), the vendor price, or,
+    for parts the engine crafts, crafting them from their own materials bought right now.
+    A material that isn't listed in the quantity needed (and can't be made instead) makes
+    the total incomplete: the cost then covers only what is listed, and is flagged.
+    -> {cost, per_item, complete, reagents: [{item_id, qty, how, cost, unit, short}]}"""
+    def part(iid, how, unit_c, need, depth_left):
+        """(cost, how, short) for `need` units of one material."""
+        options = []
+        if how == "vendor":
+            return need * (unit_c or 0), "vendor", 0
+        if how == "farm":
+            return 0, "farm", 0
+        w = walk(*(depth.get(iid) or ([], [])), need)
+        if w["filled"]:
+            options.append((w["cost"], "buy", w["short"]))
+        maker = makers.get(iid) if how == "craft" else None
+        if maker is not None and depth_left > 0:
+            crafts = math.ceil(need / (float(maker[1] or 1) or 1.0) - 1e-9)
+            sub = [part(m["item_id"], m["how"], m["unit_c"], m["qty"] * crafts, depth_left - 1) for m in maker[0]]
+            options.append((sum(s[0] for s in sub), "craft", sum(s[2] for s in sub)))
+        if not options:
+            return 0, "buy", need
+        # fully available first, then cheapest
+        return min(options, key=lambda o: (o[2] > 0, o[0]))
+
+    out, total, complete = [], 0, True
+    for m in mats:
+        cost, how, short = part(m["item_id"], m["how"], m["unit_c"], m["qty"], MAX_DEPTH)
+        out.append({"item_id": m["item_id"], "qty": m["qty"], "how": how, "cost": int(round(cost)),
+                    "unit": int(round(cost / m["qty"])) if m["qty"] and how != "farm" and not short else None,
+                    "short": short})
+        total += int(round(cost))
+        complete &= short == 0
+    y = float(avg_yield or 1) or 1.0
+    return {"cost": total, "per_item": int(round(total / y)), "complete": complete, "reagents": out}

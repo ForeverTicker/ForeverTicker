@@ -273,6 +273,9 @@ function renderChart() {
   const legend = (ahC, avgC, usCv, craftCv, listed) => {
     const p = [lg("lg-ah", "AH Price", fmtGold(ahC))];
     if (craftCv > 0) p.push(lg("lg-craft", `Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))}`, fmtGold(craftCv), netTag(ahC, craftCv)));
+    const nowC = lastData.this_recipe?.now;
+    if (craftCv > 0 && nowC && nowC.per_item > 0)
+      p.push(lg("lg-craft", nowC.complete ? "Craft Now" : "Craft Now (not enough listed)", (nowC.complete ? "" : "≥") + fmtGold(nowC.per_item), nowC.complete ? netTag(ahC, nowC.per_item) : ""));
     if (avgC > 0) p.push(lg("lg-avg", "Server Avg", fmtGold(avgC)));
     if (usCv > 0) p.push(lg("lg-us", `${esc(lastData.region || "Region")} Avg`, fmtGold(usCv)));
     if (listed != null) p.push(lg("lg-vol", "Listed", Math.round(listed).toLocaleString()));
@@ -376,8 +379,23 @@ function renderMargins(d) {
   } else if (d.this_recipe) {
     const r = d.this_recipe;
     title.textContent = `${d.name} — Live Reagent Breakdown (${r.profession})`;
-    sub.textContent = `Craft Cost${cdNote(r)}: ${fmtGold(r.craft_cost_c)}${farmNote(r)} • Break-even: ${r.break_even_c ? fmtGold(r.break_even_c) : '--'} • Net Profit: ${r.net_profit_c>=0?'+':''}${fmtGold(r.net_profit_c)} (${r.roi_pct}% ROI)`;
-    head.innerHTML = `<tr><th>Reagent</th><th>Source</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Subtotal</th></tr>`;
+    const now = r.now;
+    sub.textContent = `Craft Cost (typical, 3 days)${cdNote(r)}: ${fmtGold(r.craft_cost_c)}${farmNote(r)}` +
+      (now ? ` • If bought right now: ${now.complete ? "" : "at least "}${fmtGold(now.per_item)}${now.complete ? "" : " (not enough listed)"}` : "") +
+      ` • Break-even: ${r.break_even_c ? fmtGold(r.break_even_c) : '--'} • Net Profit: ${r.net_profit_c>=0?'+':''}${fmtGold(r.net_profit_c)} (${r.roi_pct}% ROI)`;
+    const nowBy = {};
+    (now?.reagents || []).forEach(x => { nowBy[x.item_id] = x; });
+    const HOW = { buy: "AH now", vendor: "Vendor", craft: "Crafted now", farm: "Farm" };
+    const nowCell = b => {
+      const x = nowBy[b.item_id];
+      if (!x || x.how === "farm") return `<td class="num">--</td><td class="num">--</td>`;
+      if (x.short) return `<td class="num ft-c-neg" title="Only ${Number(b.qty) - Number(x.short)} listed right now">${Number(x.short)} short</td><td class="num">${x.cost ? fmtGold(x.cost) + "+" : "--"}</td>`;
+      const d = x.cost - b.subtotal_copper;
+      return `<td class="num">${fmtGold(x.unit)}<div class="ft-s-49">${esc(HOW[x.how] || x.how)}</div></td>` +
+             `<td class="num"><b>${fmtGold(x.cost)}</b><div class="${d <= 0 ? "ft-c-pos" : "ft-c-neg"} ft-s-49">${d === 0 ? "same" : (d < 0 ? "-" : "+") + fmtGold(Math.abs(d))}</div></td>`;
+    };
+    head.innerHTML = `<tr><th>Reagent</th><th>Source</th><th class="num">Qty</th><th class="num">Unit (typical)</th><th class="num">Subtotal (typical)</th>` +
+      (now ? `<th class="num">Unit (right now)</th><th class="num">Subtotal (right now)</th>` : "") + `</tr>`;
     body.innerHTML = r.breakdown.map(b => `
       <tr class="${b.item_id ? 'click-row' : ''}" data-open-item="${Number(b.item_id || 0)}">
         <td><b>${esc(b.name)}</b></td>
@@ -385,6 +403,7 @@ function renderMargins(d) {
         <td class="num">${b.qty}×</td>
         <td class="num">${fmtGold(b.unit_copper)}</td>
         <td class="num"><b>${fmtGold(b.subtotal_copper)}</b></td>
+        ${now ? nowCell(b) : ""}
       </tr>`).join("");
     document.getElementById("marginCard").classList.remove("hidden");
   } else {

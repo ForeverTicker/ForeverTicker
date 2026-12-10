@@ -91,3 +91,31 @@ def test_your_picks_override_and_reprice_the_material_bill():
     assert r["totals"]["mine"] == 2 * 20000 + (6 * 30 + 3 * 400) + 700
     assert {x["item_id"] for x in r["materials"]} == {SUNGRASS, VIAL}
     assert r["totals"]["mine_complete"]
+
+
+def test_now_cost_buys_live_listings_and_picks_cheapest_way():
+    # Hide of the Wild's case: a part the engine crafts is cheaper bought right now
+    mats = [{"item_id": 1, "qty": 10, "how": "buy", "unit_c": 61576},
+            {"item_id": 2, "qty": 3, "how": "craft", "unit_c": 193057},
+            {"item_id": 3, "qty": 8, "how": "vendor", "unit_c": 5000}]
+    makers = {2: ([{"item_id": 4, "qty": 1, "how": "buy", "unit_c": 190000}], 1)}
+    depth = {1: ([43000, 45000], [4, 100]), 2: ([152000, 153000], [2, 5]), 4: ([190000], [10])}
+    r = C.now_cost(mats, 1, makers, depth)
+    assert r["complete"]
+    by = {x["item_id"]: x for x in r["reagents"]}
+    assert by[1]["cost"] == 4 * 43000 + 6 * 45000          # walks up the listings
+    assert by[2]["how"] == "buy" and by[2]["cost"] == 2 * 152000 + 153000
+    assert by[3]["how"] == "vendor" and by[3]["cost"] == 40000
+    assert r["cost"] == r["per_item"] == sum(x["cost"] for x in r["reagents"])
+
+
+def test_now_cost_crafts_when_cheaper_and_flags_short():
+    mats = [{"item_id": 2, "qty": 2, "how": "craft", "unit_c": 1},
+            {"item_id": 5, "qty": 5, "how": "buy", "unit_c": 1}]
+    makers = {2: ([{"item_id": 4, "qty": 3, "how": "buy", "unit_c": 1}], 2)}   # makes 2 at a time
+    depth = {2: ([900], [9]), 4: ([100], [50]), 5: ([10], [3])}
+    r = C.now_cost(mats, 2, makers, depth)
+    by = {x["item_id"]: x for x in r["reagents"]}
+    assert by[2]["how"] == "craft" and by[2]["cost"] == 300       # one craft, 3 x 100
+    assert by[5]["short"] == 2 and by[5]["unit"] is None and not r["complete"]
+    assert r["per_item"] == round((300 + 30) / 2)

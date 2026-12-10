@@ -366,7 +366,22 @@ def _makers_for(conn, house_id: int, start) -> dict:
     return makers
 
 
-def _craft_history(conn, house_id: int, made: list[dict], hour_ts: list[int], day_list: list[str],
+def _craft_now(conn, house_id: int, best: dict) -> dict:
+    """The recipe's cost with every material bought off the listings up right now
+    (web/consumes.py now_cost), next to the engine's typical (3-day) cost."""
+    mats = best["mats"]["reagents"]
+    makers = _makers_for(conn, house_id, {m["item_id"] for m in mats if m["how"] == "craft"})
+    involved = {m["item_id"] for m in mats} | {m["item_id"] for rec in makers.values() for m in rec[0]}
+    depth = {iid: (list(p), list(q)) for iid, p, q in conn.execute(
+        "SELECT item_id, prices, qtys FROM market.depth_latest WHERE house_id = %s AND item_id = ANY(%s)",
+        (house_id, list(involved)))}
+    out = consumes.now_cost(mats, best["mats"].get("avg_yield") or 1, makers, depth)
+    snap = conn.execute("SELECT max(seen_at) FROM market.depth_latest WHERE house_id = %s", (house_id,)).fetchone()[0]
+    out["snapshot_age_min"] = None if not snap else int((time.time() - snap.timestamp()) // 60)
+    return out
+
+
+def _craft_history(conn,house_id: int, made: list[dict], hour_ts: list[int], day_list: list[str],
                    days: int) -> dict:
     """Craft cost of the item page's recipe at each hour and day on the chart
     (web/crafthistory.py): today's material choices, priced at that time."""
@@ -426,6 +441,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
                                   (house_id, item_id)).fetchone()
         craft_history = _craft_history(conn, house_id, made, [h["ts"] for h in hourly],
                                        [d["day"] for d in daily], max(30, days))
+        craft_now = _craft_now(conn, house_id, _best_recipe(made)) if made else None
 
     latest = hourly[-1]
     now_ts = latest["ts"]
@@ -444,7 +460,8 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         # Prefer a recipe anyone can repeat; a cooldown recipe only when it is the only way.
         best = _best_recipe(made)
         this_recipe = _craft_row(best, best["out_market"])
-    related = [_craft_row(c, c["out_market"]) for c in uses]
+        this_recipe["now"] = craft_now
+    related =[_craft_row(c, c["out_market"]) for c in uses]
     related.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
     region = REGION_NAME.get(house_id // 10000, "Region")
     with db() as conn:
