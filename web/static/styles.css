@@ -485,3 +485,5 @@
 .de-salv { font-size: 0.85rem; gap: 6px; }
 .de-settings-note { font-size: 0.75rem; }
 .dc-bracket td { background: var(--surface2); font-weight: 800; font-size: 0.8rem; letter-spacing: 0.02em; padding-top: 8px; padding-bottom: 8px; }
+.dc-calc { font-size: 0.74rem; padding: 4px 10px; border-radius: 7px; border: 1px solid rgba(56,189,248,0.5); background: rgba(56,189,248,0.08); color: #38bdf8; cursor: pointer; white-space: nowrap; }
+.dc-calc:hover { background: rgba(56,189,248,0.18); }

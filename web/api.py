@@ -641,17 +641,19 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
 
 
 @app.get("/api/disenchant/{house_id}/craft")
-def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salvager: bool = False,
-                     per_bracket: int = Query(5, ge=1, le=20)):
-    """Craft-to-disenchant: every craftable weapon or armor piece (green or better)
-    on this realm, its craft cost now (the engine's price) against what
-    disenchanting it is worth, grouped into required-level brackets of 5. Recipes
-    with a cooldown or soulbound materials are left out: they can't be repeated."""
+def disenchant_craft(house_id: int, per_bracket: int = Query(5, ge=1, le=20)):
+    """Cheapest gear to craft for disenchanting, per required-level bracket of 5:
+    every craftable weapon or armor piece (green or better) that can be
+    disenchanted, priced at what it costs to craft RIGHT NOW: the engine's
+    material choices at the latest snapshot's cheap end, vendor goods (thread...)
+    at vendor price, crafted parts broken down. Recipes with a cooldown or
+    soulbound materials are left out (can't be repeated); a recipe with a
+    material not listed right now is skipped, never guessed."""
     check_house(house_id)
     with db() as conn:
         def build():
             items = rows(conn, """
-                SELECT c.recipe_id, c.cost_c, c.mats, r.name AS recipe, p.name AS profession,
+                SELECT c.recipe_id, c.mats, r.name AS recipe, p.name AS profession,
                        i.item_id, i.name, i.icon, i.item_level, i.quality, i.class_id, i.meta
                 FROM calc.craft c JOIN game.recipe r USING (recipe_id)
                 JOIN game.profession p USING (profession_id)
@@ -659,9 +661,6 @@ def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salv
                 WHERE c.house_id = %s AND i.class_id IN (2, 4) AND i.quality BETWEEN 2 AND 4
                   AND NOT coalesce((c.mats->>'cooldown')::boolean, false)
                   AND coalesce(jsonb_array_length(c.mats->'farm'), 0) = 0""", (house_id,))
-            # Craft cost NOW: the engine's material choices priced at the latest
-            # snapshot (cheap end, p5), vendor goods at vendor price, crafted parts
-            # broken down. A recipe with a material not listed right now is skipped.
             makers = _makers_for(conn, house_id, {m["item_id"] for it in items for m in it["mats"]["reagents"]
                                                    if m["how"] == "craft"})
             flat = {it["recipe_id"]: crafthistory.flatten(it["mats"]["reagents"], it["mats"].get("avg_yield") or 1,
@@ -670,7 +669,7 @@ def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salv
             latest = {iid: p for iid, p in conn.execute(
                 "SELECT item_id, p5_c FROM market.price_latest WHERE house_id = %s AND qty > 0 AND item_id = ANY(%s)",
                 (house_id, list(leaf_ids)))}
-            bands, best, unpriced = {}, {}, 0
+            best, unpriced = {}, 0
             for it in items:
                 kind, _ = _disenchant.classify(it)
                 if not kind:
@@ -679,37 +678,26 @@ def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salv
                 if f is None or any(i not in latest for i in f[0]):
                     unpriced += 1
                     continue
-                band = _disenchant.find_band(kind, int(it["item_level"]))
-                key = (kind, band[0])
-                if key not in bands:
-                    prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, band[0]))
-                    r = _disenchant.evaluate(kind, band[0], prices, batch=batch, salvager=salvager)
-                    bands[key] = {"ev": r["ev_per_de_c"], "safe": r["safe_max_buy_c"], "missing": r["missing_prices"]}
-                b = bands[key]
                 cost = int(round(sum(q * latest[i] for i, q in f[0].items()) + f[1]))
                 req = (it["meta"] or {}).get("required_level") or max(1, int(it["item_level"]) - _disenchant.REQ_OFFSET)
                 row = {"item_id": it["item_id"], "name": it["name"], "icon_url": icon_url(it["icon"]),
                        "profession": it["profession"], "recipe": it["recipe"], "required_level": int(req),
-                       "ilvl": it["item_level"], "kind_label": _disenchant.KIND_LABELS[kind],
-                       "craft_c": cost, "de_avg_c": b["ev"], "de_safe_c": b["safe"],
-                       "profit_avg_c": b["ev"] - cost, "profit_safe_c": b["safe"] - cost,
-                       "missing_prices": b["missing"]}
-                if it["item_id"] not in best or row["craft_c"] < best[it["item_id"]]["craft_c"]:
+                       "ilvl": it["item_level"], "kind": kind, "kind_label": _disenchant.KIND_LABELS[kind],
+                       "craft_c": cost}
+                if it["item_id"] not in best or cost < best[it["item_id"]]["craft_c"]:
                     best[it["item_id"]] = row          # one row per item: its cheapest recipe
             brackets = {}
             for row in best.values():
                 lo = (row["required_level"] - 1) // 5 * 5 + 1
                 brackets.setdefault(lo, []).append(row)
-            out = []
-            for lo in sorted(brackets, reverse=True):
-                rs = sorted(brackets[lo], key=lambda r: (-r["profit_avg_c"], r["craft_c"]))
-                out.append({"req_min": lo, "req_max": lo + 4, "count": len(rs), "items": rs[:per_bracket]})
-            return {"batch": batch, "salvager": salvager, "brackets": out, "unpriced": unpriced,
-                    "note": "Craft cost = every material at its latest AH price (vendor goods like thread at vendor "
-                            "price, crafted parts broken down). Disenchant value is the average per disenchant; "
-                            "odds unconfirmed for WoW: Forever."
+            out = [{"req_min": lo, "req_max": lo + 4, "count": len(brackets[lo]),
+                    "items": sorted(brackets[lo], key=lambda r: (r["craft_c"], r["name"]))[:per_bracket]}
+                   for lo in sorted(brackets, reverse=True)]
+            return {"brackets": out, "unpriced": unpriced,
+                    "note": "Craft cost now = every material at its latest AH price, vendor goods like thread at "
+                            "vendor price, crafted parts broken down."
                             + (f" {unpriced} recipes skipped: a material isn't listed right now." if unpriced else "")}
-        return cached(("decraft", house_id, batch, salvager, per_bracket), engine_version(conn), build)
+        return cached(("decraft", house_id, per_bracket), engine_version(conn), build)
 
 
 @app.get("/api/disenchant/{house_id}/calc")

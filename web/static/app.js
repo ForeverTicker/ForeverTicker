@@ -1602,32 +1602,47 @@ function deSalvager() { const el = document.getElementById("deSalvager"); return
   });
 })();
 
-// ---- Craft to disenchant: best crafts per required-level bracket ----
+// ---- Cheapest to craft for disenchanting, per required-level bracket ----
 async function loadDeCraft() {
   const body = document.getElementById("dcBody");
   if (!body) return;
-  const batch = 25;
-  body.innerHTML = `<tr><td colspan="6" class="ft-muted">Loading…</td></tr>`;
+  body.innerHTML = `<tr><td colspan="5" class="ft-muted">Loading…</td></tr>`;
   let d;
   try {
-    const r = await fetch(`/api/disenchant/${currentHouseId}/craft?batch=${batch}&salvager=${deSalvager()}`);
+    const r = await fetch(`/api/disenchant/${currentHouseId}/craft`);
     if (!r.ok) throw new Error(r.status);
     d = await r.json();
   } catch {
-    body.innerHTML = `<tr><td colspan="6" class="ft-muted">Couldn't load craft-to-disenchant right now.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="ft-muted">Couldn't load craft costs right now.</td></tr>`;
     return;
   }
-  document.getElementById("dcNote").textContent = d.note + (d.salvager ? " Arcane Salvager bonus included." : "");
-  if (!d.brackets.length) { body.innerHTML = `<tr><td colspan="6" class="ft-muted">No craftable gear has prices on this realm yet.</td></tr>`; return; }
-  body.innerHTML = d.brackets.map(b => `<tr class="dc-bracket"><td colspan="6">Requires level ${Number(b.req_min)}–${Number(b.req_max)} <span class="ft-muted">• ${Number(b.count)} craftable</span></td></tr>` +
+  document.getElementById("dcNote").textContent = d.note;
+  if (!d.brackets.length) { body.innerHTML = `<tr><td colspan="5" class="ft-muted">No craftable gear has prices on this realm yet.</td></tr>`; return; }
+  body.innerHTML = d.brackets.map(b => `<tr class="dc-bracket"><td colspan="5">Requires level ${Number(b.req_min)}–${Number(b.req_max)} <span class="ft-muted">• ${Number(b.count)} craftable</span></td></tr>` +
     b.items.map(e => `<tr class="click-row" data-open-item="${Number(e.item_id)}">
-      <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" width="26" height="26"/>` : ""}<div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
+      <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" width="26" height="26"/>` : ""}<div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • item level ${Number(e.ilvl)}</div></div></div></td>
       <td>${esc(e.profession)}</td>
       <td class="num">${Number(e.required_level)}</td>
       <td class="num"><b>${fmtGold(e.craft_c)}</b></td>
-      <td class="num">${fmtGold(e.de_avg_c)}</td>
-      <td class="num ${e.profit_avg_c >= 0 ? "ft-profit-up" : "ft-profit-down"}">${e.profit_avg_c >= 0 ? "+" : "-"}${fmtGold(Math.abs(e.profit_avg_c))}</td></tr>`).join("")).join("");
+      <td class="num"><button type="button" class="dc-calc" data-dc-kind="${esc(e.kind)}" data-dc-ilvl="${Number(e.ilvl)}" data-dc-cost="${Number(e.craft_c)}" data-dc-name="${esc(e.name)}" title="Send this craft cost to the disenchant calculator below">Calculate ↓</button></td></tr>`).join("")).join("");
 }
+(function initDeCraft() {
+  document.getElementById("dcBody")?.addEventListener("click", async ev => {
+    const btn = ev.target.closest("[data-dc-calc], .dc-calc");
+    if (!btn) return;
+    ev.stopPropagation();                       // don't open the item page
+    if (!(await deLoadTable())) return;
+    const kind = btn.dataset.dcKind, ilvl = Number(btn.dataset.dcIlvl);
+    const typeEl = document.getElementById("deType");
+    if (typeEl) typeEl.value = kind;
+    deFillBands();
+    const idx = (DE_TABLE[kind] || []).findIndex(b => b.ilvl_min <= ilvl && ilvl <= b.ilvl_max);
+    if (idx >= 0) document.getElementById("deBand").value = String(idx);
+    document.getElementById("deCostG").value = (Number(btn.dataset.dcCost) / 10000).toFixed(2);
+    document.getElementById("deShuffleCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    recalcDeShuffle();
+  }, true);
+})();
 
 // ---- Disenchant deals: gear on the AH worth more as disenchant materials ----
 async function loadDeDeals() {
