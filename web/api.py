@@ -641,7 +641,7 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
 
 
 @app.get("/api/disenchant/{house_id}/craft")
-def disenchant_craft(house_id: int, per_bracket: int = Query(5, ge=1, le=20)):
+def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
     """Cheapest gear to craft for disenchanting, per required-level bracket of 5:
     every craftable weapon or armor piece (green or better) that can be
     disenchanted, priced at what it costs to craft RIGHT NOW: the engine's
