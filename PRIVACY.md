@@ -37,8 +37,8 @@ Every upload also includes the realm/faction ID (prices differ by realm) and the
 The addon only reads windows you open yourself. It never clicks, buys, sells or trains anything, and the companion never reads WoW memory or injects code; it only reads `SavedVariables\ForeverTicker.lua` and writes files inside `Interface\AddOns\ForeverTicker\`.
 
 ## 4. How Uploads Stay Anonymous
-- **No IDs:** no account, install ID or login exists.
-- **Daily tag:** to rate-limit uploads and count how many *different* players reported something, each upload is tagged with a one-way hash of the connecting IP and a random secret key. The key exists only in server memory, is replaced every day and on every restart, and is never written to disk. After it's replaced, nobody (including us) can link a tag to an IP or to another day's uploads. Raw IP addresses are never stored.
-- **Aggregates only:** the site and addon show medians, counts and rates across players, never one player's rows. Implausible values and prices far from the live AH are discarded.
-- **Retention:** raw AH scans and vendor sales 35 days; trades, disenchant results and game facts are kept as long-term market history.
-- **Turning sharing off** stops uploads and deletes everything still queued on your PC. Past uploads can't be found or deleted per player, because nothing links them to you.
+- **One random ID, nothing else:** the companion app makes a random ID (a version-4 UUID) the first time you turn sharing on and sends it with each upload. It is not derived from your PC, account, character or network, and it is the only tag an upload carries. It lets us rate-limit uploads (at most 12 an hour), count how many *different* players reported something, and slowly trust installs whose numbers agree with Blizzard's. Deleting the app's settings file makes a new ID; the old one can't be linked to it.
+- **No IP addresses:** the site never reads, hashes or stores the address an upload comes from, and keeps no request logs. Uploads wait in a queue with only that random ID, the realm, the app and addon version numbers and the data in section 3, then are checked and filed by a separate job.
+- **Aggregates only:** the site and addon show medians, counts and rates across players, never one player's rows. Implausible values (impossible prices, quantities or disenchant results, times far from now, items that don't exist) are discarded row by row.
+- **Retention:** raw AH scans 3 days; vendor sales 35 days; trades, disenchant results and game facts are kept as long-term market history.
+- **Turning sharing off** stops uploads and deletes everything still queued on your PC. Past uploads can't be tied to a person, because the random ID is all they carry.

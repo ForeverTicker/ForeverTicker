@@ -7,11 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OPT=/opt/foreverticker
 
-install -d -m 755 "$OPT/collector" "$OPT/engine" "$OPT/gamesync" "$OPT/web" "$OPT/sql" "$OPT/bin"
+install -d -m 755 "$OPT/collector" "$OPT/engine" "$OPT/gamesync" "$OPT/floor" "$OPT/web" "$OPT/sql" "$OPT/bin"
 install -m 755 server/collect.py  "$OPT/collector/collect.py"
 install -m 755 server/engine.py   "$OPT/engine/engine.py"
 install -m 755 server/gamesync.py "$OPT/gamesync/gamesync.py"
 install -m 755 server/import_vendor_items.py "$OPT/gamesync/import_vendor_items.py"
+install -m 755 server/floor_ingest.py "$OPT/floor/floor_ingest.py"
 install -m 700 server/backup.sh   "$OPT/bin/backup.sh"
 install -m 644 sql/schema.sql sql/retention.sql "$OPT/sql/"
 install -m 644 web/*.py "$OPT/web/"

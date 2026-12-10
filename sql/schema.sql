@@ -296,6 +296,20 @@ CREATE TABLE crowd.install (
     blocked    BOOLEAN     NOT NULL DEFAULT false
 );
 
+-- Uploads waiting to be checked and filed (server/floor_ingest.py). The only
+-- table the website can write, by INSERT. No IP column, on purpose.
+CREATE TABLE crowd.inbox (
+    inbox_id      BIGSERIAL   PRIMARY KEY,
+    install_id    UUID        NOT NULL,
+    house_id      SMALLINT    NOT NULL,
+    received_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    app_version   TEXT,
+    addon_version TEXT,
+    payload       JSONB       NOT NULL,
+    bytes         INTEGER     NOT NULL
+);
+CREATE INDEX inbox_install_idx ON crowd.inbox (install_id, received_at);
+
 -- One row per upload batch; every crowd row points here.
 CREATE TABLE crowd.upload (
     upload_id   BIGSERIAL PRIMARY KEY,

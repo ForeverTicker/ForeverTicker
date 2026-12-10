@@ -16,7 +16,7 @@ from contextlib import contextmanager
 
 import psycopg
 import requests
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -24,6 +24,8 @@ import leveling
 import profits
 import crafthistory
 import consumes
+import addondata
+import floor
 import disenchant as _disenchant
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
@@ -567,6 +569,71 @@ def consumes_calc(house_id: int, items: str = Query(..., max_length=800),
                               key=lambda m: ({"buy": 0, "vendor": 1, "farm": 2}[m["how"]], -m.get("cost", 0)))
     out["as_of"] = snap.isoformat() if snap else None
     return out
+
+
+# ---------------------------------------------------------------------------
+# ForeverTicker Floor: the addon's data file and the companion app's uploads
+# ---------------------------------------------------------------------------
+@app.get("/api/addon/{house_id}.lua", include_in_schema=False)
+def addon_data(house_id: int):
+    """Data.lua for one realm (web/addondata.py), rebuilt once per engine run."""
+    check_house(house_id)
+    with db() as conn:
+        def build():
+            items: dict[int, dict] = {}
+            for r in rows(conn, """
+                    SELECT pl.item_id, pl.min_c, pl.p5_c, pl.qty, iv.market_c, iv.region_c,
+                           iv.sold_per_day, iv.sell_through, it.avg_7d_c AS avg7_c
+                    FROM market.price_latest pl
+                    LEFT JOIN calc.item_value iv USING (house_id, item_id)
+                    LEFT JOIN calc.item_trend it USING (house_id, item_id)
+                    WHERE pl.house_id = %s""", (house_id,)):
+                items[r["item_id"]] = r
+            crafts = addondata.craft_costs(rows(conn, """
+                    SELECT r.output_item_id AS out, c.cost_c, c.mats FROM calc.craft c
+                    JOIN game.recipe r USING (recipe_id)
+                    WHERE c.house_id = %s AND r.output_item_id IS NOT NULL""", (house_id,)))
+            for iid, (cost, farm) in crafts.items():
+                row = items.setdefault(iid, {})
+                row["craft_c"], row["farm"] = cost, farm
+            updated = conn.execute("""SELECT max(ended_at) FROM ops.job_run
+                                      WHERE job = 'price' AND status = 'ok'""").fetchone()[0]
+            return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json())
+        text = cached(("addon", house_id), engine_version(conn), build)
+    return Response(text, media_type="text/plain; charset=utf-8",
+                    headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.post("/api/floor/upload", include_in_schema=False)
+async def floor_upload(request: Request):
+    """The companion app's opt-in uploads (web/floor.py checks them). Stored as-is in
+    crowd.inbox, the one table the site may write; server/floor_ingest.py files them.
+    No IP address is read or stored: the app's random install ID is the only tag."""
+    body = await request.body()
+    if len(body) > floor.MAX_BODY:
+        raise HTTPException(413, "Upload too large.")
+    try:
+        up = floor.check_envelope(body)
+    except floor.Rejected as e:
+        raise HTTPException(400, str(e))
+    check_house(up["house"])
+    with db() as conn:
+        recent = conn.execute("""SELECT count(*) FROM crowd.inbox
+                                 WHERE install_id = %s AND received_at > now() - interval '1 hour'""",
+                              (up["install"],)).fetchone()[0]
+        if recent >= floor.MAX_UPLOADS_PER_HOUR:
+            raise HTTPException(429, "Too many uploads this hour; the app will retry later.")
+        backlog = conn.execute("SELECT count(*) FROM crowd.inbox").fetchone()[0]
+        if backlog >= floor.MAX_BACKLOG:
+            raise HTTPException(503, "Busy; the app will retry later.")
+        blocked = conn.execute("SELECT blocked FROM crowd.install WHERE install_id = %s",
+                               (up["install"],)).fetchone()
+        if blocked and blocked[0]:
+            return {"ok": True}       # silently dropped; nothing to retry
+        conn.execute("""INSERT INTO crowd.inbox (install_id, house_id, app_version, addon_version, payload, bytes)
+                        VALUES (%s, %s, %s, %s, %s, %s)""",
+                     (up["install"], up["house"], up["app"], up["addon"], body.decode("utf-8"), len(body)))
+    return {"ok": True}
 
 
 @app.get("/api/disenchant/table")

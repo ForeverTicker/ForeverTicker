@@ -13,11 +13,14 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 - `server/import_skill_curves.py`: recipe skill colours from the WoW: Forever client's SkillLineAbility + SpellName tables (export from wago.tools for the Forever build). Run after a new game build.
 - `server/import_recipe_sources.py`: learn levels and pattern sources (trainer / vendor / drop / quest) from Warcraft Wiki's Forever pattern pages (CC BY-SA 4.0, credited on the legal page).
 - `server/import_vendor_items.py`: which recipe materials vendors sell (wiki intro says so AND its price matches Blizzard's Forever buy price), into `game.vendor_item`; runs after each daily sync for new items.
+- `server/floor_ingest.py`: files ForeverTicker Floor uploads (`ft-floor.timer`, every 5 minutes, role `ftapp`): takes what the site queued in `crowd.inbox`, checks every row with `web/floor.py`, writes the crowd tables, deletes the inbox row.
 - `sql/migrations/`: schema changes in order; run each by hand once, as postgres. New tables need grants for `ftapp` (collector, engine, gamesync) and `ftweb` (site); 005 sets default privileges so tables postgres creates get them.
 - `web/leveling.py`: leveling routes (flat / recover), from engine craft costs and client skill colours.
 - `web/disenchant.py`: disenchant odds (Classic 1.12 tables by item level, which Forever players report match; unconfirmed until logged from the Floor) and expected value / batch-risk math for the item page and the Enchanting calculator.
 - `web/consumes.py`: Raid Consumes tab: a list's cost bought off the AH now (walking real listings in `market.depth_latest`) vs crafted with every material bought now (needs added up across the list), using the engine's own recipe choices.
 - `web/profits.py`: the Crafts tab's top 20 per profession (50s+ on the first post, still positive after a repost, sells on 55%+ of posts).
+- `web/addondata.py`: the addon's per-realm `Data.lua` (format 2), served at `/api/addon/{house}.lua` and written into the addon folder by the companion app.
+- `web/floor.py`: the companion app's upload format and every check on it (pure). `/api/floor/upload` only queues into `crowd.inbox`, the one table the site may write (INSERT); the random install ID is the only tag, never an IP.
 - `web/api.py` + `web/static/`: the website, FastAPI on `127.0.0.1:8080` behind a Cloudflare Tunnel, read-only DB role `ftweb`.
 - `deploy/install.sh`: copies everything into `/opt/foreverticker` and restarts the site. Schema changes are run by hand.
 
