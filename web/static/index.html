@@ -299,8 +299,8 @@
   <!-- VIEW: DISENCHANTING (deal finder + calculator) -->
   <div id="viewDisenchant" class="hidden">
     <div class="card de-settings">
-      <label class="dd-check de-salv" title="WoW: Forever's Arcane Salvager gives more dust per disenchant. Players measured 15-25%; 15% is used. Unconfirmed.">
-        <input id="deSalvager" type="checkbox" /> <b>Arcane Salvager</b> <span class="ft-muted">+15% dust on every disenchant (player-tested, unconfirmed)</span>
+      <label class="dd-check de-salv" title="WoW: Forever's Arcane Salvager gives more dust and essence per disenchant (not shards). Players measured 15-25%; 15% is used. Unconfirmed.">
+        <input id="deSalvager" type="checkbox" /> <b>Arcane Salvager</b> <span class="ft-muted">+15% dust and essence on every disenchant, no extra shards (player-tested, unconfirmed)</span>
       </label>
       <span class="ft-muted de-settings-note">Applies to everything on this tab. Levels are the tooltip's "Requires Level".</span>
     </div>
@@ -364,7 +364,7 @@
           <select id="deBand" aria-label="Required level band"></select>
           <label>Batch <input id="deBatchQty" type="number" min="10" max="1000" step="1" value="25" /></label>
           <label>Cost / Item (g) <input id="deCostG" type="number" min="0" step="0.01" value="0" class="ft-s-36" /></label>
-          <label class="dd-check de-salv-calc" title="Arcane Salvager: +15% dust per disenchant (players measured 15-25%; unconfirmed)"><input id="deSalvagerCalc" type="checkbox" /> Arcane Salvager (+15% dust)</label>
+          <label class="dd-check de-salv-calc" title="Arcane Salvager: +15% dust and essence per disenchant, shards unchanged (players measured 15-25%; unconfirmed)"><input id="deSalvagerCalc" type="checkbox" /> Arcane Salvager (+15% dust &amp; essence)</label>
           <button type="button" id="deUseSelected" title="Use the terminal's selected item: its craft cost if it has a recipe, otherwise its Clean Floor AH price">Use Selected Item</button>
         </div>
       </div>

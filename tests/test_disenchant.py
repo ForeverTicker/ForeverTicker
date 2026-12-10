@@ -45,16 +45,16 @@ def test_odds_labelled_unconfirmed_until_logged():
     assert r["odds_source"] == "classic" and "Unconfirmed" in r["table_warning"]
 
 
-def test_salvager_adds_15_percent_dust_only():
+def test_salvager_adds_15_percent_dust_and_essence_not_shards():
     p = {16204: (1500, 1400), 16203: (9000, 8800), 14344: (30000, 29000)}
     base = D.evaluate("armor", 62, p, batch=10)
     salv = D.evaluate("armor", 62, p, batch=10, salvager=True)
-    dust_ev = 0.95 * 0.75 * 3.5 * 1500
-    assert salv["ev_per_de_c"] - base["ev_per_de_c"] == round(dust_ev * 0.15)
-    dust = [o for o in salv["outcomes"] if o["item_id"] == 16204][0]
-    ess = [o for o in salv["outcomes"] if o["item_id"] == 16203][0]
-    assert dust["avg_qty"] == round(3.5 * 1.15, 2) and dust["net_c"] == round(1500 * 0.95)
-    assert ess["avg_qty"] == 2.5 and not ess["salvager_bonus"]
+    boosted_ev = 0.95 * (0.75 * 3.5 * 1500 + 0.20 * 2.5 * 9000)
+    assert abs((salv["ev_per_de_c"] - base["ev_per_de_c"]) - boosted_ev * 0.15) <= 1
+    out = {o["item_id"]: o for o in salv["outcomes"]}
+    assert out[16204]["avg_qty"] == round(3.5 * 1.15, 2) and out[16204]["net_c"] == round(1500 * 0.95)
+    assert out[16203]["avg_qty"] == round(2.5 * 1.15, 2) and out[16203]["salvager_bonus"]
+    assert out[14344]["avg_qty"] == 1 and not out[14344]["salvager_bonus"]
     assert salv["safe_max_buy_c"] > base["safe_max_buy_c"]
 
 

@@ -50,10 +50,13 @@ Outcome = tuple[int, float, int, int]          # (item_id, prob, qty_min, qty_ma
 # known item level (deal finder, craft list, item page) always use it exactly.
 REQ_OFFSET = 5
 
-# Arcane Salvager (WoW: Forever): more dust per disenchant. Players measured
-# 15-25%; the low end is used. Unconfirmed until logged from the Floor.
+# Arcane Salvager (WoW: Forever): more dust and essence per disenchant (players
+# measured 15-25%; the low end is used). Shards are not boosted: players report
+# no extra shards. Unconfirmed until logged from the Floor.
 SALVAGER_DUST_BONUS = 0.15
 DUST_IDS = frozenset({10940, 11083, 11137, 11176, 16204})
+ESSENCE_IDS = frozenset({10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203})
+SALVAGER_IDS = DUST_IDS | ESSENCE_IDS
 
 
 def req_band(lo: int, hi: int) -> tuple[int, int]:
@@ -357,8 +360,8 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
     cost_per_item_c = max(0, int(cost_per_item_c or 0))
     lo, hi = model["band"]
     mats = _material_rows(model)
-    # Arcane Salvager: each disenchant gives more dust, so dust is worth more per DE.
-    bonus = {i: (1 + SALVAGER_DUST_BONUS) if (salvager and i in DUST_IDS) else 1.0 for i in mats}
+    # Arcane Salvager: each disenchant gives more dust and essence (not shards).
+    bonus = {i: (1 + SALVAGER_DUST_BONUS) if (salvager and i in SALVAGER_IDS) else 1.0 for i in mats}
     net_live, net_cons = {}, {}
     for i in mats:
         live, avg = prices.get(i, (0, 0))
