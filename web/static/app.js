@@ -1643,12 +1643,48 @@ async function loadDeCraft() {
 // ---- Raid consumables: buy now on the AH vs craft now ----
 // The list lives in this browser only (localStorage), never on our server.
 const CS_KEY = "ft_consumes_v2";
-const CS_PRESETS = [
-  ["Flasks", [[13510, "Titans"], [13511, "Distilled Wisdom"], [13512, "Supreme Power"], [13513, "Chromatic Resist"]]],
-  ["Elixirs", [[13452, "Mongoose"], [13454, "Greater Arcane"], [9206, "Giants"], [13453, "Brute Force"], [13445, "Superior Defense"], [3825, "Fortitude"], [9264, "Shadow Power"], [21546, "Greater Firepower"], [20007, "Mageblood"]]],
-  ["Potions", [[13444, "Major Mana"], [13446, "Major Healing"], [13457, "Gr. Fire Prot"], [13456, "Gr. Frost Prot"], [13458, "Gr. Nature Prot"], [13459, "Gr. Shadow Prot"], [13461, "Gr. Arcane Prot"], [5634, "Free Action"], [3387, "Limited Invuln"]]],
-  ["Food", [[21023, "Chimaerok Chops"], [20452, "Desert Dumplings"], [18254, "Runn Tum Tuber"], [13931, "Nightfin Soup"], [13928, "Grilled Squid"]]],
+// Role kits for a ~3 hour raid night (WoW: Forever, checked against live item ids
+// Dec 2026). Counts: flask lasts 2h through death; 30-min elixirs x6, 1-hour x3,
+// food x12, weapon stones/oils x6, plus potions for boss pulls. One crit elixir
+// only (crit doesn't stack); one Well Fed buff; Natural flasks only work in
+// Mount Hyjal / Hyjal Summit / Barrow Deeps, so they sit in the extras.
+const CS_KITS = [
+  ["Tank", "Warrior, Bear, Prot Paladin", [
+    [13510, 1, "Flask of the Titans"], [250329, 6, "Elixir of the Phalanx"], [13453, 3, "Elixir of Brute Force"],
+    [20004, 3, "Major Troll's Blood Elixir"], [9088, 6, "Gift of Arthas"], [250068, 12, "Savory Turtle Stew"],
+    [12404, 6, "Dense Sharpening Stone"], [13455, 4, "Greater Stoneshield Potion"], [13446, 4, "Major Healing Potion"],
+    [5634, 2, "Free Action Potion"]]],
+  ["Physical DPS", "Warrior, Rogue, Feral, Hunter", [
+    [13510, 1, "Flask of the Titans"], [13452, 6, "Elixir of the Mongoose"], [246948, 9, "Distilled Firewater"],
+    [20452, 12, "Smoked Desert Dumplings"], [18262, 6, "Elemental Sharpening Stone"], [250943, 4, "Major Frenzy Potion"],
+    [13446, 2, "Major Healing Potion"], [5634, 2, "Free Action Potion"]]],
+  ["Caster", "Mage, Warlock, Shadow, Balance, Elemental", [
+    [13512, 1, "Flask of Supreme Power"], [13454, 3, "Greater Arcane Elixir"], [250337, 6, "Elixir of the Owl"],
+    [13933, 12, "Lobster Stew"], [20749, 6, "Brilliant Wizard Oil"], [250937, 4, "Major Spellblasting Potion"],
+    [13444, 6, "Major Mana Potion"], [13446, 2, "Major Healing Potion"]]],
+  ["Healer", "Priest, Paladin, Shaman, Druid", [
+    [13511, 1, "Flask of Distilled Wisdom"], [250333, 6, "Greater Cleric's Elixir"], [250341, 6, "Greater Mageblood Elixir"],
+    [249870, 12, "Sage's Tea"], [20748, 6, "Brilliant Mana Oil"], [13444, 8, "Major Mana Potion"],
+    [250949, 3, "Major Mender's Potion"], [20520, 4, "Dark Rune"]]],
 ];
+// Single adds, for swaps the kits can't guess (spell school, Str vs Agi, fight-specific).
+const CS_PRESETS = [
+  ["Flasks", [[274274, "Natural Aggression"], [274273, "Natural Accuracy"], [274276, "Natural Swiftness"], [274275, "Natural Precision"], [13513, "Chromatic Resist"]]],
+  ["Elixirs", [[250351, "Grizzly"], [250350, "Ferocity"], [250328, "Cunning"], [9187, "Gr. Agility"], [250335, "Gr. Fortitude"], [13445, "Gr. Defense"],
+    [9264, "Shadow Power"], [250343, "Nature Power"], [17708, "Frost Power"], [250338, "Sages (Spirit)"], [13447, "the Sages"], [12820, "Winterfall Firewater"]]],
+  ["Potions", [[13442, "Mighty Rage"], [13457, "Gr. Fire Prot"], [13456, "Gr. Frost Prot"], [13458, "Gr. Nature Prot"], [13459, "Gr. Shadow Prot"], [13461, "Gr. Arcane Prot"],
+    [3387, "Limited Invuln"], [13462, "Purification"]]],
+  ["Food", [[250072, "Swiftstrike Steak"], [13935, "Baked Salmon"], [13928, "Grilled Squid"], [13931, "Nightfin Soup"], [21023, "Chimaerok Chops"], [12217, "Dragonbreath Chili"]]],
+  ["Stones", [[12643, "Dense Weightstone"]]],
+];
+function csAddMany(pairs) {
+  const l = csLoad();
+  for (const [id, qty] of pairs) {
+    const e = l.find(x => x.id === id);
+    if (e) e.qty = Math.min(1000, e.qty + qty); else if (l.length < 40) l.push({ id, qty });
+  }
+  csSave(l); loadConsumes();
+}
 function csLoad() { try { const l = JSON.parse(localStorage.getItem(CS_KEY) || "[]"); return Array.isArray(l) ? l.filter(x => Number.isInteger(x.id) && Number.isInteger(x.qty)).slice(0, 40) : []; } catch { return []; } }
 function csSave(l) { try { localStorage.setItem(CS_KEY, JSON.stringify(l)); } catch {} }
 function csAdd(id, qty) {
@@ -1661,14 +1697,17 @@ let _csTimer = null, _csSeq = 0;
 async function loadConsumes() {
   const pre = document.getElementById("csPresets");
   if (pre && !pre.dataset.built) {
-    pre.innerHTML = CS_PRESETS.map(([g, xs]) => `<div class="cs-group"><span class="cs-glabel">${esc(g)}</span>` +
+    pre.innerHTML = `<div class="cs-kits">` + CS_KITS.map(([role, who, xs], k) =>
+      `<button type="button" class="cs-kit" data-cs-kit="${k}" title="${esc(xs.map(([, q, n]) => `${q}x ${n}`).join("\n"))}"><b>+ ${esc(role)} kit</b><span>${esc(who)}</span></button>`).join("") +
+      `</div><div class="cs-kitnote ft-muted">A kit adds a full raid night (about 3 hours) for that role. Hover a kit to see what's in it, then swap anything below.</div>` +
+      CS_PRESETS.map(([g, xs]) => `<div class="cs-group"><span class="cs-glabel">${esc(g)}</span>` +
       xs.map(([id, n]) => `<button type="button" class="cs-chip" data-cs-add="${Number(id)}" title="Add 1 (Shift: add 10)">+ ${esc(n)}</button>`).join("") + `</div>`).join("");
     pre.dataset.built = "1";
   }
   const list = csLoad();
   const body = document.getElementById("csBody"), mats = document.getElementById("csMats"), tot = document.getElementById("csTotals");
   if (!list.length) {
-    body.innerHTML = `<tr><td colspan="6" class="ft-muted">Your list is empty. Search above or tap a quick-add button.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6" class="ft-muted">Your list is empty. Tap a role kit above, or search and add items one at a time.</td></tr>`;
     mats.innerHTML = ""; tot.innerHTML = ""; document.getElementById("csAsOf").textContent = "";
     return;
   }
@@ -1724,6 +1763,8 @@ async function loadConsumes() {
   view.addEventListener("click", ev => {
     const add = ev.target.closest("[data-cs-add]");
     if (add) { csAdd(Number(add.dataset.csAdd), ev.shiftKey ? 10 : 1); return; }
+    const kit = ev.target.closest("[data-cs-kit]");
+    if (kit) { const k = CS_KITS[Number(kit.dataset.csKit)]; if (k) csAddMany(k[2].map(([id, q]) => [id, q])); return; }
     const del = ev.target.closest("[data-cs-del]");
     if (del) { csSave(csLoad().filter(x => x.id !== Number(del.dataset.csDel))); loadConsumes(); return; }
     const pick = ev.target.closest("[data-cs-pick]");
