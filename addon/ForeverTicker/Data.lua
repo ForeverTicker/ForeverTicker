@@ -1,0 +1,3 @@
+-- ForeverTicker Floor: prices for your realm.
+-- The ForeverTicker app replaces this file with your realm's prices (from
+-- foreverticker.com) every few minutes while it runs. Then /reload in game.

@@ -1,0 +1,118 @@
+-- ForeverTicker Floor: start-up, saved-settings migration, events and /ft.
+local ADDON, FT = ...
+
+-- v1 (dbVersion missing) -> v2 (3): keep the player's own scan, minimap spot and guard choices;
+-- drop v1's upload queue (old format) and tooltip lines; ask the sharing question again, because
+-- v2 sends a random app ID instead of v1's daily IP tag.
+local function migrate(db)
+  if (db.dbVersion or 0) >= FT.DB_VERSION then return end
+  local guard = {
+    on = db.failSafeEnabled ~= false,
+    vendor = db.blockBelowVendor ~= false,
+    craft = db.blockBelowCost ~= false,
+  }
+  local keep = {
+    localScan = (type(db.localScan) == "table" and db.localScan) or nil,
+    minimap = (type(db.minimap) == "table" and db.minimap) or nil,
+    shiftExpand = db.shiftExpand,
+    guard = guard,
+  }
+  for k in pairs(db) do db[k] = nil end
+  for k, v in pairs(keep) do db[k] = v end
+  db.dbVersion = FT.DB_VERSION
+  db.migratedFromV1 = true
+end
+
+local function onLoaded()
+  ForeverTickerDB = type(ForeverTickerDB) == "table" and ForeverTickerDB or {}
+  local db = ForeverTickerDB
+  migrate(db)
+  FT.copyDefaults(db, FT.DEFAULTS)
+  db.dbVersion = FT.DB_VERSION
+  db.addonVersion = FT.addonVersion()    -- the app sends this with uploads
+  db.floorFormat = FT.FLOOR_FORMAT
+  FT.pruneFloor()
+  FT.installTooltips()
+  pcall(FT.installTradeLog)
+  pcall(FT.installFloorLoggers)
+  FT.buildMinimapButton()
+  if AuctionHouseFrame or AuctionFrame then FT.attachAuctionHouse(); FT.installGuard() end
+end
+
+local function help()
+  FT.print("commands:")
+  print("  |cff38bdf8/ft|r  settings and status")
+  print("  |cff38bdf8/ft scan|r  scan the open Auction House")
+  print("  |cff38bdf8/ft share on|r / |cff38bdf8off|r  anonymous sharing (the Floor)")
+  print("  |cff38bdf8/ft salvager on|r / |cff38bdf8off|r  Arcane Salvager bonus in disenchant values")
+  print("  |cff38bdf8/ft minimap|r  show or hide the minimap button")
+end
+
+SLASH_FOREVERTICKER1 = "/ft"
+SLASH_FOREVERTICKER2 = "/foreverticker"
+SlashCmdList["FOREVERTICKER"] = function(msg)
+  msg = strtrim(string.lower(msg or ""))
+  local cmd, arg = msg:match("^(%S*)%s*(.-)$")
+  local db = ForeverTickerDB
+  if cmd == "scan" then
+    FT.startScan()
+  elseif cmd == "share" and (arg == "on" or arg == "off") then
+    FT.setSharing(arg == "on")
+    FT.print(arg == "on" and "Sharing is on." or "Sharing is off. Anything waiting to upload was deleted.",
+      arg == "on" and "4ade80" or "94a3b8")
+  elseif cmd == "salvager" and (arg == "on" or arg == "off") then
+    db.salvager = (arg == "on")
+    FT.print("Arcane Salvager bonus " .. (db.salvager and "on" or "off") .. " in disenchant values.")
+  elseif cmd == "minimap" then
+    db.minimap.hidden = not db.minimap.hidden
+    if ForeverTickerMinimapBtn then ForeverTickerMinimapBtn:SetShown(not db.minimap.hidden) end
+    FT.print("Minimap button " .. (db.minimap.hidden and "hidden." or "shown."))
+  elseif cmd == "help" or cmd == "?" then
+    help()
+  else
+    if cmd ~= "" then FT.print("Unknown command \"" .. cmd .. "\". Type /ft help.", "fbbf24") end
+    FT.toggleSettings(true)
+  end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
+    "AUCTION_ITEM_LIST_UPDATE", "REPLICATE_ITEM_LIST_UPDATE", "COMMODITY_PURCHASE_SUCCEEDED",
+    "AUCTION_HOUSE_PURCHASE_COMPLETED", "CHAT_MSG_SYSTEM" }) do
+  pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, event, arg1)
+  if event == "ADDON_LOADED" and arg1 == ADDON then
+    onLoaded()
+  elseif event == "ADDON_LOADED" and arg1 == "Blizzard_AuctionHouseUI" then
+    FT.attachAuctionHouse()
+    FT.installGuard()
+  elseif event == "PLAYER_LOGIN" then
+    C_Timer.After(4, function() pcall(FT.showSharingPrompt) end)
+    if ForeverTickerDB.migratedFromV1 then
+      ForeverTickerDB.migratedFromV1 = nil
+      C_Timer.After(6, function()
+        FT.print("Updated to ForeverTicker Floor (v2). New tooltip: market, 7-day avg, craft cost, disenchant, sell rate and vendor price. Hold Shift for stack prices. /ft for settings.")
+      end)
+    end
+  elseif event == "AUCTION_HOUSE_SHOW" then
+    FT.ahOpen = true
+    FT.installGuard()
+    FT.attachAuctionHouse()
+    if FT.RefreshUI then FT.RefreshUI() end
+  elseif event == "AUCTION_HOUSE_CLOSED" then
+    FT.ahOpen = false
+    if FT.RefreshUI then FT.RefreshUI() end
+  elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
+    FT.onReplicateUpdate()
+  elseif event == "AUCTION_ITEM_LIST_UPDATE" then
+    FT.onAuctionListUpdate()
+  elseif event == "COMMODITY_PURCHASE_SUCCEEDED" or event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
+    FT.confirmBuy(true)
+  elseif event == "CHAT_MSG_SYSTEM" then
+    FT.confirmBuy(false, arg1)
+  end
+end)
+
+FT.migrate = migrate   -- for tests
+_G.ForeverTickerFloor = FT   -- lets other addons (and tests) read prices: ForeverTickerFloor.marketPrice(id)

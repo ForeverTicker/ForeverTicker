@@ -1,0 +1,133 @@
+-- ForeverTicker Floor: shared helpers, saved settings and the one sharing switch.
+local ADDON, FT = ...
+FT.ADDON = ADDON
+
+-- Saved settings (account-wide). DB_VERSION 3 = the v2 addon; older saves are migrated in Core.lua.
+FT.DB_VERSION = 3
+FT.DATA_FORMAT = 2         -- the Data.lua format this addon reads (web/addondata.py on the server)
+FT.FLOOR_FORMAT = 1        -- the upload row shapes the app forwards (web/floor.py on the server)
+FT.STALE_S = 6 * 3600      -- prices older than this get an "old prices" warning
+FT.AH_CUT = 0.05
+
+FT.DEFAULTS = {
+  dbVersion = 3,
+  shiftExpand = true,      -- keep tooltips short; Shift shows stack prices and the rest
+  stackAlways = false,     -- always show whole-stack prices, Shift or not
+  salvager = false,        -- Arcane Salvager: +15% dust and essence on disenchants
+  guard = { on = true, vendor = true, craft = true },
+  minimap = { angle = 215, hidden = false },
+  lines = {},
+  shareData = nil,         -- nil = not asked yet, then true / false
+  localScan = { ts = 0, items = {} },
+  floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {} },
+  gdSeen = {},
+}
+
+function FT.copyDefaults(dst, src)
+  for k, v in pairs(src) do
+    if type(v) == "table" then
+      if type(dst[k]) ~= "table" then dst[k] = {} end
+      FT.copyDefaults(dst[k], v)
+    elseif dst[k] == nil then
+      dst[k] = v
+    end
+  end
+end
+
+function FT.db() return ForeverTickerDB end
+
+function FT.sharing()
+  return ForeverTickerDB ~= nil and ForeverTickerDB.shareData == true
+end
+
+-- Turning sharing off deletes everything still waiting for the app to upload.
+function FT.setSharing(on)
+  local db = ForeverTickerDB
+  db.shareData = on and true or false
+  if not on then
+    db.floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {} }
+    db.gdSeen = {}
+  elseif (db.localScan and (db.localScan.ts or 0) > 0) then
+    db.floor.scanAt = db.localScan.ts
+  end
+  if FT.RefreshUI then FT.RefreshUI() end
+end
+
+function FT.print(msg, color)
+  print("|cfff59e0bForeverTicker:|r " .. (color and ("|cff" .. color) or "") .. msg .. (color and "|r" or ""))
+end
+
+function FT.fmtGold(c)
+  c = tonumber(c) or 0
+  local neg = c < 0
+  if neg then c = -c end
+  c = math.floor(c + 0.5)
+  local g = math.floor(c / 10000)
+  local s = math.floor((c % 10000) / 100)
+  local cp = c % 100
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = string.format("|cffffd100%dg|r", g) end
+  if s > 0 then parts[#parts + 1] = string.format("|cffc7d7e2%ds|r", s) end
+  if cp > 0 or #parts == 0 then parts[#parts + 1] = string.format("|cffeda55f%dc|r", cp) end
+  local out = table.concat(parts, " ")
+  return neg and ("-" .. out) or out
+end
+
+function FT.fmtAge(ts)
+  ts = tonumber(ts) or 0
+  if ts <= 0 then return "never" end
+  local diff = math.max(0, time() - ts)
+  if diff < 60 then return diff .. "s ago" end
+  if diff < 3600 then return math.floor(diff / 60) .. "m ago" end
+  if diff < 86400 then return string.format("%.1fh ago", diff / 3600) end
+  return math.floor(diff / 86400) .. "d ago"
+end
+
+function FT.itemIdFromLink(link)
+  if not link then return nil end
+  local id = string.match(link, "item:(%d+)")
+  return id and tonumber(id) or nil
+end
+
+-- GetItemInfo across client versions: name, link, quality, ilvl, reqLevel, type, subtype, stack, equipLoc, icon, sellPrice
+function FT.itemInfo(ref)
+  if not ref then return nil end
+  if C_Item and C_Item.GetItemInfo then
+    local ok, n, l, q, il, rl, t, st, ms, el, ic, sp = pcall(C_Item.GetItemInfo, ref)
+    if ok and n then return n, l, q, il, rl, t, st, ms, el, ic, sp end
+  end
+  if GetItemInfo then
+    local ok, n, l, q, il, rl, t, st, ms, el, ic, sp = pcall(GetItemInfo, ref)
+    if ok and n then return n, l, q, il, rl, t, st, ms, el, ic, sp end
+  end
+  return nil
+end
+
+-- item class ID (2 weapon, 4 armor, 7 trade goods) and subclass, without a server round trip
+function FT.itemClass(id)
+  local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if not fn then return nil end
+  local ok, _, _, _, _, _, classID, subclassID = pcall(fn, id)
+  if ok then return classID, subclassID end
+  return nil
+end
+
+function FT.vendorPrice(id)
+  local sp = select(11, FT.itemInfo(id))
+  sp = tonumber(sp)
+  if sp and sp > 0 then return sp end
+  return nil
+end
+
+function FT.addonVersion()
+  local fn = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  local ok, v = false, nil
+  if fn then ok, v = pcall(fn, ADDON, "Version") end
+  return (ok and v) or "2"
+end
+
+-- Push a row onto a capped list (oldest dropped first)
+function FT.push(list, row, cap)
+  list[#list + 1] = row
+  while #list > cap do table.remove(list, 1) end
+end

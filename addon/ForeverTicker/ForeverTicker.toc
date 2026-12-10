@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: ForeverTicker Floor
+## Notes: Auction prices, craft costs and disenchant values from ForeverTicker. Prices from Blizzard. Proof from the Floor.
+## Author: Gorty
+## Version: 2.0.0-beta.1
+## IconTexture: Interface\AddOns\ForeverTicker\icon.tga
+## SavedVariables: ForeverTickerDB
+
+Data.lua
+Util.lua
+Prices.lua
+Tooltip.lua
+Scan.lua
+Guard.lua
+Floor.lua
+UI.lua
+Core.lua

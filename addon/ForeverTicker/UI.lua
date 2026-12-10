@@ -1,0 +1,313 @@
+-- ForeverTicker Floor: windows. The one-time sharing question, settings (/ft),
+-- the Auction House tab or button, and the minimap button.
+local _, FT = ...
+
+local function darkFrame(f, w, h, title)
+  f:SetSize(w, h)
+  f:SetPoint("CENTER")
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", f.StopMovingOrSizing)
+  f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+  f:SetBackdropColor(0.043, 0.071, 0.125, 0.98)
+  f:SetBackdropBorderColor(0.165, 0.235, 0.361, 1)
+
+  local hdr = CreateFrame("Frame", nil, f, "BackdropTemplate")
+  hdr:SetPoint("TOPLEFT", 1, -1)
+  hdr:SetPoint("TOPRIGHT", -1, -1)
+  hdr:SetHeight(30)
+  hdr:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+  hdr:SetBackdropColor(0.071, 0.110, 0.188, 1)
+  local lbl = hdr:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  lbl:SetPoint("LEFT", 12, 0)
+  lbl:SetText("|cfff59e0bForever|r|cff38bdf8Ticker|r |cff94a3b8Floor  " .. (title or "") .. "|r")
+
+  local close = CreateFrame("Button", nil, hdr, "UIPanelCloseButton")
+  close:SetPoint("RIGHT", 2, 0)
+  close:SetScript("OnClick", function() f:Hide() end)
+  return f
+end
+
+-- The sharing question: asked once, never on by default ------------------------------
+function FT.showSharingPrompt()
+  local db = ForeverTickerDB
+  if db.shareData ~= nil then return end
+  local f = CreateFrame("Frame", "ForeverTickerShareFrame", UIParent, "BackdropTemplate")
+  f:SetFrameStrata("DIALOG")
+  darkFrame(f, 540, 380, "Join the Floor?")
+  tinsert(UISpecialFrames, "ForeverTickerShareFrame")
+
+  local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  body:SetPoint("TOPLEFT", 16, -42)
+  body:SetWidth(508)
+  body:SetJustifyH("LEFT")
+  body:SetText(
+    "|cfff59e0bFree  -  No ads  -  No accounts  -  Off unless you say yes|r\n\n"
+    .. "Floor traders share what they see in game, anonymously, so ForeverTicker can check the numbers Blizzard doesn't publish and keep prices live between Blizzard's snapshots:\n\n"
+    .. "|cff38bdf8-|r |cffe2e8f0AH prices you scan|r and |cffe2e8f0your AH buys, sales and posts|r\n"
+    .. "|cff38bdf8-|r |cffe2e8f0Disenchant results|r, to replace the Classic odds with real ones\n"
+    .. "|cff38bdf8-|r |cffe2e8f0Recipe colours, trainer costs, vendor prices|r and |cffe2e8f0items you vendor|r\n\n"
+    .. "Each entry is an item or recipe, a number and the time. The ForeverTicker app sends them with a random ID it makes up, nothing more.\n"
+    .. "|cfff87171Never shared:|r character, guild or account names, BattleTag, your gold, chat, location or IP address.\n\n"
+    .. "Every field, and why: |cff38bdf8foreverticker.com/legal|r   -   Change it any time in |cff38bdf8/ft|r")
+
+  local yes = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  yes:SetSize(245, 26)
+  yes:SetPoint("BOTTOMLEFT", 16, 16)
+  yes:SetText("Yes, I'll share anonymously")
+  yes:SetScript("OnClick", function()
+    FT.setSharing(true); f:Hide()
+    FT.print("Sharing is on. Thank you, Floor trader! Turn it off any time in /ft.", "4ade80")
+  end)
+  local no = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  no:SetSize(245, 26)
+  no:SetPoint("BOTTOMRIGHT", -16, 16)
+  no:SetText("No, keep everything on my PC")
+  no:SetScript("OnClick", function()
+    FT.setSharing(false); f:Hide()
+    FT.print("Sharing is off. Nothing leaves your PC. You can turn it on any time in /ft.", "94a3b8")
+  end)
+  -- Closing with X or Escape decides nothing; it asks again next login.
+end
+
+-- Settings (/ft) ----------------------------------------------------------------------
+local settings
+function FT.buildSettings()
+  if settings then return settings end
+  local f = CreateFrame("Frame", "ForeverTickerSettingsFrame", UIParent, "BackdropTemplate")
+  f:SetFrameStrata("DIALOG")
+  darkFrame(f, 600, 480, "Settings")
+  f:Hide()
+  tinsert(UISpecialFrames, "ForeverTickerSettingsFrame")
+
+  local scanBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  scanBtn:SetSize(120, 22)
+  scanBtn:SetPoint("TOPRIGHT", -14, -36)
+  scanBtn:SetText("Scan AH now")
+  scanBtn:SetScript("OnClick", FT.startScan)
+
+  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 14, -66)
+  scroll:SetPoint("BOTTOMRIGHT", -30, 14)
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(545, 1000)
+  scroll:SetScrollChild(child)
+
+  local y = -2
+  local status = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  status:SetPoint("TOPLEFT", 4, y)
+  status:SetWidth(530)
+  status:SetJustifyH("LEFT")
+  y = y - 80
+
+  local function section(title)
+    local h = child:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h:SetPoint("TOPLEFT", 2, y)
+    h:SetText("|cfff59e0b" .. title .. "|r")
+    y = y - 22
+  end
+  local function check(x, text, get, set)
+    local cb = CreateFrame("CheckButton", nil, child, "UICheckButtonTemplate")
+    cb:SetPoint("TOPLEFT", x, y)
+    cb:SetSize(20, 20)
+    cb:SetChecked(get())
+    local fs = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    fs:SetText(text)
+    cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
+    return cb
+  end
+  local function note(x, w, text, h)
+    local fs = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("TOPLEFT", x, y)
+    fs:SetWidth(w)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(text)
+    y = y - (h or 18)
+  end
+
+  local db = ForeverTickerDB
+  section("The Floor (optional, anonymous)")
+  local shareCb = check(0, "Share anonymous market and game data (one switch for everything)", FT.sharing, function(v)
+    FT.setSharing(v)
+    FT.print(v and "Sharing is on." or "Sharing is off. Anything waiting to upload was deleted.", v and "4ade80" or "94a3b8")
+  end)
+  y = y - 22
+  note(4, 530, "|cff94a3b8Shares: AH prices you scan, your AH buys / sales / posts, disenchant results, items you vendor, "
+    .. "and recipe colours / trainer / vendor lists you open. |cfff87171Never|r names, guild, account, BattleTag, gold, chat, "
+    .. "location or IP. Turning it off deletes anything not yet uploaded.|r", 46)
+
+  section("Loss Guard (stops you posting at a loss)")
+  check(0, "Block AH posts below the floor", function() return db.guard.on end, function(v) db.guard.on = v end)
+  check(280, "Floor = vendor price", function() return db.guard.vendor end, function(v) db.guard.vendor = v end)
+  y = y - 22
+  check(0, "Floor = craft cost (crafted items)", function() return db.guard.craft end, function(v) db.guard.craft = v end)
+  note(280, 250, "|cff94a3b8Hold Shift while posting to post anyway.|r", 28)
+
+  section("Tooltip")
+  check(0, "Keep tooltips short (Shift shows the rest)", function() return db.shiftExpand end, function(v) db.shiftExpand = v end)
+  check(280, "Always show whole-stack prices", function() return db.stackAlways end, function(v) db.stackAlways = v end)
+  y = y - 22
+  check(0, "I have the Arcane Salvager (+15% dust & essence)", function() return db.salvager end, function(v) db.salvager = v end)
+  check(280, "Show the minimap button", function() return not db.minimap.hidden end, function(v)
+    db.minimap.hidden = not v
+    if ForeverTickerMinimapBtn then ForeverTickerMinimapBtn:SetShown(v) end
+  end)
+  y = y - 30
+
+  section("Tooltip lines (tick to show)")
+  local boxes = {}
+  for _, l in ipairs(FT.LINES) do
+    db.lines[l.key] = db.lines[l.key] or { enabled = l.on, label = l.label }
+    local cb = check(0, "|cffe2e8f0" .. l.label .. "|r", function() return db.lines[l.key].enabled end,
+      function(v) db.lines[l.key].enabled = v end)
+    local n = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    n:SetPoint("TOPLEFT", 150, y - 3)
+    n:SetWidth(385)
+    n:SetJustifyH("LEFT")
+    n:SetText((l.shift and "|cfffbbf24[Shift]|r " or "") .. "|cff94a3b8" .. l.note .. "|r")
+    boxes[#boxes + 1] = { def = l, cb = cb }
+    y = y - 26
+  end
+  local reset = CreateFrame("Button", nil, child, "UIPanelButtonTemplate")
+  reset:SetSize(200, 22)
+  reset:SetPoint("TOPLEFT", 0, y - 4)
+  reset:SetText("Reset tooltip lines")
+  reset:SetScript("OnClick", function()
+    for _, b in ipairs(boxes) do
+      db.lines[b.def.key] = { enabled = b.def.on, label = b.def.label }
+      b.cb:SetChecked(b.def.on)
+    end
+  end)
+  y = y - 36
+  child:SetHeight(-y + 10)
+
+  FT.RefreshUI = function()
+    shareCb:SetChecked(FT.sharing())
+    local d = FT.data()
+    local upd = FT.updated()
+    local dataLine
+    if not d then
+      dataLine = "|cfff87171No prices yet.|r Install and run the ForeverTicker app (|cff38bdf8foreverticker.com|r), then /reload."
+    elseif time() - upd > FT.STALE_S then
+      dataLine = string.format("Prices for |cffe2e8f0%s|r are |cfffbbf24%s|r old. Is the ForeverTicker app running? Then /reload.",
+        d.realm or "your realm", FT.fmtAge(upd))
+    else
+      dataLine = string.format("Prices for |cffe2e8f0%s|r from |cff4ade80%s|r.", d.realm or "your realm", FT.fmtAge(upd))
+    end
+    local ls = ForeverTickerDB.localScan or {}
+    local count = 0
+    for _ in pairs(ls.items or {}) do count = count + 1 end
+    local queued = FT.floorQueued()
+    status:SetText(string.format("|cfff59e0bStatus|r\n%s\nYour own AH scan: %s\nSharing: %s%s\n|cff64748b/ft help for commands|r",
+      dataLine,
+      (ls.ts or 0) > 0 and string.format("|cff38bdf8%d items|r, %s", count, FT.fmtAge(ls.ts)) or "|cff94a3b8none yet (open the AH and press Scan AH now)|r",
+      FT.sharing() and "|cff4ade80On (anonymous)|r" or "|cff94a3b8Off (nothing leaves your PC)|r",
+      (FT.sharing() and queued > 0) and string.format("  -  %d waiting for the app", queued) or ""))
+  end
+  FT.RefreshUI()
+  settings = f
+  return f
+end
+
+function FT.toggleSettings(show)
+  local f = FT.buildSettings()
+  FT.RefreshUI()
+  if show or not f:IsShown() then f:Show() else f:Hide() end
+end
+
+-- Auction House: a tab on the modern AH, a button on the classic one --------------------
+local ahTab
+local function positionTab()
+  if not ahTab or not AuctionHouseFrame then return end
+  local anchor
+  if type(AuctionHouseFrame.Tabs) == "table" then
+    for _, t in ipairs(AuctionHouseFrame.Tabs) do
+      if t and t ~= ahTab and t:IsShown() then anchor = t end
+    end
+  end
+  ahTab:ClearAllPoints()
+  if anchor then ahTab:SetPoint("LEFT", anchor, "RIGHT", 3, 0)
+  else ahTab:SetPoint("TOPLEFT", AuctionHouseFrame, "BOTTOMLEFT", 15, 2) end
+  if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, ahTab, 0) end
+  if PanelTemplates_DeselectTab then pcall(PanelTemplates_DeselectTab, ahTab) end
+  ahTab:Show()
+end
+
+function FT.attachAuctionHouse()
+  if AuctionHouseFrame and not ahTab then
+    local idx = (type(AuctionHouseFrame.Tabs) == "table" and (#AuctionHouseFrame.Tabs + 1)) or 5
+    local ok, tab = pcall(CreateFrame, "Button", "AuctionHouseFrameTab" .. idx, AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
+    if not ok or not tab then tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "UIPanelButtonTemplate"); tab:SetSize(110, 24) end
+    tab:SetText("ForeverTicker")
+    tab:SetScript("OnClick", function() FT.toggleSettings(); positionTab() end)
+    ahTab = tab
+    AuctionHouseFrame:HookScript("OnShow", function() FT.ahOpen = true; C_Timer.After(0, positionTab) end)
+    AuctionHouseFrame:HookScript("OnHide", function() FT.ahOpen = false; if ahTab then ahTab:Hide() end end)
+    if AuctionHouseFrame:IsShown() then C_Timer.After(0, positionTab) end
+  end
+  if AuctionFrame and not FT._classicAHButton then
+    local b = CreateFrame("Button", "ForeverTickerClassicAHButton", AuctionFrame, "UIPanelButtonTemplate")
+    b:SetSize(120, 22)
+    b:SetPoint("TOPRIGHT", AuctionFrame, "TOPRIGHT", -34, -14)
+    b:SetText("ForeverTicker")
+    b:SetScript("OnClick", function() FT.toggleSettings() end)
+    FT._classicAHButton = b
+  end
+end
+
+-- Minimap button ------------------------------------------------------------------------
+function FT.buildMinimapButton()
+  if ForeverTickerMinimapBtn then return end
+  local db = ForeverTickerDB
+  local btn = CreateFrame("Button", "ForeverTickerMinimapBtn", Minimap)
+  btn:SetSize(32, 32)
+  btn:SetFrameStrata("MEDIUM")
+  btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  btn:RegisterForDrag("LeftButton")
+  local icon = btn:CreateTexture(nil, "ARTWORK")
+  icon:SetAllPoints()
+  icon:SetTexture("Interface\\AddOns\\ForeverTicker\\icon.tga")
+  local border = btn:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  border:SetSize(54, 54)
+  border:SetPoint("TOPLEFT")
+
+  local function place()
+    local a = math.rad(db.minimap.angle or 215)
+    btn:ClearAllPoints()
+    btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+  end
+  btn:SetScript("OnDragStart", function(self) self._drag = true end)
+  btn:SetScript("OnDragStop", function(self) self._drag = false end)
+  btn:SetScript("OnUpdate", function(self)
+    if not self._drag then return end
+    local mx, my = Minimap:GetCenter()
+    local cx, cy = GetCursorPosition()
+    local s = Minimap:GetEffectiveScale()
+    db.minimap.angle = math.deg(math.atan2(cy / s - my, cx / s - mx))
+    place()
+  end)
+  btn:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then FT.startScan() else FT.toggleSettings() end
+  end)
+  btn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("|cfff59e0bForever|r|cff38bdf8Ticker|r Floor")
+    local upd = FT.updated()
+    local old = upd <= 0 or time() - upd > FT.STALE_S
+    GameTooltip:AddDoubleLine("Prices:", upd > 0 and FT.fmtAge(upd) or "none yet", 0.75, 0.8, 0.85,
+      old and 1 or 0.3, old and 0.75 or 0.85, old and 0.2 or 1)
+    GameTooltip:AddDoubleLine("Your AH scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("|cff94a3b8Left-click: settings and status|r")
+    GameTooltip:AddLine("|cff94a3b8Right-click: scan the open AH|r")
+    GameTooltip:AddLine("|cff94a3b8Drag: move this button|r")
+    GameTooltip:Show()
+  end)
+  btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  btn:SetShown(not db.minimap.hidden)
+  place()
+end

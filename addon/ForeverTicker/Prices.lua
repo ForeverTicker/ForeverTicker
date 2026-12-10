@@ -1,0 +1,136 @@
+-- ForeverTicker Floor: reading the realm's Data.lua (written by the app) and the
+-- numbers built from it: market price, disenchant value, sell rate, Loss Guard floor.
+-- Every number comes from ForeverTicker's own Blizzard-based data or your own scan.
+local _, FT = ...
+
+-- Data.lua format 2: items[id] = { market, p5, min, qty, region, avg7, perDay, sellThrough, craft, farm }
+local F = { market = 1, p5 = 2, min = 3, qty = 4, region = 5, avg7 = 6, perDay = 7, sellThrough = 8, craft = 9, farm = 10 }
+FT.FIELD = F
+
+function FT.data()
+  local d = ForeverTickerData
+  if type(d) == "table" and d.format == FT.DATA_FORMAT and type(d.items) == "table" then return d end
+  return nil
+end
+
+function FT.updated()
+  local d = FT.data()
+  return d and tonumber(d.updated) or 0
+end
+
+function FT.row(id)
+  local d = FT.data()
+  return d and d.items[tonumber(id)]
+end
+
+local function num(row, key)
+  local v = row and row[F[key]]
+  v = tonumber(v)
+  if v and v > 0 then return v end
+  return nil
+end
+FT.num = num
+
+-- The realm's price: ForeverTicker's market value, else the typical (5th-cheapest) listing, else the cheapest
+function FT.marketPrice(id)
+  local row = FT.row(id)
+  return num(row, "market") or num(row, "p5") or num(row, "min")
+end
+
+-- Your own AH scan of this item, when it is newer than the synced prices
+function FT.scanPrice(id)
+  local ls = ForeverTickerDB and ForeverTickerDB.localScan
+  local it = ls and ls.items and ls.items[tonumber(id)]
+  if not it then return nil end
+  local p = tonumber(it.p5) or tonumber(it.min)
+  if p and p > 0 then return p, tonumber(ls.ts) or 0, tonumber(it.qty) or 0 end
+  return nil
+end
+
+-- The best "what it costs right now": your scan if newer than the sync, else the realm price
+function FT.currentPrice(id)
+  local sp, ts = FT.scanPrice(id)
+  if sp and ts > FT.updated() then return sp, true end
+  return FT.marketPrice(id), false
+end
+
+-- Disenchanting ---------------------------------------------------------------
+local NO_DE_SLOTS = { INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_AMMO = true, INVTYPE_BAG = true,
+                      INVTYPE_QUIVER = true, [""] = true }
+FT.DUST = { [10940] = true, [11083] = true, [11137] = true, [11176] = true, [16204] = true }
+FT.ESSENCE = { [10938] = true, [10939] = true, [10998] = true, [11082] = true, [11134] = true, [11135] = true,
+               [11174] = true, [11175] = true, [16202] = true, [16203] = true }
+
+-- "armor" / "weapon" / "rare" / "epic", or nil when the item can't be disenchanted
+function FT.deKind(id)
+  local _, _, quality, ilvl, _, _, _, _, equipLoc = FT.itemInfo(id)
+  quality, ilvl = tonumber(quality), tonumber(ilvl)
+  if not quality or quality < 2 or quality > 4 or not ilvl or ilvl <= 0 or NO_DE_SLOTS[equipLoc or ""] then return nil end
+  local classID = FT.itemClass(id)
+  if classID ~= 2 and classID ~= 4 then return nil end
+  local kind = (quality == 4 and "epic") or (quality == 3 and "rare") or (classID == 2 and "weapon") or "armor"
+  return kind, ilvl
+end
+
+-- Expected value of one disenchant after the AH cut (Classic odds until Floor traders confirm them).
+-- nil when the item can't be disenchanted or a likely material has no price (never guessed).
+function FT.deValue(id)
+  local d = FT.data()
+  local de = d and d.de
+  if not de or not de.kinds then return nil end
+  local kind, ilvl = FT.deKind(id)
+  if not kind then return nil end
+  local bonus = (ForeverTickerDB and ForeverTickerDB.salvager) and (1 + (tonumber(de.salvager) or 0)) or 1
+  local cut = 1 - (tonumber(de.ahCut) or FT.AH_CUT)
+  for _, band in ipairs(de.kinds[kind] or {}) do
+    if ilvl >= band[1] and ilvl <= band[2] then
+      local ev = 0
+      for _, o in ipairs(band[3]) do
+        local mat, prob, qmin, qmax = o[1], o[2], o[3], o[4]
+        local price = FT.marketPrice(mat)
+        if not price then
+          if prob >= 0.05 then return nil end
+        else
+          local q = (qmin + qmax) / 2
+          if FT.DUST[mat] or FT.ESSENCE[mat] then q = q * bonus end
+          ev = ev + prob * q * price * cut
+        end
+      end
+      if ev > 0 then return ev end
+      return nil
+    end
+  end
+  return nil
+end
+
+-- Sell rate: from ForeverTicker's own listing tracking on this realm
+function FT.sellRateText(id)
+  local row = FT.row(id)
+  local perDay, rate = num(row, "perDay"), num(row, "sellThrough")
+  if not perDay and not rate then return nil end
+  perDay, rate = perDay or 0, rate or 0
+  local speed
+  if perDay >= 5 and rate >= 0.25 then speed = "|cff4ade80Fast|r"
+  elseif perDay < 0.5 or (rate > 0 and rate < 0.08) then speed = "|cfff87171Slow|r"
+  else speed = "|cfffbbf24Steady|r" end
+  local perDayTxt = perDay >= 10 and tostring(math.floor(perDay + 0.5)) or string.format("%.1f", perDay)
+  local rateTxt = rate > 0 and string.format(" |cff94a3b8- %d%% of listings sell|r", math.floor(rate * 100 + 0.5)) or ""
+  return string.format("%s |cffe2e8f0%s/day|r%s", speed, perDayTxt, rateTxt)
+end
+
+-- Loss Guard floor: never list below what a vendor pays, or below craft cost when
+-- the item normally sells for at least that much (nobody crafts Rugged Leather to sell).
+function FT.floorPrice(id)
+  local g = ForeverTickerDB and ForeverTickerDB.guard
+  if not g then return nil end
+  local floor, why = 0, nil
+  local vendor = FT.vendorPrice(id)
+  if g.vendor and vendor and vendor > floor then floor, why = vendor, "vendor" end
+  local craft = num(FT.row(id), "craft")
+  if g.craft and craft and craft > floor then
+    local market = FT.marketPrice(id)
+    if not market or market >= craft then floor, why = craft, "craft cost" end
+  end
+  if floor <= 0 then return nil end
+  return floor, why
+end
