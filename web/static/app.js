@@ -1403,7 +1403,7 @@ function renderDeResult(res, els) {
     <tr class="click-row" data-open-item="${Number(o.item_id)}">
       <td><span class="de-name">${esc(o.name)}</span>${o.observed ? ` <span class="pill pill-none" title="Times this material was logged from Forever disenchants in this band">seen ${o.observed}×</span>` : ""}</td>
       <td class="num">${(o.prob * 100).toFixed(o.prob < 0.01 ? 1 : 0)}%</td>
-      <td class="num">${o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`}</td>
+      <td class="num">${o.salvager_bonus ? `<span title="Arcane Salvager: ${o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`} +15%, about ${Number(o.avg_qty).toFixed(2)} on average">${Number(o.avg_qty).toFixed(2)} <span class="salv-tag">+15%</span></span>` : (o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`)}</td>
       <td class="num">${o.live_c ? fmtGold(o.live_c) : '<span class="pill pill-none">No AH data</span>'}</td>
       <td class="num">${o.avg7d_c ? fmtGold(o.avg7d_c) : "—"}</td>
       <td class="num">${o.live_c ? fmtGold(o.net_c) : "—"}</td>
@@ -1591,14 +1591,21 @@ function useSelectedItemCraftCost() {
 
 
 // ---- Disenchanting tab: Arcane Salvager flag, kept in this browser ----
-function deSalvager() { const el = document.getElementById("deSalvager"); return !!(el && el.checked); }
+// Two checkboxes (top of the tab, and in the calculator) stay in step.
+const SALV_BOXES = ["deSalvager", "deSalvagerCalc"];
+function deSalvager() { return SALV_BOXES.some(id => document.getElementById(id)?.checked); }
 (function initSalvager() {
-  const el = document.getElementById("deSalvager");
-  if (!el) return;
-  try { el.checked = localStorage.getItem("ft_salvager") === "1"; } catch {}
-  el.addEventListener("change", () => {
-    try { localStorage.setItem("ft_salvager", el.checked ? "1" : "0"); } catch {}
-    loadDeCraft(); loadDeDeals(); recalcDeShuffle();
+  let on = false;
+  try { on = localStorage.getItem("ft_salvager") === "1"; } catch {}
+  SALV_BOXES.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.checked = on;
+    el.addEventListener("change", () => {
+      SALV_BOXES.forEach(o => { const x = document.getElementById(o); if (x) x.checked = el.checked; });
+      try { localStorage.setItem("ft_salvager", el.checked ? "1" : "0"); } catch {}
+      loadDeCraft(); loadDeDeals(); recalcDeShuffle();
+    });
   });
 })();
 
