@@ -659,10 +659,25 @@ def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salv
                 WHERE c.house_id = %s AND i.class_id IN (2, 4) AND i.quality BETWEEN 2 AND 4
                   AND NOT coalesce((c.mats->>'cooldown')::boolean, false)
                   AND coalesce(jsonb_array_length(c.mats->'farm'), 0) = 0""", (house_id,))
-            bands, best = {}, {}
+            # Craft cost NOW: the engine's material choices priced at the latest
+            # snapshot (cheap end, p5), vendor goods at vendor price, crafted parts
+            # broken down. A recipe with a material not listed right now is skipped.
+            makers = _makers_for(conn, house_id, {m["item_id"] for it in items for m in it["mats"]["reagents"]
+                                                   if m["how"] == "craft"})
+            flat = {it["recipe_id"]: crafthistory.flatten(it["mats"]["reagents"], it["mats"].get("avg_yield") or 1,
+                                                          makers) for it in items}
+            leaf_ids = {i for f in flat.values() if f for i in f[0]}
+            latest = {iid: p for iid, p in conn.execute(
+                "SELECT item_id, p5_c FROM market.price_latest WHERE house_id = %s AND qty > 0 AND item_id = ANY(%s)",
+                (house_id, list(leaf_ids)))}
+            bands, best, unpriced = {}, {}, 0
             for it in items:
                 kind, _ = _disenchant.classify(it)
                 if not kind:
+                    continue
+                f = flat.get(it["recipe_id"])
+                if f is None or any(i not in latest for i in f[0]):
+                    unpriced += 1
                     continue
                 band = _disenchant.find_band(kind, int(it["item_level"]))
                 key = (kind, band[0])
@@ -671,7 +686,7 @@ def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salv
                     r = _disenchant.evaluate(kind, band[0], prices, batch=batch, salvager=salvager)
                     bands[key] = {"ev": r["ev_per_de_c"], "safe": r["safe_max_buy_c"], "missing": r["missing_prices"]}
                 b = bands[key]
-                cost = int(round(it["cost_c"] / float(it["mats"].get("avg_yield") or 1)))
+                cost = int(round(sum(q * latest[i] for i, q in f[0].items()) + f[1]))
                 req = (it["meta"] or {}).get("required_level") or max(1, int(it["item_level"]) - _disenchant.REQ_OFFSET)
                 row = {"item_id": it["item_id"], "name": it["name"], "icon_url": icon_url(it["icon"]),
                        "profession": it["profession"], "recipe": it["recipe"], "required_level": int(req),
@@ -687,11 +702,13 @@ def disenchant_craft(house_id: int, batch: int = Query(25, ge=10, le=1000), salv
                 brackets.setdefault(lo, []).append(row)
             out = []
             for lo in sorted(brackets, reverse=True):
-                rs = sorted(brackets[lo], key=lambda r: (-r["profit_safe_c"], r["craft_c"]))
+                rs = sorted(brackets[lo], key=lambda r: (-r["profit_avg_c"], r["craft_c"]))
                 out.append({"req_min": lo, "req_max": lo + 4, "count": len(rs), "items": rs[:per_bracket]})
-            return {"batch": batch, "salvager": salvager, "brackets": out,
-                    "note": "Craft cost is the engine's current price for the cheapest recipe. Disenchant value is "
-                            f"for a batch of {batch}; odds unconfirmed for WoW: Forever."}
+            return {"batch": batch, "salvager": salvager, "brackets": out, "unpriced": unpriced,
+                    "note": "Craft cost = every material at its latest AH price (vendor goods like thread at vendor "
+                            "price, crafted parts broken down). Disenchant value is the average per disenchant; "
+                            "odds unconfirmed for WoW: Forever."
+                            + (f" {unpriced} recipes skipped: a material isn't listed right now." if unpriced else "")}
         return cached(("decraft", house_id, batch, salvager, per_bracket), engine_version(conn), build)
 
 

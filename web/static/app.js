@@ -1606,34 +1606,28 @@ function deSalvager() { const el = document.getElementById("deSalvager"); return
 async function loadDeCraft() {
   const body = document.getElementById("dcBody");
   if (!body) return;
-  const n = parseInt(document.getElementById("dcBatch").value, 10);
-  const batch = Number.isFinite(n) ? Math.min(1000, Math.max(10, n)) : 25;
-  body.innerHTML = `<tr><td colspan="7" class="ft-muted">Loading…</td></tr>`;
+  const batch = 25;
+  body.innerHTML = `<tr><td colspan="6" class="ft-muted">Loading…</td></tr>`;
   let d;
   try {
     const r = await fetch(`/api/disenchant/${currentHouseId}/craft?batch=${batch}&salvager=${deSalvager()}`);
     if (!r.ok) throw new Error(r.status);
     d = await r.json();
   } catch {
-    body.innerHTML = `<tr><td colspan="7" class="ft-muted">Couldn't load craft-to-disenchant right now.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6" class="ft-muted">Couldn't load craft-to-disenchant right now.</td></tr>`;
     return;
   }
   document.getElementById("dcNote").textContent = d.note + (d.salvager ? " Arcane Salvager bonus included." : "");
-  if (!d.brackets.length) { body.innerHTML = `<tr><td colspan="7" class="ft-muted">No craftable gear has prices on this realm yet.</td></tr>`; return; }
-  body.innerHTML = d.brackets.map(b => `<tr class="dc-bracket"><td colspan="7">Requires level ${Number(b.req_min)}–${Number(b.req_max)} <span class="ft-muted">• ${Number(b.count)} craftable</span></td></tr>` +
+  if (!d.brackets.length) { body.innerHTML = `<tr><td colspan="6" class="ft-muted">No craftable gear has prices on this realm yet.</td></tr>`; return; }
+  body.innerHTML = d.brackets.map(b => `<tr class="dc-bracket"><td colspan="6">Requires level ${Number(b.req_min)}–${Number(b.req_max)} <span class="ft-muted">• ${Number(b.count)} craftable</span></td></tr>` +
     b.items.map(e => `<tr class="click-row" data-open-item="${Number(e.item_id)}">
       <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" width="26" height="26"/>` : ""}<div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)}${e.missing_prices.length ? ` • no price: ${esc(e.missing_prices.join(", "))}` : ""}</div></div></div></td>
       <td>${esc(e.profession)}</td>
       <td class="num">${Number(e.required_level)}</td>
-      <td class="num">${fmtGold(e.craft_c)}</td>
+      <td class="num"><b>${fmtGold(e.craft_c)}</b></td>
       <td class="num">${fmtGold(e.de_avg_c)}</td>
-      <td class="num">${fmtGold(e.de_safe_c)}</td>
-      <td class="num ${e.profit_safe_c >= 0 ? "ft-profit-up" : "ft-profit-down"}">${e.profit_safe_c >= 0 ? "+" : "-"}${fmtGold(Math.abs(e.profit_safe_c))}</td></tr>`).join("")).join("");
+      <td class="num ${e.profit_avg_c >= 0 ? "ft-profit-up" : "ft-profit-down"}">${e.profit_avg_c >= 0 ? "+" : "-"}${fmtGold(Math.abs(e.profit_avg_c))}</td></tr>`).join("")).join("");
 }
-(function initDeCraft() {
-  let t;
-  document.getElementById("dcBatch")?.addEventListener("input", () => { clearTimeout(t); t = setTimeout(loadDeCraft, 400); });
-})();
 
 // ---- Disenchant deals: gear on the AH worth more as disenchant materials ----
 async function loadDeDeals() {
