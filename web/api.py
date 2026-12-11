@@ -526,6 +526,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         "ilvl": item["item_level"], "item_source": (item.get("meta") or {}).get("source", "forever"),
         "latest": latest,
         "snapshot_age_min": None if not latest_row else int((time.time() - latest_row[0].timestamp()) // 60),
+        "snapshot_ts": None if not latest_row else int(latest_row[0].timestamp()),   # Blizzard's Last-Modified
         "change_copper": change,
         "change_pct": round(change / day_open * 100, 2) if day_open > 0 else 0.0,
         "day_low": min(h["p5_copper"] for h in d1), "day_high": max(h["p5_copper"] for h in d1),

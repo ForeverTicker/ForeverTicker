@@ -454,7 +454,11 @@ async function loadTicker() {
   const up = d.change_copper >= 0;
   chgEl.textContent = `${up ? "▲ +" : "▼ "}${fmtGold(d.change_copper)} (${up ? "+" : ""}${d.change_pct}%)`;
   chgEl.className = "chg-pill " + (up ? "up" : "down");
-  document.getElementById("scanSub").textContent = `● Blizzard AH Snapshot • ${fmtAsOf(d.latest.ts)} (pulls hourly)`;
+  // When Blizzard published the snapshot (its Last-Modified), not the hour the price is filed under
+  const snapTs = d.snapshot_ts || d.latest.ts;
+  const late = (Date.now() / 1000 - snapTs) > 75 * 60;
+  document.getElementById("scanSub").textContent = `● Blizzard AH Snapshot • ${fmtAsOf(snapTs)}` +
+    (late ? " • Blizzard hasn't published a newer one yet; checked every 10 minutes" : " • Blizzard updates about hourly");
 
   // Range cards
   const pct = (val, lo, hi) => hi > lo ? Math.min(100, Math.max(0, Math.round((val - lo) / (hi - lo) * 100))) : 50;
