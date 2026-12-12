@@ -8,6 +8,7 @@ Type=oneshot
 User=ftapp
 Group=ftapp
 EnvironmentFile=/etc/foreverticker/collector.env
+Environment=FT_WEB_DIR=/opt/foreverticker/web
 ExecStart=/usr/bin/python3 /opt/foreverticker/gamesync/gamesync.py
 # new recipe materials: is a vendor selling them? (Warcraft Wiki, new items only; a failure here never fails the sync)
 ExecStartPost=-/usr/bin/python3 /opt/foreverticker/gamesync/import_vendor_items.py --apply

@@ -46,7 +46,7 @@ MAX_ITEM = 10_000_000
 PROFESSIONS = {"Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid",
                "Fishing", "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring"}
 
-KINDS = ("scan", "trade", "disenchant", "skill", "trainer", "vendor", "vendor_sale")
+KINDS = ("scan", "trade", "disenchant", "skill", "trainer", "vendor", "vendor_sale", "recipe")
 _VERSION = re.compile(r"^[0-9A-Za-z.+_-]{1,32}$")
 
 
@@ -77,7 +77,7 @@ def check_envelope(body: bytes) -> dict:
         if v is not None and (not isinstance(v, str) or not _VERSION.match(v)):
             raise Rejected(f"Bad {k} version.")
         out[k] = v
-    for k in ("scans", "trades", "disenchants", "skills", "trainers", "vendors", "vendor_sales"):
+    for k in ("scans", "trades", "disenchants", "skills", "trainers", "vendors", "vendor_sales", "recipes"):
         if k in up and not isinstance(up[k], list):
             raise Rejected(f"{k} must be a list.")
     return out
@@ -189,6 +189,25 @@ def parse(up: dict, now: int) -> dict:
         at, item, qty, unit = _when(r[0], now, MAX_AGE_S), _int(r[1], 1, MAX_ITEM), _int(r[2], 1, 10_000), _int(r[3], 1, MAX_COPPER)
         return None if None in (at, item, qty, unit) else (at, item, qty, unit)
     take("vendor_sale", up.get("vendor_sales"), clean_vsale)
+
+    # What a recipe takes, as a player's profession window shows it:
+    # (at, profession, recipe_id|0, item_id|0, name, ((item, qty), ...))
+    def clean_recipe(r):
+        if not isinstance(r, list) or len(r) != 6 or r[1] not in PROFESSIONS or not isinstance(r[5], list):
+            return None
+        at, rid, item, name = _when(r[0], now, MAX_AGE_S), _int(r[2], 0, MAX_ITEM), _int(r[3], 0, MAX_ITEM), _name(r[4])
+        if None in (at, rid, item) or not (rid or item or name) or not 1 <= len(r[5]) <= 8:
+            return None
+        mats = {}
+        for m in r[5]:
+            if not isinstance(m, list) or len(m) != 2:
+                return None
+            mat, q = _int(m[0], 1, MAX_ITEM), _int(m[1], 1, 100)
+            if None in (mat, q) or mat in mats:
+                return None
+            mats[mat] = q
+        return (at, r[1], rid, item, name, tuple(sorted(mats.items())))
+    take("recipe", up.get("recipes"), clean_recipe)
     return out
 
 

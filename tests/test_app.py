@@ -68,4 +68,4 @@ def test_saved_vars_to_upload(tmp_path):
     parsed = floor.parse(json.loads(body), t.NOW)
     for kind, got in parsed.items():
         assert len(got["rows"]) == got["sent"], (kind, got)
-    assert {"scan", "trade", "disenchant", "skill", "trainer", "vendor", "vendor_sale"} <= set(parsed)
+    assert {"scan", "trade", "disenchant", "skill", "trainer", "vendor", "vendor_sale", "recipe"} <= set(parsed)

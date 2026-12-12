@@ -517,3 +517,12 @@
 
 /* a table refreshing in place: old rows stay (so the page doesn't jump) until the new ones arrive */
 .ft-reloading { opacity: .55; transition: opacity .15s; }
+
+/* What changed (recipe hotfixes) */
+.what-changed { margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--border, #2a3c5c); border-radius: 10px; background: rgba(56,189,248,.05); font-size: .9em; }
+.what-changed .wc-head { margin-bottom: 6px; }
+.what-changed .wc-row { display: flex; gap: 10px; padding: 3px 0; align-items: baseline; }
+.what-changed .wc-date { min-width: 52px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.what-changed .wc-src { color: #34d399; font-size: .85em; white-space: nowrap; }
+.what-changed .wc-pending { margin: 4px 0 8px; padding: 6px 8px; border-left: 3px solid #fbbf24; background: rgba(251,191,36,.06); }
+.what-changed .wc-more { margin-top: 6px; background: none; border: 1px solid var(--border, #2a3c5c); color: inherit; border-radius: 6px; padding: 3px 10px; cursor: pointer; }

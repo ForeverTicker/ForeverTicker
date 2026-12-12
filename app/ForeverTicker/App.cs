@@ -253,7 +253,7 @@ namespace ForeverTickerFloor {
     }
 
     class MainForm : Form {
-        public const string AppVersion = "2.0.0-beta.1";
+        public const string AppVersion = "2.0.0-beta.2";
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         static readonly Color BgDark = Color.FromArgb(11, 18, 32), CardBg = Color.FromArgb(18, 28, 48), InputBg = Color.FromArgb(13, 21, 37),

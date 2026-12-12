@@ -21,7 +21,7 @@ end
 -- Drop rows the server would refuse anyway (too old) on login
 function FT.pruneFloor()
   local cutoff = time() - MAX_AGE
-  for _, key in ipairs({ "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales" }) do
+  for _, key in ipairs({ "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales", "recipes" }) do
     local list, keep = queue(key), {}
     for _, r in ipairs(list) do
       if type(r) == "table" and (tonumber(r[1]) or 0) >= cutoff then keep[#keep + 1] = r end
@@ -32,7 +32,7 @@ end
 
 function FT.floorQueued()
   local n = 0
-  for _, key in ipairs({ "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales" }) do
+  for _, key in ipairs({ "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales", "recipes" }) do
     n = n + #queue(key)
   end
   return n
@@ -203,7 +203,59 @@ end
 -- skills:   [at, profession, skill, color, recipe_id|0, item_id|0, name]   color 0 orange .. 3 gray
 -- trainers: [at, profession, cost_c, skill_req, 0, item_id|0, name]
 -- vendors:  [at, item, price_c, stack, limited 0/1]
+-- recipes:  [at, profession, recipe_id|0, item_id|0, name, [[item, qty], ...]]  what the game says a
+--           recipe takes, so a hotfix reaches the site as soon as players' games show it
 local DIFFICULTY = { optimal = 0, medium = 1, easy = 2, trivial = 3 }
+
+-- Reagents from a list of (item link or id, qty) pairs -> sorted {{item, qty}, ...} or nil
+local function reagentRow(found)
+  local seen, list = {}, {}
+  for _, p in ipairs(found) do
+    local id = tonumber(p[1]) or FT.itemIdFromLink(p[1])
+    local q = tonumber(p[2])
+    if not id or not q or q < 1 or q > 100 then return nil end
+    seen[id] = (seen[id] or 0) + q
+  end
+  for id, q in pairs(seen) do list[#list + 1] = { id, q } end
+  if #list == 0 or #list > 8 then return nil end
+  table.sort(list, function(a, b) return a[1] < b[1] end)
+  return list
+end
+
+local function logRecipe(now, profName, rid, out, name, reag)
+  if not reag then return end
+  local key = {}
+  for _, r in ipairs(reag) do key[#key + 1] = r[1] .. "x" .. r[2] end
+  if changed("r:" .. profName .. ":" .. (rid ~= 0 and rid or name), table.concat(key, ",")) then
+    add("recipes", { now, clean(profName), rid, out, clean(name), reag })
+  end
+end
+
+-- Modern API: a recipe's reagents by recipe ID
+local function modernReagents(rid)
+  local pairsOut = {}
+  if C_TradeSkillUI.GetRecipeSchematic then
+    local ok, sch = pcall(C_TradeSkillUI.GetRecipeSchematic, rid, false)
+    if ok and type(sch) == "table" and type(sch.reagentSlotSchematics) == "table" then
+      for _, slot in ipairs(sch.reagentSlotSchematics) do
+        local r = type(slot.reagents) == "table" and slot.reagents[1]
+        if r and r.itemID and slot.quantityRequired then pairsOut[#pairsOut + 1] = { r.itemID, slot.quantityRequired } end
+      end
+      return reagentRow(pairsOut)
+    end
+  end
+  if C_TradeSkillUI.GetRecipeNumReagents and C_TradeSkillUI.GetRecipeReagentInfo and C_TradeSkillUI.GetRecipeReagentItemLink then
+    local okN, n = pcall(C_TradeSkillUI.GetRecipeNumReagents, rid)
+    for j = 1, (okN and tonumber(n)) or 0 do
+      local okI, _, _, count = pcall(C_TradeSkillUI.GetRecipeReagentInfo, rid, j)
+      local okL, link = pcall(C_TradeSkillUI.GetRecipeReagentItemLink, rid, j)
+      if not (okI and okL) then return nil end
+      pairsOut[#pairsOut + 1] = { link, count }
+    end
+    return reagentRow(pairsOut)
+  end
+  return nil
+end
 
 local function readProfessionWindow()
   if not FT.sharing() then return end
@@ -232,13 +284,14 @@ local function readProfessionWindow()
           if color and color >= 0 and color <= 3 and changed("s:" .. profName .. ":" .. rid, skill .. ":" .. color) then
             add("skills", { now, clean(profName), skill, color, rid, out, clean(info.name) })
           end
+          logRecipe(now, profName, rid, out, info.name, modernReagents(rid))
         end
       end
       return
     end
   end
   -- Classic-style trade skill and craft (Enchanting) windows
-  local function legacy(lineFn, numFn, infoFn, linkFn)
+  local function legacy(lineFn, numFn, infoFn, linkFn, nReagFn, reagInfoFn, reagLinkFn)
     if not (lineFn and numFn and infoFn) then return end
     local okL, profName, skill = pcall(lineFn)
     skill = tonumber(skill)
@@ -256,12 +309,24 @@ local function readProfessionWindow()
         if changed("s:" .. profName .. ":" .. name, skill .. ":" .. color) then
           add("skills", { now, clean(profName), skill, color, 0, out, clean(name) })
         end
+        if nReagFn and reagInfoFn and reagLinkFn then
+          local okR, nr = pcall(nReagFn, i)
+          local list, bad = {}, false
+          for j = 1, (okR and tonumber(nr)) or 0 do
+            local okI, _, _, count = pcall(reagInfoFn, i, j)
+            local okL, link = pcall(reagLinkFn, i, j)
+            if not (okI and okL) then bad = true break end
+            list[#list + 1] = { link, count }
+          end
+          if not bad then logRecipe(now, profName, 0, out, name, reagentRow(list)) end
+        end
       end
     end
   end
   legacy(GetTradeSkillLine, GetNumTradeSkills, function(i) local name, kind = GetTradeSkillInfo(i) return name, kind end,
-    GetTradeSkillItemLink)
-  legacy(GetCraftDisplaySkillLine, GetNumCrafts, function(i) local name, _, kind = GetCraftInfo(i) return name, kind end, nil)
+    GetTradeSkillItemLink, GetTradeSkillNumReagents, GetTradeSkillReagentInfo, GetTradeSkillReagentItemLink)
+  legacy(GetCraftDisplaySkillLine, GetNumCrafts, function(i) local name, _, kind = GetCraftInfo(i) return name, kind end, nil,
+    GetCraftNumReagents, GetCraftReagentInfo, GetCraftReagentItemLink)
 end
 
 local function readTrainerWindow()

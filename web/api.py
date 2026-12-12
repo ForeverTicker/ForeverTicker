@@ -24,6 +24,7 @@ import leveling
 import profits
 import crafthistory
 import consumes
+import recipechange
 import addondata
 import floor
 import disenchant as _disenchant
@@ -430,6 +431,48 @@ def _now_fields(now: dict | None, sell_c: int | None) -> dict:
             "now_age_min": int((time.time() - now["seen_at"]) // 60) if now.get("seen_at") else None}
 
 
+# ---------------------------------------------------------------------------
+# What changed: recipe changes once they are LIVE, and hotfixes announced but not
+# live in our data yet (server/recipe_watch.py, web/recipechange.py)
+# ---------------------------------------------------------------------------
+def _changes(conn, days: int, recipe_id: int | None = None) -> dict:
+    extra, args = ("AND c.recipe_id = %s", (days, recipe_id)) if recipe_id else ("", (days,))
+    rows_ = rows(conn, f"""
+        SELECT c.recipe_id, extract(epoch FROM c.changed_at)::bigint AS ts, c.source, c.old_reagents, c.new_reagents,
+               c.old_yield, c.new_yield, r.name AS recipe, p.name AS profession, r.output_item_id AS item_id, o.icon,
+               (SELECT installs FROM game.recipe_observed ob WHERE ob.recipe_id = c.recipe_id) AS installs
+        FROM game.recipe_change c JOIN game.recipe r USING (recipe_id)
+        JOIN game.profession p USING (profession_id) LEFT JOIN game.item o ON o.item_id = r.output_item_id
+        WHERE c.changed_at > now() - make_interval(days => %s) {extra}
+        ORDER BY c.changed_at DESC LIMIT 200""", args)
+    ids = {i for c in rows_ for i, _ in (c["old_reagents"] or []) + (c["new_reagents"] or [])}
+    names = {i: n for i, n in conn.execute("SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)", (list(ids),))} \
+        if ids else {}
+    out = []
+    for c in rows_:
+        old, new = recipechange.as_dict(c["old_reagents"]), recipechange.as_dict(c["new_reagents"])
+        text = recipechange.describe(old, new, names)
+        if c["old_yield"] and c["new_yield"] and list(c["old_yield"]) != list(c["new_yield"]):
+            text = ((text + "; ") if text else "") + f"makes {c['new_yield'][0]} (was {c['old_yield'][0]})"
+        out.append({"recipe_id": c["recipe_id"], "recipe": c["recipe"], "profession": c["profession"],
+                    "item_id": c["item_id"], "icon_url": icon_url(c["icon"]), "ts": c["ts"], "source": c["source"],
+                    "installs": c["installs"], "text": text})
+    extra2, args2 = ("AND recipe_id = %s", (days, recipe_id)) if recipe_id else ("", (days,))
+    announced = rows(conn, f"""
+        SELECT recipe_id, recipe_name AS recipe, hotfix_date::text AS date, text, status,
+               extract(epoch FROM first_seen)::bigint AS seen_ts
+        FROM game.hotfix_line WHERE status <> 'live' AND first_seen > now() - make_interval(days => %s) {extra2}
+        ORDER BY hotfix_date DESC, line_id LIMIT 100""", args2)
+    return {"changes": out, "announced": announced}
+
+
+@app.get("/api/changes")
+def recipe_changes(days: int = Query(14, ge=1, le=90)):
+    """Recipe changes now live on the site, newest first, and announced ones still pending."""
+    with db() as conn:
+        return _changes(conn, days)
+
+
 def _craft_history(conn, house_id: int, made: list[dict], hour_ts: list[int], day_list: list[str],
                    days: int) -> dict:
     """Craft cost of the item page's recipe at each hour and day on the chart
@@ -491,6 +534,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         craft_history = _craft_history(conn, house_id, made, [h["ts"] for h in hourly],
                                        [d["day"] for d in daily], max(30, days))
         craft_now = _craft_now(conn, house_id, _best_recipe(made)) if made else None
+        recent = _changes(conn, 30, _best_recipe(made)["recipe_id"]) if made else None
         now_all = _now_all(conn, house_id) if uses else {}
 
     latest = hourly[-1]
@@ -511,6 +555,8 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         best = _best_recipe(made)
         this_recipe = _craft_row(best, best["out_market"], craft_now)
         this_recipe["now"] = craft_now
+        this_recipe["changed"] = (recent or {}).get("changes", [None])[0] if (recent or {}).get("changes") else None
+        this_recipe["announced"] = (recent or {}).get("announced") or []
     related = [_craft_row(c, c["out_market"], now_all.get(c["recipe_id"])) for c in uses]
     related.sort(key=lambda e: (STATUS_RANK.get(e["status"], 5), -(e["net_profit_c"] or 0)))
     region = REGION_NAME.get(house_id // 10000, "Region")

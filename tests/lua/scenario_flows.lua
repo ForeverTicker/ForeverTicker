@@ -77,12 +77,25 @@ function GetTradeSkillLine() return "Tailoring", 150, 300 end
 function GetNumTradeSkills() return 2 end
 function GetTradeSkillInfo(i) if i == 1 then return "Bolt of Silk Cloth", "medium" end return "Tailoring", "header" end
 function GetTradeSkillItemLink(i) return "item:4305" end
+-- Bolt of Silk Cloth: 4 Silk Cloth (header rows have no reagents)
+function GetTradeSkillNumReagents(i) if i == 1 then return 1 end return 0 end
+function GetTradeSkillReagentInfo(i, j) return "Silk Cloth", "tex", 4, 10 end
+function GetTradeSkillReagentItemLink(i, j) return "|cffffffff|Hitem:4306::::::::60:::::|h[Silk Cloth]|h|r" end
 fire("MERCHANT_SHOW"); fire("TRAINER_SHOW"); fire("TRADE_SKILL_SHOW"); runTimers()
 assert(#db.floor.vendors == 1 and db.floor.vendors[1][2] == 6 and db.floor.vendors[1][3] == 20, "gold-only vendor item")
 assert(#db.floor.trainers == 1 and db.floor.trainers[1][2] == "Tailoring" and db.floor.trainers[1][6] == 4305, "trainer recipe only")
 assert(#db.floor.skills == 1 and db.floor.skills[1][4] == 1, "skill colour yellow")
+assert(#db.floor.recipes == 1, "recipe materials logged")
+local rr = db.floor.recipes[1]
+assert(rr[2] == "Tailoring" and rr[4] == 4305 and rr[5] == "Bolt of Silk Cloth" and rr[6][1][1] == 4306 and rr[6][1][2] == 4,
+  "recipe row: profession, output, name, 4 Silk Cloth")
 fire("TRADE_SKILL_UPDATE"); runTimers()
 assert(#db.floor.skills == 1, "unchanged colour not logged twice")
+assert(#db.floor.recipes == 1, "unchanged materials not logged twice")
+-- a hotfix: 3 Silk Cloth now
+function GetTradeSkillReagentInfo(i, j) return "Silk Cloth", "tex", 3, 10 end
+fire("TRADE_SKILL_UPDATE"); runTimers()
+assert(#db.floor.recipes == 2 and db.floor.recipes[2][6][1][2] == 3, "changed materials logged again")
 
 -- selling to a vendor: confirmed by the money gained
 MONEY = 1000
@@ -120,7 +133,7 @@ local function enc(v)
   return "[" .. table.concat(parts, ",") .. "]"
 end
 local f = assert(io.open(ROWS_OUT, "w"))
-local keys = { "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales" }
+local keys = { "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales", "recipes" }
 local parts = {}
 for _, k in ipairs(keys) do parts[#parts + 1] = '"' .. k .. '":' .. enc(db.floor[k]) end
 f:write("{" .. table.concat(parts, ",") .. "}")

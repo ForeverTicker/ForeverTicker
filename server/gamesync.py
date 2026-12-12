@@ -38,6 +38,10 @@ import psycopg
 import requests
 from psycopg.types.json import Jsonb
 
+WEB = os.environ.get("FT_WEB_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web")
+sys.path.insert(0, WEB)
+import recipechange  # noqa: E402  (one set of rules for every recipe change)
+
 DSN = os.environ.get("FT_DSN", "dbname=forever")
 REGION = "us"
 NS = f"static-forever-{REGION}"
@@ -329,13 +333,16 @@ def main() -> int:
                         "VALUES (%s, %s, %s, %s, %s, %s, %s, 'unknown', true) "
                         "ON CONFLICT (recipe_id) DO UPDATE SET profession_id = EXCLUDED.profession_id, "
                         "name = EXCLUDED.name, category = EXCLUDED.category, output_item_id = EXCLUDED.output_item_id, "
-                        "yield_min = EXCLUDED.yield_min, yield_max = EXCLUDED.yield_max, in_forever = true",
+                        "in_forever = true",
                         [(r["id"], r["prof"], r["name"], r["cat"], r["out"], r["lo"], r["hi"]) for r in recipes])
-                    cur.execute("DELETE FROM game.recipe_reagent WHERE recipe_id = ANY(%s)",
-                                ([r["id"] for r in recipes],))
+                    # New recipes: materials as Blizzard lists them. Known recipes go through
+                    # recipechange, which logs each change and keeps materials players have
+                    # already seen live in game when Blizzard's data is still behind.
                     cur.executemany(
                         "INSERT INTO game.recipe_reagent (recipe_id, item_id, qty) VALUES (%s, %s, %s)",
-                        [(r["id"], iid, q) for r in recipes for iid, q in r["reagents"].items()])
+                        [(r["id"], iid, q) for r in new_recipes for iid, q in r["reagents"].items()])
+                applied = recipechange.sync_from_api(conn, [r for r in recipes if r["id"] in known_recipes])
+                changed_recipes = [c[0] for c in applied]
                 hidden = mark_forever_recipes(conn)
                 conn.execute("UPDATE ops.job_run SET ended_at = now(), status = 'ok', rows = %s WHERE run_id = %s",
                              (len(items) + len(recipes), run_id))

@@ -19,7 +19,7 @@ FT.DEFAULTS = {
   lines = {},
   shareData = nil,         -- nil = not asked yet, then true / false
   localScan = { ts = 0, items = {} },
-  floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {} },
+  floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {}, recipes = {} },
   gdSeen = {},
 }
 
@@ -45,7 +45,7 @@ function FT.setSharing(on)
   local db = ForeverTickerDB
   db.shareData = on and true or false
   if not on then
-    db.floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {} }
+    db.floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {}, recipes = {} }
     db.gdSeen = {}
   elseif (db.localScan and (db.localScan.ts or 0) > 0) then
     db.floor.scanAt = db.localScan.ts

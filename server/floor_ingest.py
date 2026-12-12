@@ -85,6 +85,11 @@ def file_one(conn, row, resolve, items_known, now) -> dict:
                 rid = resolve(r[1], r[4], r[5], r[6])
                 if rid:
                     keep.append((rid,) + r)
+        elif kind == "recipe":
+            for r in rows:
+                rid = resolve(r[1], r[2], r[3], r[4])
+                if rid:
+                    keep.append((rid,) + r)
         else:
             keep = rows
         upload_id = conn.execute(
@@ -105,6 +110,8 @@ def item_refs(kind, r):
         return (r[1],) + tuple(m for m, _ in r[2])
     if kind in ("vendor", "vendor_sale"):
         return (r[1],)
+    if kind == "recipe":
+        return tuple(m for m, _ in r[5])
     return ()
 
 
@@ -158,6 +165,11 @@ def write(conn, kind, upload_id, house, install, rows):
         cur.executemany("""INSERT INTO crowd.vendor_seen (upload_id, item_id, price_c, stack, limited, at)
                            VALUES (%s, %s, %s, %s, %s, %s)""",
                         [(upload_id, r[1], r[2], r[3], r[4], ts(r[0])) for r in rows])
+    elif kind == "recipe":
+        # one install's report per recipe and materials; repeats only refresh the time
+        cur.executemany("""INSERT INTO crowd.recipe_seen (upload_id, install_id, recipe_id, reagents, at)
+                           VALUES (%s, %s, %s, %s, %s)""",
+                        [(upload_id, install, r[0], Jsonb([list(m) for m in r[6]]), ts(r[1])) for r in rows])
     elif kind == "vendor_sale":
         cur.executemany("""INSERT INTO crowd.vendor_sale (upload_id, house_id, item_id, qty, unit_c, at)
                            VALUES (%s, %s, %s, %s, %s, %s)""",

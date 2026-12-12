@@ -29,6 +29,7 @@ When it is on, the companion uploads these, and only these:
 | Recipe colors at your skill | Profession, your skill number, recipe name, output item ID, color, time | Skill-up ranges for the leveling guide (Blizzard doesn't publish them for WoW Forever). |
 | Trainer windows | Profession, recipe name, skill needed, training cost, time | Which recipes are trainer-taught and their fees. |
 | Vendor windows | Item ID, price, stack size, limited-stock flag, time | Which reagents vendors sell and for how much. |
+| What your recipes take | Profession, recipe ID or name, output item ID, each material's item ID and quantity, time. Only recipes you know, read from profession windows you open, and only again when a recipe's materials change. | Recipe changes (hotfixes) reach the site the moment players' games show them, before Blizzard's own data catches up. A change is applied only when 2 or more different players' games show the same new materials. |
 
 Every upload also includes the realm/faction ID (prices differ by realm) and the companion's version number.
 

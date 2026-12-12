@@ -95,8 +95,9 @@ def test_flows_and_rows_pass_server_checks(tmp_path):
     assert p.returncode == 0, p.stderr + p.stdout
     q = json.loads(rows.read_text())
     up = {"trades": q["trades"], "disenchants": q["disenchants"], "skills": q["skills"],
-          "trainers": q["trainers"], "vendors": q["vendors"], "vendor_sales": q["vendorSales"]}
+          "trainers": q["trainers"], "vendors": q["vendors"], "vendor_sales": q["vendorSales"],
+          "recipes": q["recipes"]}
     parsed = floor.parse(up, NOW)
     for kind, got in parsed.items():
         assert len(got["rows"]) == got["sent"], (kind, got)    # nothing the addon records is refused
-    assert {k for k in parsed} == {"trade", "disenchant", "skill", "trainer", "vendor", "vendor_sale"}
+    assert {k for k in parsed} == {"trade", "disenchant", "skill", "trainer", "vendor", "vendor_sale", "recipe"}

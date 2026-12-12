@@ -10,7 +10,7 @@ using System.Text;
 namespace ForeverTickerFloor {
     // The newest row time already uploaded, per list (kept in the app's config.ini)
     public class Watermarks {
-        public static readonly string[] Lists = { "scan", "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales" };
+        public static readonly string[] Lists = { "scan", "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales", "recipes" };
         public readonly Dictionary<string, long> At = new Dictionary<string, long>();
         public long Get(string k) { long v; return At.TryGetValue(k, out v) ? v : 0; }
         public Watermarks Copy() { var w = new Watermarks(); foreach (var kv in At) w.At[kv.Key] = kv.Value; return w; }
@@ -30,7 +30,8 @@ namespace ForeverTickerFloor {
         // JSON names on the server for the addon's list names
         static readonly Dictionary<string, string> ServerName = new Dictionary<string, string> {
             { "trades", "trades" }, { "disenchants", "disenchants" }, { "skills", "skills" },
-            { "trainers", "trainers" }, { "vendors", "vendors" }, { "vendorSales", "vendor_sales" }
+            { "trainers", "trainers" }, { "vendors", "vendors" }, { "vendorSales", "vendor_sales" },
+            { "recipes", "recipes" }
         };
 
         public static FloorUpload Build(LuaTable db, int houseId, string installId, string appVersion, Watermarks w) {

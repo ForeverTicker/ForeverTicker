@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for live recipe changes every 15 minutes (hotfix notes, Blizzard data, the Floor)
+
+[Timer]
+OnCalendar=*:02/15
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

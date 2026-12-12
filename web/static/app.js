@@ -380,7 +380,9 @@ function renderMargins(d) {
     const r = d.this_recipe;
     title.textContent = `${d.name} — Live Reagent Breakdown (${r.profession})`;
     const now = r.now;
-    sub.textContent = `Craft Cost (typical, 3 days)${cdNote(r)}: ${fmtGold(r.craft_cost_c)}${farmNote(r)}` +
+    const chg = r.changed ? `Recipe changed ${fmtDay(r.changed.ts)}: ${r.changed.text} • ` : "";
+    const ann = (r.announced || []).length ? `Hotfix announced ${fmtDay(r.announced[0].date)}, not live in our data yet: ${r.announced[0].text} • ` : "";
+    sub.textContent = chg + ann + `Craft Cost (typical, 3 days)${cdNote(r)}: ${fmtGold(r.craft_cost_c)}${farmNote(r)}` +
       (now ? ` • If bought right now: ${now.complete ? "" : "at least "}${fmtGold(now.per_item)}${farmNote(r)}${now.complete ? "" : " (not enough listed)"}` : "") +
       ` • Break-even: ${r.break_even_c ? fmtGold(r.break_even_c) : '--'} • Net Profit: ${r.net_profit_c>=0?'+':''}${fmtGold(r.net_profit_c)} (${r.roi_pct}% ROI)`;
     const nowBy = {};
@@ -516,6 +518,39 @@ function renderProfFilters(profs) {
   document.querySelectorAll("#profFilters button[data-prof]").forEach(b => { b.onclick = () => setProf(b.dataset.prof); });
 }
 
+// ---- What changed: recipe changes now live on the site, and hotfixes announced but not live yet ----
+let _wcAll = false;
+function fmtDay(tsOrIso) {
+  const d = typeof tsOrIso === "number" ? new Date(tsOrIso * 1000) : new Date(tsOrIso + "T12:00:00");
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+async function loadWhatChanged() {
+  const box = document.getElementById("whatChanged");
+  if (!box) return;
+  let d;
+  try {
+    const r = await fetch("/api/changes?days=14");
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch { box.classList.add("hidden"); return; }
+  const ch = d.changes || [], an = d.announced || [];
+  if (!ch.length && !an.length) { box.classList.add("hidden"); return; }
+  const shown = _wcAll ? ch : ch.slice(0, 6);
+  const src = c => c.source === "floor"
+    ? `seen in game by ${Number(c.installs || 2)} Floor players`
+    : "Blizzard's data";
+  box.innerHTML = `<div class="wc-head"><b>What changed</b> <span class="ft-muted">Recipe changes in the last 14 days. Craft costs, profits and leveling routes already use them.</span></div>` +
+    (an.length ? `<div class="wc-pending"><b>Announced, not live in our data yet</b> <span class="ft-muted">Prices update as soon as Blizzard's data or Floor players' games show it.</span>` +
+      an.slice(0, 8).map(a => `<div class="wc-row"><span class="wc-date">${esc(fmtDay(a.date))}</span><span>${esc(a.text)}</span></div>`).join("") +
+      (an.length > 8 ? `<div class="ft-muted">…and ${an.length - 8} more</div>` : "") + `</div>` : "") +
+    shown.map(c => `<div class="wc-row click-row" data-open-item="${Number(c.item_id || 0)}">
+      <span class="wc-date">${esc(fmtDay(c.ts))}</span>
+      <span><b>${esc(c.recipe)}</b> <span class="ft-muted">${esc(c.profession)}</span>: ${esc(c.text)} <span class="wc-src">live • ${esc(src(c))}</span></span></div>`).join("") +
+    (ch.length > 6 ? `<button type="button" class="wc-more" id="wcMore">${_wcAll ? "Show fewer" : `Show all ${ch.length}`}</button>` : "");
+  box.classList.remove("hidden");
+  document.getElementById("wcMore")?.addEventListener("click", () => { _wcAll = !_wcAll; loadWhatChanged(); });
+}
+
 async function loadProfits() {
   const box = document.getElementById("profitsTop");
   try {
@@ -590,6 +625,7 @@ function renderProfits() {
 }
 
 async function loadCrafts() {
+  loadWhatChanged();
   if (craftsMode === "top") return loadProfits();
   const r = await fetch(`/api/crafts/${currentHouseId}`);
   allCrafts = await r.json();

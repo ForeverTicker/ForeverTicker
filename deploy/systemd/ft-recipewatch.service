@@ -1,0 +1,18 @@
+[Unit]
+Description=ForeverTicker recipe watch: hotfix notes, Blizzard recipe data and the Floor, so recipe changes reach the site when they go live
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ftapp
+Group=ftapp
+# BNET_CLIENT_ID / BNET_CLIENT_SECRET, and FT_DISCORD_WEBHOOK if Discord posts are wanted
+EnvironmentFile=/etc/foreverticker/collector.env
+Environment=FT_WEB_DIR=/opt/foreverticker/web
+ExecStart=/usr/bin/python3 /opt/foreverticker/gamesync/recipe_watch.py
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+TimeoutStartSec=1h
