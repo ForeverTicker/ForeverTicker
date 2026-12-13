@@ -388,7 +388,10 @@ def main() -> int:
             "SELECT max(seen_at) FROM market.price_latest WHERE source = 'blizzard'").fetchone()[0]
         last_ok = conn.execute(
             "SELECT max(started_at) FROM ops.job_run WHERE job = 'price' AND status = 'ok'").fetchone()[0]
-        if not force and newest is not None and last_ok is not None and newest <= last_ok:
+        # A recipe change (hotfix) also needs a run, even when Blizzard hasn't published new auction data
+        recipe_changed = conn.execute("SELECT max(changed_at) FROM game.recipe_change").fetchone()[0]
+        if not force and newest is not None and last_ok is not None and newest <= last_ok and \
+                (recipe_changed is None or recipe_changed <= last_ok):
             log(f"no new data since {last_ok:%H:%M}Z, nothing to do")
             return 0
         run_id, started = conn.execute(
