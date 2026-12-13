@@ -80,3 +80,10 @@ def test_describe():
     names = {DREAMFOIL: "Dreamfoil", ICECAP: "Icecap", VIAL: "Crystal Vial"}
     assert R.describe({DREAMFOIL: 3, ICECAP: 2, VIAL: 1}, {DREAMFOIL: 2, ICECAP: 1, VIAL: 1}, names) == \
         "2 Dreamfoil (was 3), 1 Icecap (was 2)"
+
+
+def test_zero_quantity_materials_are_ignored():
+    assert R.canon({DREAMFOIL: 2, ICECAP: 0}) == ((DREAMFOIL, 2),)
+    # Blizzard listing "0 x Icecap" isn't a change, and never stores a 0
+    assert R.decide_api({DREAMFOIL: 2, ICECAP: 0}, {DREAMFOIL: 2}, None) == (None, False)
+    assert R.decide_api({DREAMFOIL: 1, ICECAP: 0}, {DREAMFOIL: 2}, None) == ({DREAMFOIL: 1}, False)

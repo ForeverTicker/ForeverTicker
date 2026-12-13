@@ -340,7 +340,7 @@ def main() -> int:
                     # already seen live in game when Blizzard's data is still behind.
                     cur.executemany(
                         "INSERT INTO game.recipe_reagent (recipe_id, item_id, qty) VALUES (%s, %s, %s)",
-                        [(r["id"], iid, q) for r in new_recipes for iid, q in r["reagents"].items()])
+                        [(r["id"], iid, q) for r in new_recipes for iid, q in r["reagents"].items() if q and q > 0])
                 applied = recipechange.sync_from_api(conn, [r for r in recipes if r["id"] in known_recipes])
                 changed_recipes = [c[0] for c in applied]
                 hidden = mark_forever_recipes(conn)

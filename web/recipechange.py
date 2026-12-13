@@ -35,7 +35,8 @@ def canon(reagents) -> tuple:
     if reagents is None:
         return ()
     items = reagents.items() if isinstance(reagents, dict) else reagents
-    return tuple(sorted((int(i), int(q)) for i, q in items))
+    # Blizzard's data sometimes lists a material with quantity 0: it isn't needed
+    return tuple(sorted((int(i), int(q)) for i, q in items if q is not None and int(q) > 0))
 
 
 def as_dict(reagents) -> dict:
