@@ -178,6 +178,47 @@ def sync_api(conn) -> tuple[list, bool]:
 
 
 # ---------------------------------------------------------------------------
+# Owner confirmation: the site owner saw announced changes live in game
+# ---------------------------------------------------------------------------
+def confirm_announced(conn, write: bool) -> list[str]:
+    """Apply every announced, readable hotfix line (newest hotfix date first) whose
+    materials are still at their old amounts here. Kept against Blizzard's lagging
+    data like a Floor-confirmed change. -> what was (or would be) done, as lines."""
+    lines = [(l, r, t, {k: tuple(v) for k, v in (m or {}).items()} or None) for l, r, t, m in conn.execute(
+        "SELECT line_id, recipe_id, text, mats FROM game.hotfix_line WHERE status <> 'live' "
+        "ORDER BY hotfix_date, line_id").fetchall()]
+    rids = [x[1] for x in lines if x[1]]
+    stored = {}
+    for rid, iid, q in conn.execute("SELECT recipe_id, item_id, qty FROM game.recipe_reagent WHERE recipe_id = ANY(%s)",
+                                    (rids,)):
+        stored.setdefault(rid, {})[iid] = q
+    want = {n.lower() for _, _, _, m in lines if m for n in m}
+    ids_by_name = {}
+    for iid, name in conn.execute("SELECT item_id, name FROM game.item WHERE lower(name) = ANY(%s) "
+                                  "ORDER BY in_forever DESC, item_id", (list(want),)):
+        ids_by_name.setdefault(name.lower(), iid)
+    plans, skipped = R.planned_from_lines(lines, stored, ids_by_name)
+    names = item_names(conn, {i for o, n, _ in plans.values() for i in list(o) + list(n)})
+    rname = {rid: n for rid, n in conn.execute("SELECT recipe_id, name FROM game.recipe WHERE recipe_id = ANY(%s)",
+                                               (list(plans),))}
+    out = []
+    for rid, (old, new, lids) in plans.items():
+        what = R.describe(old, new, names) or "already matches"
+        out.append(f"{'applied' if write else 'would apply'}: {rname.get(rid, rid)}: {what}")
+        if write:
+            if R.canon(old) != R.canon(new):
+                conn.execute(
+                    "INSERT INTO game.recipe_observed (recipe_id, reagents, api_reagents, installs) VALUES (%s, %s, %s, 0) "
+                    "ON CONFLICT (recipe_id) DO UPDATE SET reagents = EXCLUDED.reagents, confirmed_at = now()",
+                    (rid, Jsonb([list(x) for x in R.canon(new)]), Jsonb([list(x) for x in R.canon(old)])))
+                R.apply(conn, rid, new, "confirmed", old=old)
+            conn.execute("UPDATE game.hotfix_line SET status = 'live', live_at = now() WHERE line_id = ANY(%s)", (lids,))
+    for lid, text, why in skipped:
+        out.append(f"skipped ({why}): {text}")
+    return out
+
+
+# ---------------------------------------------------------------------------
 # 5. Discord (optional)
 # ---------------------------------------------------------------------------
 def discord(lines: list[str]) -> None:
@@ -200,8 +241,20 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", action="store_true", help="re-read Blizzard's recipe data now")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--confirm", action="store_true",
+                    help="you saw the announced changes live in game: show what would be applied")
+    ap.add_argument("--yes", action="store_true", help="with --confirm: apply them")
     args = ap.parse_args()
     with psycopg.connect(DSN) as conn:
+        if args.confirm:
+            for line in confirm_announced(conn, write=args.yes):
+                log(line)
+            if args.yes:
+                conn.commit()
+                log("done: craft costs update at the next engine run (within 10 minutes)")
+            else:
+                log("nothing written. Add --yes to apply.")
+            return 0
         if args.dry_run:
             check_hotfixes(conn, dry_run=True)
             return 0

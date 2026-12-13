@@ -286,3 +286,38 @@ def sync_from_floor(conn, window_days: int = FLOOR_WINDOW_DAYS) -> list[tuple]:
         apply(conn, rid, new, "floor", old=cur)
         changes.append((rid, cur, new, installs))
     return changes
+
+
+def planned_from_lines(lines, stored: dict, ids_by_name: dict) -> tuple[dict, list]:
+    """Turn announced hotfix lines into recipe changes, for an owner who saw them live in game.
+    lines: [(line_id, recipe_id, text, mats {name: [new, old]})]; stored {recipe_id: {item: qty}};
+    ids_by_name {lowercase item name: item_id}.
+    -> ({recipe_id: (old, new, [line_ids])}, [(line_id, text, why skipped)]).
+    A line is used only when every material it names is stored at its "was" amount
+    (or already at the new one), so nothing is applied twice or onto a different recipe."""
+    plans, skipped = {}, []
+    for lid, rid, text, mats in lines:
+        if not rid:
+            skipped.append((lid, text, "no recipe with that name in Blizzard's data"))
+            continue
+        if not mats:
+            skipped.append((lid, text, "not written as 'now requires N X (was M)'"))
+            continue
+        cur = dict(plans[rid][1]) if rid in plans else dict(stored.get(rid, {}))
+        new, ok = dict(cur), True
+        for name, (n, o) in mats.items():
+            iid = ids_by_name.get(name.lower())
+            if iid is None:
+                ok, why = False, f"no item called {name}"
+                break
+            have = cur.get(iid)
+            if have not in (o, n):
+                ok, why = False, f"{name} is {have} here, not {o}"
+                break
+            new[iid] = n
+        if not ok:
+            skipped.append((lid, text, why))
+            continue
+        old = plans[rid][0] if rid in plans else dict(stored.get(rid, {}))
+        plans[rid] = (old, new, (plans[rid][2] if rid in plans else []) + [lid])
+    return {k: v for k, v in plans.items() if canon(v[0]) != canon(v[1]) or v[2]}, skipped

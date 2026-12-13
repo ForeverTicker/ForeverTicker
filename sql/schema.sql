@@ -566,7 +566,7 @@ CREATE TABLE game.recipe_change (
     change_id    BIGSERIAL   PRIMARY KEY,
     recipe_id    INTEGER     NOT NULL REFERENCES game.recipe ON DELETE CASCADE,
     changed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    source       TEXT        NOT NULL CHECK (source IN ('blizzard', 'floor')),
+    source       TEXT        NOT NULL CHECK (source IN ('blizzard', 'floor', 'confirmed')),
     old_reagents JSONB       NOT NULL,          -- [[item, qty], ...]
     new_reagents JSONB       NOT NULL,
     old_yield    SMALLINT[],

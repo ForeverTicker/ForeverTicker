@@ -536,9 +536,8 @@ async function loadWhatChanged() {
   const ch = d.changes || [], an = d.announced || [];
   if (!ch.length && !an.length) { box.classList.add("hidden"); return; }
   const shown = _wcAll ? ch : ch.slice(0, 6);
-  const src = c => c.source === "floor"
-    ? `seen in game by ${Number(c.installs || 2)} Floor players`
-    : "Blizzard's data";
+  const src = c => c.source === "floor" ? `seen in game by ${Number(c.installs || 2)} Floor players`
+    : (c.source === "confirmed" ? "confirmed in game" : "Blizzard's data");
   box.innerHTML = `<div class="wc-head"><b>What changed</b> <span class="ft-muted">Recipe changes in the last 14 days. Craft costs, profits and leveling routes already use them.</span></div>` +
     (an.length ? `<div class="wc-pending"><b>Announced, not live in our data yet</b> <span class="ft-muted">Prices update as soon as Blizzard's data or Floor players' games show it.</span>` +
       an.slice(0, 8).map(a => `<div class="wc-row"><span class="wc-date">${esc(fmtDay(a.date))}</span><span>${esc(a.text)}</span></div>`).join("") +

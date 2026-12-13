@@ -87,3 +87,20 @@ def test_zero_quantity_materials_are_ignored():
     # Blizzard listing "0 x Icecap" isn't a change, and never stores a 0
     assert R.decide_api({DREAMFOIL: 2, ICECAP: 0}, {DREAMFOIL: 2}, None) == (None, False)
     assert R.decide_api({DREAMFOIL: 1, ICECAP: 0}, {DREAMFOIL: 2}, None) == ({DREAMFOIL: 1}, False)
+
+
+def test_planned_from_lines_for_owner_confirmation():
+    ids = {"dreamfoil": DREAMFOIL, "icecap": ICECAP, "gromsblood": GROMS}
+    stored = {1: {DREAMFOIL: 3, ICECAP: 2, VIAL: 1}, 2: {GROMS: 3}, 3: {GROMS: 9}}
+    lines = [(10, 1, "Major Mana", {"Dreamfoil": (2, 3), "Icecap": (1, 2)}),
+             (11, 2, "Rage", {"Gromsblood": (2, 3)}),
+             (12, 3, "Odd", {"Gromsblood": (2, 3)}),          # stored 9: not this recipe's "was"
+             (13, None, "Unknown recipe", {"Dreamfoil": (1, 2)}),
+             (14, 1, "Text only", None)]
+    plans, skipped = R.planned_from_lines(lines, stored, ids)
+    assert plans[1] == ({DREAMFOIL: 3, ICECAP: 2, VIAL: 1}, {DREAMFOIL: 2, ICECAP: 1, VIAL: 1}, [10])
+    assert plans[2][1] == {GROMS: 2}
+    assert 3 not in plans and {s[0] for s in skipped} == {12, 13, 14}
+    # already applied: nothing changes, the line is still marked live
+    again, _ = R.planned_from_lines([lines[1]], {2: {GROMS: 2}}, ids)
+    assert R.canon(again[2][0]) == R.canon(again[2][1]) and again[2][2] == [11]
