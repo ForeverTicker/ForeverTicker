@@ -85,6 +85,8 @@ def consensus(reports, current, min_installs: int = FLOOR_MIN_INSTALLS):
 MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December")
 DATE_RE = re.compile(rf"^({MONTHS})\s+(\d{{1,2}}),\s+(\d{{4}})$")
 REQUIRES_RE = re.compile(r"^(?P<recipe>.+?)\s+now\s+requires\s+(?P<rest>.+?)\.?$", re.I)
+PARSER_VERSION = "2"          # part of the thread hash: a better parser re-reads posts already seen
+SWAP_RE = re.compile(r"^(?:(?P<n>\d+)|an?)\s+(?P<name>.+?)\s*\(was\s+(?:an?\s+)?(?P<oldname>[A-Za-z][^)0-9]*?)\)\s*$", re.I)
 MAT_RE = re.compile(r"^(?:an?\s+)?(?P<new>\d+)\s+(?P<name>.+?)\s*\((?:was|from)\s+(?P<old>\d+)\)\s*$", re.I)
 YIELD_RE = re.compile(r"^(?P<recipe>.+?)\s+now\s+(?:creates|makes|produces)\s+(?P<new>\d+)\s*\((?:was|from)\s+(?P<old>\d+)\)", re.I)
 
@@ -134,9 +136,18 @@ def _split_mats(rest: str):
     mats = {}
     for p in parts:
         m = MAT_RE.match(p.strip())
-        if not m:
+        if m:
+            mats[m.group("name").strip()] = (int(m.group("new")), int(m.group("old")))
+            continue
+        w = SWAP_RE.match(p.strip())        # "a Crystal Vial (was Imbued Vial)": one item swapped for another
+        if not w:
             return None
-        mats[m.group("name").strip()] = (int(m.group("new")), int(m.group("old")))
+        n = int(w.group("n") or 1)
+        new_name, old_name = w.group("name").strip(), w.group("oldname").strip()
+        if new_name.lower() == old_name.lower():
+            return None
+        mats[new_name] = (n, 0)              # 0 = not in the recipe
+        mats[old_name] = (0, n)
     return mats or None
 
 
@@ -174,8 +185,8 @@ def line_status(parsed_mats: dict | None, stored: dict, names: dict) -> str:
     if not parsed_mats:
         return "unclear"
     by_name = {names.get(i, "").lower(): q for i, q in stored.items()}
-    news = [by_name.get(n.lower()) == new for n, (new, _) in parsed_mats.items()]
-    olds = [by_name.get(n.lower()) == old for n, (_, old) in parsed_mats.items()]
+    news = [by_name.get(n.lower(), 0) == new for n, (new, _) in parsed_mats.items()]
+    olds = [by_name.get(n.lower(), 0) == old for n, (_, old) in parsed_mats.items()]
     if all(news):
         return "live"
     if all(olds) or (any(olds) and not any(news)):
@@ -310,11 +321,14 @@ def planned_from_lines(lines, stored: dict, ids_by_name: dict) -> tuple[dict, li
             if iid is None:
                 ok, why = False, f"no item called {name}"
                 break
-            have = cur.get(iid)
+            have = cur.get(iid, 0)
             if have not in (o, n):
                 ok, why = False, f"{name} is {have} here, not {o}"
                 break
-            new[iid] = n
+            if n:
+                new[iid] = n
+            else:
+                new.pop(iid, None)
         if not ok:
             skipped.append((lid, text, why))
             continue

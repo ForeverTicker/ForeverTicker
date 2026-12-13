@@ -90,7 +90,7 @@ def check_hotfixes(conn, dry_run=False) -> int:
         except Exception as e:  # a forum hiccup must never stop the rest of the run
             log(f"hotfix thread {url}: {e}")
             continue
-        h = hashlib.sha256("\n".join(cooked).encode()).hexdigest()
+        h = hashlib.sha256((R.PARSER_VERSION + "\n" + "\n".join(cooked)).encode()).hexdigest()
         if not dry_run:
             conn.execute("UPDATE game.hotfix_source SET checked_at = now() WHERE url = %s", (url,))
         if h == last_hash and not dry_run:
@@ -109,7 +109,9 @@ def check_hotfixes(conn, dry_run=False) -> int:
                     continue
                 cur = conn.execute(
                     "INSERT INTO game.hotfix_line (source_url, hotfix_date, recipe_name, recipe_id, text, mats, status) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (hotfix_date, text) DO NOTHING",
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (hotfix_date, text) DO UPDATE "
+                    "SET mats = EXCLUDED.mats, status = 'announced' "
+                    "WHERE game.hotfix_line.mats IS NULL AND EXCLUDED.mats IS NOT NULL",   # a better read of an old line
                     (url, day, ln["recipe"], names.get(ln["recipe"].lower()), ln["text"],
                      Jsonb({k: list(v) for k, v in ln["mats"].items()}) if ln["mats"] else None,
                      "announced" if ln["mats"] else "unclear"))

@@ -19,6 +19,7 @@ POST = """
 <li>Mighty Rage Potion now requires 2 Gromsblood (was 3).</li>
 <li>Greater Cleric&#8217;s Elixir now requires 2 Arthas&#8217; Tears (was 3).</li>
 <li>Elixir of Sages now uses a Crystal Vial instead of an Imbued Vial.</li>
+<li>Elixir of the Owl now requires 3 Dreamfoil (was 4) and a Crystal Vial (was Imbued Vial).</li>
 <li><em>Developer&#8217;s note: we will keep watching consumable prices.</em></li>
 </ul>
 </li>
@@ -104,3 +105,16 @@ def test_planned_from_lines_for_owner_confirmation():
     # already applied: nothing changes, the line is still marked live
     again, _ = R.planned_from_lines([lines[1]], {2: {GROMS: 2}}, ids)
     assert R.canon(again[2][0]) == R.canon(again[2][1]) and again[2][2] == [11]
+
+
+def test_item_swaps_are_read_and_confirmed():
+    got = {g["recipe"]: g for g in R.parse_hotfix_post(POST)}
+    assert got["Elixir of the Owl"]["mats"] == {"Dreamfoil": (3, 4), "Crystal Vial": (1, 0), "Imbued Vial": (0, 1)}
+    IMBUED = 8925
+    ids = {"dreamfoil": DREAMFOIL, "crystal vial": VIAL, "imbued vial": IMBUED}
+    names = {DREAMFOIL: "Dreamfoil", VIAL: "Crystal Vial", IMBUED: "Imbued Vial"}
+    stored = {7: {DREAMFOIL: 4, IMBUED: 1}}
+    assert R.line_status(got["Elixir of the Owl"]["mats"], stored[7], names) == "announced"
+    plans, skipped = R.planned_from_lines([(1, 7, "Owl", got["Elixir of the Owl"]["mats"])], stored, ids)
+    assert not skipped and plans[7][1] == {DREAMFOIL: 3, VIAL: 1}
+    assert R.line_status(got["Elixir of the Owl"]["mats"], plans[7][1], names) == "live"
