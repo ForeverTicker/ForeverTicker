@@ -29,8 +29,19 @@ function FT.history(id)
   if known < 4 then return nil end
   local vols, sold = {}, 0
   for i = 1, 7 do vols[i] = row[1 + n + i] or 0; sold = sold + vols[i] end
+  -- 7-day change: the first day's typical price against the last day's (medians of 4 points each),
+  -- so one odd listing at either end can't swing it
+  local function median(a, b)
+    local xs = {}
+    for i = a, b do if pts[i] then xs[#xs + 1] = pts[i] end end
+    if #xs == 0 then return nil end
+    table.sort(xs)
+    return xs[math.floor((#xs + 1) / 2)]
+  end
+  local m0, m1 = median(1, 4), median(n - 3, n)
+  local change = (m0 and m1 and m0 > 0) and (m1 - m0) / m0 or nil
   return { points = pts, n = n, vols = vols, sold = sold, first = first, last = last, hi = hi, lo = lo,
-    change = (first and first > 0) and (last - first) / first or nil, start = d.histStart, step = d.histStep }
+    change = change, start = d.histStart, step = d.histStep }
 end
 
 -- "+12.4%" in green / red
@@ -151,7 +162,7 @@ local tk
 local function build()
   local db = ForeverTickerDB
   tk = FT.ui.panel(UIParent, "bg", "ForeverTickerTicker")
-  tk:SetSize(460, 330)
+  tk:SetSize(540, 330)
   tk:SetFrameStrata("HIGH")
   tk:SetToplevel(true)
   tk:SetMovable(true)
@@ -190,20 +201,21 @@ local function build()
   tk.pin:SetPoint("TOPRIGHT", -34, -14)
   tk.pin.tip = "Add to your watchlist (Home page and the bar)"
 
-  tk.chart = FT.ui.chart(tk, 300, 160, true)
-  tk.chart:SetPoint("TOPLEFT", 12, -96)
-  tk.hi = FT.ui.text(tk, "muted", "small")
-  tk.hi:SetPoint("TOPLEFT", tk.chart, "TOPRIGHT", 6, 2)
-  tk.lo = FT.ui.text(tk, "muted", "small")
-  tk.lo:SetPoint("BOTTOMLEFT", tk.chart, "BOTTOMRIGHT", 6, 40)
-  tk.axis = FT.ui.text(tk, "muted", "small")
-  tk.axis:SetPoint("TOPLEFT", tk.chart, "BOTTOMLEFT", 0, -2)
-  tk.axis:SetWidth(300)
+  -- high / low on one line under the price, the chart below, its dates under it
+  tk.range = FT.ui.text(tk, "muted", "small")
+  tk.range:SetPoint("TOPLEFT", 12, -84)
+  tk.chart = FT.ui.chart(tk, 320, 160, true)
+  tk.chart:SetPoint("TOPLEFT", 12, -102)
+  tk.axisL = FT.ui.text(tk, "muted", "small")
+  tk.axisL:SetPoint("TOPLEFT", tk.chart, "BOTTOMLEFT", 0, -3)
+  tk.axisR = FT.ui.text(tk, "muted", "small")
+  tk.axisR:SetPoint("TOPRIGHT", tk.chart, "BOTTOMRIGHT", 0, -3)
+  tk.axisR:SetJustifyH("RIGHT")
 
   tk.stats = FT.ui.text(tk, "text", "small")
-  tk.stats:SetPoint("TOPLEFT", 330, -100)
-  tk.stats:SetWidth(120)
-  tk.stats:SetSpacing(4)
+  tk.stats:SetPoint("TOPLEFT", 350, -100)
+  tk.stats:SetWidth(176)
+  tk.stats:SetSpacing(3)
 
   tk.search = FT.ui.button(tk, "Search AH", 96, 22, function() if tk.id then FT.searchAH(tk.id) end end)
   tk.search:SetPoint("BOTTOMLEFT", 12, 12)
@@ -226,21 +238,21 @@ function FT.openTicker(id)
   name = name or FT.itemName(id) or ("item " .. id)
   local qc = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
   tk.name:SetText((qc and qc.hex or "") .. name .. (qc and "|r" or ""))
-  tk.icon:SetTexture(select(10, FT.itemInfo(id)) or "Interface\\Icons\\INV_Misc_QuestionMark")
+  tk.icon:SetTexture(FT.itemIcon(id) or "Interface\\Icons\\INV_Misc_QuestionMark")
   tk.sub:SetText((FT.data() and FT.data().realm or "") .. "  -  last 7 days")
-  local now = FT.currentPrice(id)
+  local now = FT.marketPrice(id)          -- the realm price; your own scan is shown on its own below
   tk.price:SetText(now and FT.fmtShort(now) or "--")
   local hist = FT.history(id)
   tk.change:SetText(hist and (FT.fmtChange(hist.change) .. hx("muted") .. "  7d|r") or (hx("muted") .. "no 7-day history|r"))
   tk.chart:SetHistory(hist)
   if hist then
-    tk.hi:SetText("High\n" .. FT.fmtShort(hist.hi))
-    tk.lo:SetText("Low\n" .. FT.fmtShort(hist.lo))
-    local s = hist.start or 0
-    tk.axis:SetText(day(s) .. string.rep(" ", 52) .. "now")
+    tk.range:SetText("7-day high " .. FT.fmtShort(hist.hi) .. "   low " .. FT.fmtShort(hist.lo))
+    tk.axisL:SetText(day(hist.start or 0))
+    tk.axisR:SetText("now")
   else
-    tk.hi:SetText(""); tk.lo:SetText("")
-    tk.axis:SetText(hx("muted") .. "Not traded enough for a chart yet.|r")
+    tk.range:SetText("")
+    tk.axisL:SetText(hx("muted") .. "Not traded enough for a chart yet.|r")
+    tk.axisR:SetText("")
   end
   local row, n = FT.row(id), FT.num
   local lines = {}
@@ -248,12 +260,13 @@ function FT.openTicker(id)
   add("Market value", n(row, "market") and FT.fmtShort(n(row, "market")))
   add("Cheapest now", n(row, "min") and FT.fmtShort(n(row, "min")) .. (n(row, "qty") and (hx("muted") .. "  " .. n(row, "qty") .. " listed|r") or ""))
   add("Sold, 7 days", hist and (hist.sold .. " units") or nil)
-  add("Sells", FT.sellRateText(id))
+  local tag = FT.speedTag(id)
+  add("Sells", tag ~= "" and tag or nil)
   add("Craft cost", n(row, "craft") and FT.fmtShort(n(row, "craft")))
   add("Disenchant", FT.deValue(id) and FT.fmtShort(FT.deValue(id)))
   tk.stats:SetText(table.concat(lines, "\n"))
   local sp, ts = FT.scanPrice(id)
-  tk.note:SetText(sp and ("Your scan " .. FT.fmtAge(ts) .. ": " .. FT.fmtShort(sp)) or "")
+  tk.note:SetText(sp and ("Your AH scan " .. FT.fmtAge(ts) .. ": " .. FT.fmtShort(sp)) or "")
   tk.pin:Select(FT.watching(id))
   tk.search:SetShown((AuctionHouseFrame and AuctionHouseFrame:IsShown()) or (AuctionFrame and AuctionFrame:IsShown()) or false)
   tk:Show()

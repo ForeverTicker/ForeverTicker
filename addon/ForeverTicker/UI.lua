@@ -77,6 +77,8 @@ local settings
 function FT.buildSettings(f)
   if settings then return settings end
   local scanBtn = FT.ui.button(f, "Scan AH now", 120, 22, FT.startScan)
+  scanBtn.tip = "Live prices in your tooltips. With sharing on, your scan also helps ForeverTicker's realm prices "
+    .. "stay closer to live. Craft costs and profits use the realm prices from the app."
   scanBtn:SetPoint("TOPRIGHT", -24, 0)
 
   local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")

@@ -204,6 +204,17 @@ local function tile(parent, title, x, y, w, h)
   return t
 end
 
+-- a top tile: a big headline and a short explanation under it
+local function statTile(parent, title, x, y, w, h)
+  local t = tile(parent, title, x, y, w, h)
+  t.big = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  t.big:SetPoint("TOPLEFT", 10, -24)
+  t.big:SetJustifyH("LEFT")
+  t.body:ClearAllPoints()
+  t.body:SetPoint("TOPLEFT", 10, -46)
+  return t
+end
+
 -- Items listed well under their usual price right now, that actually sell
 function FT.belowUsual(limit)
   local d = FT.data()
@@ -211,7 +222,7 @@ function FT.belowUsual(limit)
   local F, out = FT.FIELD, {}
   for id, row in pairs(d.items) do
     local m, mn, pd = row[F.market], row[F.min], row[F.perDay]
-    if m and mn and pd and pd >= 2 and m >= 2000 and mn <= m * 0.85 then
+    if m and mn and pd and pd >= 2 and m >= 2000 and mn <= m * 0.85 and FT.hasRealName(id) then
       out[#out + 1] = { id = id, min = mn, market = m, off = 1 - mn / m, score = (m - mn) * math.min(pd, 50) }
     end
   end
@@ -220,7 +231,7 @@ function FT.belowUsual(limit)
   return out
 end
 
--- The week's real movers: traded items, not vendor junk
+-- The week's real movers: traded items worth something, not recipes, books or junk
 function FT.movers(limit)
   local d = FT.data()
   if not d or not d.hist then return {}, {} end
@@ -228,9 +239,10 @@ function FT.movers(limit)
   for id in pairs(d.hist) do
     local row = d.items[id]
     local pd, m = row and row[FT.FIELD.perDay], row and row[FT.FIELD.market]
-    if pd and pd >= 3 and m and m >= 5000 then
+    local classID = FT.itemClass(id)
+    if pd and pd >= 3 and m and m >= 5000 and classID ~= 9 and FT.hasRealName(id) then
       local h = FT.history(id)
-      if h and h.change and math.abs(h.change) >= 0.08 and math.abs(h.change) <= 3 then
+      if h and h.change and math.abs(h.change) >= 0.08 and h.change <= 1.5 and h.change >= -0.6 then
         local e = { id = id, change = h.change, hist = h }
         if h.change > 0 then up[#up + 1] = e else down[#down + 1] = e end
       end
@@ -243,19 +255,34 @@ function FT.movers(limit)
   return up, down
 end
 
+-- Suggestions while the watchlist is empty: what your professions make that sells best
+local function suggestions(n)
+  local out, seen = {}, {}
+  for _, p in ipairs(FT.myProfessions()) do
+    for _, b in ipairs(FT.bestRecipes(p.name, { known = FT.knownCount(p.name) > 0, limit = 6, skipCooldown = true })) do
+      if b.r.out and b.profit and b.profit > 0 and not seen[b.r.out] and FT.history(b.r.out) then
+        seen[b.r.out] = true
+        out[#out + 1] = { id = b.r.out, suggested = true }
+        if #out >= n then return out end
+      end
+    end
+  end
+  return out
+end
+
 -- rows of "icon name ... value" with an optional mini chart, clickable to open the ticker
 local function tileRows(t, n, withSpark)
   t.rows = {}
   for i = 1, n do
     local r = CreateFrame("Button", nil, t)
     r:SetHeight(18)
-    r:SetPoint("TOPLEFT", 8, -24 - (i - 1) * 19)
+    r:SetPoint("TOPLEFT", 8, -26 - (i - 1) * 19)
     r:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    r.r = FT.ui.text(r, "text", "small"); r.r:SetPoint("RIGHT", -2, 0); r.r:SetJustifyH("RIGHT"); r.r:SetWidth(96)
     r.l = FT.ui.text(r, "text", "small"); r.l:SetPoint("LEFT", 2, 0); r.l:SetWordWrap(false)
-    r.r = FT.ui.text(r, "text", "small"); r.r:SetPoint("RIGHT", -2, 0); r.r:SetJustifyH("RIGHT")
     if withSpark then
       r.spark = FT.ui.chart(r, 54, 14, false)
-      r.spark:SetPoint("RIGHT", -64, 0)
+      r.spark:SetPoint("RIGHT", r.r, "LEFT", -6, 0)
       r.l:SetPoint("RIGHT", r.spark, "LEFT", -6, 0)
     else
       r.l:SetPoint("RIGHT", r.r, "LEFT", -6, 0)
@@ -275,30 +302,56 @@ local function fillRows(t, items, fn)
   end
 end
 
+-- one profession: name and skill, a skill bar, then best profit and next skill-up
+local function profRow(t, i, w)
+  local r = CreateFrame("Frame", nil, t)
+  r:SetSize(w - 20, 44)
+  r:SetPoint("TOPLEFT", 10, -26 - (i - 1) * 46)
+  r.name = FT.ui.text(r, "text", "small"); r.name:SetPoint("TOPLEFT", 0, 0)
+  r.best = FT.ui.text(r, "text", "small"); r.best:SetPoint("TOPRIGHT", 0, 0); r.best:SetJustifyH("RIGHT")
+  r.best:SetWidth(w - 150); r.best:SetWordWrap(false)
+  local bg = r:CreateTexture(nil, "BACKGROUND")
+  bg:SetTexture("Interface\\Buttons\\WHITE8x8")
+  bg:SetPoint("TOPLEFT", 0, -16); bg:SetSize(w - 20, 4)
+  r.bg = bg
+  local bar = r:CreateTexture(nil, "ARTWORK")
+  bar:SetTexture("Interface\\Buttons\\WHITE8x8")
+  bar:SetPoint("TOPLEFT", 0, -16); bar:SetSize(1, 4)
+  r.bar = bar
+  r.next = FT.ui.text(r, "muted", "small"); r.next:SetPoint("TOPLEFT", 0, -24)
+  r.next:SetWidth(w - 20); r.next:SetWordWrap(false)
+  r:Hide()
+  return r
+end
+
 FT.addPage("home", "Home", "Interface\\Icons\\INV_Misc_Coin_01", function(f)
   local w3 = math.floor((CW - 24) / 3)
-  f.bags = tile(f, "Your bags", 0, 0, w3, 74)
-  f.prices = tile(f, "Prices", w3 + 8, 0, w3, 74)
-  f.floor = tile(f, "The Floor", (w3 + 8) * 2, 0, w3, 74)
+  f.bags = statTile(f, "Your bags", 0, 0, w3, 84)
+  f.prices = statTile(f, "Realm prices", w3 + 8, 0, w3, 84)
+  f.scan = statTile(f, "Your AH scan", (w3 + 8) * 2, 0, w3, 84)
+  f.scan:EnableMouse(true)
+  f.scan:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Your AH scan", 1, 0.82, 0)
+    GameTooltip:AddLine("Scanning at the Auction House gives you live prices in your own tooltips.", 1, 1, 1, true)
+    GameTooltip:AddLine("Craft costs, profits, charts and this page use ForeverTicker's realm prices, which the app "
+      .. "brings in every 10 minutes from Blizzard's auction data.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("With sharing on, your scan is also sent to ForeverTicker (anonymously). The more players share, "
+      .. "the closer the realm prices get to live between Blizzard's hourly snapshots.", 0.6, 0.85, 0.6, true)
+    GameTooltip:Show()
+  end)
+  f.scan:SetScript("OnLeave", function() GameTooltip:Hide() end)
   local w2 = math.floor((CW - 16) / 2)
-  f.watch = tile(f, "Your watchlist", 0, -82, w2, 156)
+  f.watch = tile(f, "Your watchlist", 0, -92, w2, 150)
   tileRows(f.watch, 6, true)
-  f.profs = tile(f, "Your professions", w2 + 8, -82, w2, 156)
-  f.profs.bars = {}
-  for i = 1, 3 do
-    local sb = CreateFrame("StatusBar", nil, f.profs)
-    sb:SetSize(w2 - 20, 4)
-    sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
-    sb:SetMinMaxValues(0, 300)
-    sb:Hide()
-    f.profs.bars[i] = sb
-  end
-  f.deals = tile(f, "Below usual price right now", 0, -246, w2, 128)
+  f.profs = tile(f, "Your professions", w2 + 8, -92, w2, 150)
+  f.profs.rows = { profRow(f.profs, 1, w2), profRow(f.profs, 2, w2), profRow(f.profs, 3, w2) }
+  f.deals = tile(f, "Below usual price right now", 0, -250, w2, 128)
   tileRows(f.deals, 5, false)
-  f.movers = tile(f, "Movers this week", w2 + 8, -246, w2, 128)
+  f.movers = tile(f, "Movers this week", w2 + 8, -250, w2, 128)
   tileRows(f.movers, 5, true)
-  f.tips = para(f, "muted", CW - 20, 0, -384)
-  f.tips:SetText("Alt-click any item for its 7-day chart.  -  The bar follows you to the AH, profession windows, vendors and the mailbox.")
+  f.tips = para(f, "muted", CW - 20, 0, -388)
+  f.tips:SetText("Click any item here, or Alt-click one anywhere, for its 7-day chart.  -  Hover a tile for what it means.")
 end, function(f)
   local db = ForeverTickerDB
   local th = FT.theme()
@@ -308,51 +361,60 @@ end, function(f)
     local p = FT.marketPrice(it.id)
     if p then total = total + p * (it.count or 1) * (1 - FT.AH_CUT); n = n + 1 end
   end
-  f.bags.body:SetText(FT.fmtShort(total) .. "\n" .. hx("muted") .. n .. " items worth selling on the AH|r")
-  -- prices
+  f.bags.big:SetText(FT.fmtShort(total))
+  f.bags.body:SetText(hx("muted") .. n .. " items you could sell on the AH,\nafter the 5% cut|r")
+  -- realm prices
   local d, upd = FT.data(), FT.updated()
+  if d then
+    local old = time() - upd > FT.STALE_S
+    f.prices.big:SetText((old and hx("bad") or hx("good")) .. FT.fmtAge(upd) .. "|r")
+    f.prices.body:SetText(hx("muted") .. (old and "Old: is the ForeverTicker app running?" or "From Blizzard every 10 min. Craft costs,\nprofits and charts use these.") .. "|r")
+  else
+    f.prices.big:SetText(hx("bad") .. "None yet|r")
+    f.prices.body:SetText(hx("muted") .. "Free app or price file:\nforeverticker.com|r")
+  end
+  -- your scan
   local ls = db.localScan or {}
-  f.prices.body:SetText(d and ((time() - upd > FT.STALE_S and hx("bad") or hx("good")) .. FT.fmtAge(upd) .. "|r  " .. (d.realm or "")
-    .. "\n" .. hx("muted") .. "Your scan: " .. ((ls.ts or 0) > 0 and FT.fmtAge(ls.ts) or "none yet") .. "|r")
-    or (hx("bad") .. "No prices yet|r\n" .. hx("muted") .. "Free app or price file: foreverticker.com|r"))
-  -- floor
   local q = 0
   for _, k in ipairs({ "trades", "disenchants", "skills", "recipes", "trainers", "vendors", "vendorSales" }) do q = q + #((db.floor or {})[k] or {}) end
-  f.floor.body:SetText(FT.sharing() and (hx("good") .. "Sharing anonymously|r\n" .. hx("muted") .. q .. " entries waiting for the app|r")
-    or (hx("muted") .. "Off: nothing leaves your PC|r"))
-  -- watchlist
+  f.scan.big:SetText((ls.ts or 0) > 0 and FT.fmtAge(ls.ts) or (hx("muted") .. "Not yet|r"))
+  f.scan.body:SetText(hx("muted") .. "Live prices in your tooltips. " .. (FT.sharing()
+    and (hx("good") .. "Shared|r" .. hx("muted") .. " with the Floor" .. (q > 0 and (" (" .. q .. " waiting for the app)") or "") .. ".")
+    or "Sharing off.") .. "|r")
+  -- watchlist (suggestions while it's empty)
   local w = {}
   for _, id in ipairs(db.ui.watch or {}) do w[#w + 1] = { id = id } end
+  local sug = #w == 0
+  if sug then w = suggestions(5) end
+  f.watch.title:SetText(sug and "Suggested for you" or "Your watchlist")
   f.watch.body:SetText(#w == 0 and (hx("muted") .. "Alt-click any item and press Watch to follow its price here.|r") or "")
   fillRows(f.watch, w, function(r, it)
     local h = FT.history(it.id)
-    local now = FT.currentPrice(it.id)
+    local now = FT.marketPrice(it.id)
     r.l:SetText(FT.itemLabel(it.id, 14))
     r.spark:SetHistory(h)
     r.r:SetText((now and FT.fmtShort(now) or "--") .. (h and (" " .. FT.fmtChange(h.change, 0)) or ""))
   end)
-  -- professions with a progress bar
+  -- professions
   local mine = FT.myProfessions()
-  local lines = {}
-  for i, bar in ipairs(f.profs.bars) do bar:Hide() end
-  if #mine == 0 then lines[1] = hx("muted") .. "Open your profession windows once to see your skill, next skill-up and best crafts.|r" end
-  for i, p in ipairs(mine) do
-    if i > 3 then break end
-    local nxt = FT.nextSkillUp(p.name)
-    local best = FT.bestRecipes(p.name, { known = FT.knownCount(p.name) > 0, limit = 1, skipCooldown = true })[1]
-    lines[#lines + 1] = hx("text") .. p.name .. "|r " .. hx("muted") .. p.rank .. "/" .. (p.max > 0 and p.max or 300) .. "|r"
-      .. (best and best.profit and best.profit > 0 and ("   " .. hx("good") .. "+" .. FT.fmtShort(best.profit) .. "|r " .. hx("muted") .. FT.recipeName(best.r) .. "|r") or "")
-    lines[#lines + 1] = nxt and ("   next: " .. FT.SKILL_HEX[nxt.color] .. FT.recipeName(nxt.r) .. "|r " .. hx("muted") .. FT.fmtShort(nxt.per) .. "|r") or " "
-    local bar = f.profs.bars[i]
-    bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", 10, -26 - (i - 1) * 42 - 30)
-    bar:SetMinMaxValues(0, p.max > 0 and p.max or 300)
-    bar:SetValue(p.rank)
-    bar:SetStatusBarColor(th.accent[1], th.accent[2], th.accent[3], 0.9)
-    bar:Show()
+  f.profs.body:SetText(#mine == 0 and (hx("muted") .. "Open your profession windows once to see your skill, next skill-up and best crafts here.|r") or "")
+  for i, r in ipairs(f.profs.rows) do
+    local p = mine[i]
+    if not p then r:Hide() else
+      local max = p.max > 0 and p.max or 300
+      r.name:SetText(hx("text") .. p.name .. "|r  " .. hx("muted") .. p.rank .. "/" .. max .. "|r")
+      local best = FT.bestRecipes(p.name, { known = FT.knownCount(p.name) > 0, limit = 1, skipCooldown = true })[1]
+      r.best:SetText(best and best.profit and best.profit > 0
+        and (hx("muted") .. "best: |r" .. FT.recipeName(best.r) .. " " .. hx("good") .. "+" .. FT.fmtShort(best.profit) .. "|r") or "")
+      r.bg:SetColorTexture(th.line[1], th.line[2], th.line[3], 0.8)
+      r.bar:SetColorTexture(th.accent[1], th.accent[2], th.accent[3], 1)
+      r.bar:SetWidth(math.max(1, (r.bg:GetWidth() or 200) * math.min(1, p.rank / max)))
+      local nxt = FT.nextSkillUp(p.name)
+      r.next:SetText(nxt and ("next skill-up: " .. FT.SKILL_HEX[nxt.color] .. FT.recipeName(nxt.r) .. "|r " .. FT.fmtShort(nxt.per))
+        or (FT.knownCount(p.name) == 0 and ("open your " .. p.name .. " window to load your recipes") or ""))
+      r:Show()
+    end
   end
-  f.profs.body:SetSpacing(6)
-  f.profs.body:SetText(table.concat(lines, "\n"))
   -- below usual
   local deals = FT.belowUsual(5)
   f.deals.body:SetText(#deals == 0 and (hx("muted") .. "Nothing well under its usual price right now.|r") or "")
@@ -399,7 +461,7 @@ local function priceDetail(id)
   add("Disenchant value", de and g(de))
   add("Vendor pays", FT.vendorPrice(id) and g(FT.vendorPrice(id)))
   local sp, ts = FT.scanPrice(id)
-  add("Your scan", sp and (g(sp) .. "  " .. FT.fmtAge(ts)))
+  add("Your AH scan", sp and (g(sp) .. "  " .. FT.fmtAge(ts) .. hx("muted") .. "  (your tooltips)|r"))
   add("You have", FT.have(id) > 0 and tostring(FT.have(id)) or nil)
   if #lines == 2 then lines[#lines + 1] = hx("muted") .. "No prices for this item on your realm yet.|r" end
   return table.concat(lines, "\n")

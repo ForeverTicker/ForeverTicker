@@ -54,8 +54,11 @@ for _, k in ipairs({ "home", "prices", "crafting", "consumes", "disenchant", "fl
 end
 -- home text mentions your profession and the next skill-up
 FT.showPage("home")
-local home = clean(FT._pages.home.frame.profs.body:GetText())
-assert(home:find("Alchemy 80/150") and home:find("next: Healing Potion"), home)
+local prow = FT._pages.home.frame.profs.rows[1]
+assert(prow:IsShown() and clean(prow.name:GetText()) == "Alchemy  80/150", clean(prow.name:GetText()))
+assert(clean(prow.next:GetText()):find("next skill%-up: Healing Potion"), clean(prow.next:GetText()))
+assert(clean(prow.best:GetText()):find("best: Healing Potion %+15s"), clean(prow.best:GetText()))
+assert(clean(FT._pages.home.frame.prices.big:GetText()) == "30m ago", "realm prices tile")
 
 -- prices search by name, from Data.lua names
 FT.showPage("prices")
@@ -110,11 +113,12 @@ end
 -- the 7-day ticker
 local h = FT.history(13468)
 assert(h and h.n == 28 and h.sold == 301, "history decoded")
-assert(math.abs(h.change - 0.1446) < 0.002, "Black Lotus up about 14.5%: " .. tostring(h.change))
+assert(h.change > 0.12 and h.change < 0.15, "Black Lotus up about 13% day to day: " .. tostring(h.change))
 assert(FT.history(9001) == nil, "no history for an untraded item")
 FT.openTicker(13468)
 assert(ForeverTickerTicker:IsShown(), "ticker opens")
-assert(clean(ForeverTickerTicker.change:GetText()):find("^%+14%.%d%%"), clean(ForeverTickerTicker.change:GetText()))
+assert(clean(ForeverTickerTicker.change:GetText()):find("^%+1[23]%.%d%%"), clean(ForeverTickerTicker.change:GetText()))
+assert(clean(ForeverTickerTicker.range:GetText()):find("7%-day high 114g   low 100g"), clean(ForeverTickerTicker.range:GetText()))
 -- Alt-click any item opens it
 ForeverTickerTicker:Hide()
 ALT = true; HandleModifiedItemClick("item:1"); ALT = false

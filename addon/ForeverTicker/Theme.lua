@@ -167,9 +167,25 @@ function FT.ui.list(parent, rowH, buildRow, fill)
 end
 
 -- Item icon (14px) + name as text, from the item cache or Data.lua names
+-- An item's icon without needing the item cache (GetItemInfoInstant)
+function FT.itemIcon(id)
+  local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if fn then
+    local ok, _, _, _, _, icon = pcall(fn, tonumber(id))
+    if ok and icon then return icon end
+  end
+  return select(10, FT.itemInfo(id))
+end
+
+-- A real item name (not a placeholder for items Blizzard hasn't named)
+function FT.hasRealName(id)
+  local n = FT.itemName(id)
+  return n ~= nil and not n:find("^%(") and not n:find("^item %d")
+end
+
 function FT.itemLabel(id, size)
   local name = FT.itemName(id)
-  local icon = select(10, FT.itemInfo(id))
+  local icon = FT.itemIcon(id)
   local tex = icon and string.format("|T%s:%d:%d:0:0|t ", tostring(icon), size or 14, size or 14) or ""
   return tex .. (name or ("item " .. tostring(id)))
 end

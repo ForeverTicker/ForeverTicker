@@ -62,7 +62,7 @@ local function render(title, lines)
       r.l:SetText(ln[1] or "")
       r.r:SetText(ln[2] or "")
       if ln.button then
-        r.btn:SetLabel(ln.button[1]); r.btn:SetScript("OnClick", ln.button[2]); r.btn:Show(); r.r:Hide()
+        r.btn:SetLabel(ln.button[1]); r.btn:SetScript("OnClick", ln.button[2]); r.btn.tip = ln.tip; r.btn:Show(); r.r:Hide()
       else
         r.btn:Hide(); r.r:Show()
       end
@@ -84,7 +84,9 @@ local function ahLines()
   local db, lines = ForeverTickerDB, {}
   local ls = db.localScan or {}
   lines[#lines + 1] = { "Your scan: " .. ((ls.ts or 0) > 0 and FT.fmtAge(ls.ts) or "none yet"), nil,
-    button = { FT.scanning and "..." or "Scan", function() FT.startScan() end } }
+    button = { FT.scanning and "..." or "Scan", function() FT.startScan() end },
+    tip = "Scan for live prices in your own tooltips. With sharing on, it also helps ForeverTicker's realm prices stay "
+      .. "closer to live for everyone. Craft costs and profits use the realm prices." }
   local need = {}
   for _, it in ipairs(FT.consumesNeeds()) do if it.need > 0 then need[#need + 1] = it end end
   if #need > 0 then
