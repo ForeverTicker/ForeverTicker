@@ -4,8 +4,8 @@ local _, FT = ...
 
 -- Tooltip lines in display order. shift = only while Shift is held (when "keep tooltips short" is on).
 FT.LINES = {
-  { key = "market",   label = "Market",          on = true,  shift = false, note = "ForeverTicker's market value for this realm (Blizzard AH data, every 10 minutes)." },
-  { key = "live",     label = "Live",            on = true,  shift = false, note = "From the Floor: players' own AH scans, newer than Blizzard's last snapshot (typical and cheapest listing)." },
+  { key = "market",   label = "Market (Blizzard)", on = true, shift = false, note = "ForeverTicker's market value for this realm, from Blizzard's own auction data (published about hourly)." },
+  { key = "live",     label = "Player scans",    on = true,  shift = false, note = "What players saw at the Auction House since Blizzard's last snapshot (shared through the Floor): the typical listing, and how many players' scans back it." },
   { key = "avg7",     label = "7-day avg",       on = true,  shift = false, note = "Average price over the last 7 days, and how today compares." },
   { key = "craft",    label = "Craft cost",      on = true,  shift = false, note = "Cheapest way to craft it with materials at today's prices (vendor goods at vendor price)." },
   { key = "de",       label = "Disenchant",      on = true,  shift = false, note = "Average value of what disenchanting gives, after the AH cut." },
@@ -22,12 +22,15 @@ FT.LINES = {
 local SHIFT_ONLY = {}
 for _, l in ipairs(FT.LINES) do SHIFT_ONLY[l.key] = l.shift end
 
+-- On/off is the player's (saved); the label always comes from FT.LINES, so renames reach everyone
 function FT.lineCfg(key)
   local db = ForeverTickerDB
   local c = db and db.lines and db.lines[key]
-  if c then return c end
   for _, l in ipairs(FT.LINES) do
-    if l.key == key then return { enabled = l.on, label = l.label } end
+    if l.key == key then
+      if c then return { enabled = c.enabled, label = l.label } end
+      return { enabled = l.on, label = l.label }
+    end
   end
   return { enabled = false, label = key }
 end

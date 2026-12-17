@@ -20,7 +20,7 @@ When it is on, the companion uploads these, and only these:
 
 | What | Exactly what is sent | Why, and what we do with it |
 |---|---|---|
-| AH prices you scan | Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time | **Live prices** between Blizzard's hourly snapshots: shown as "live" on the site and in the addon until Blizzard's next snapshot replaces them. Every scan is checked against Blizzard's data first, and big price moves need two players' scans to agree. Averages, trends and craft costs stay on Blizzard's data. |
+| AH prices you scan | Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time | Newer prices between Blizzard's hourly snapshots: labelled **Player scans** on the site and in the addon until Blizzard's next snapshot replaces them. Every scan is checked against Blizzard's data first, and big price moves need two players' scans to agree. Averages, trends and craft costs stay on Blizzard's data. |
 | Your AH buys, sales and posts | Buy / sell / post, item ID, quantity, price per unit, total, 5% AH cut, amount received, time | Real sale prices and the "sold per day" sell rate: profit after the AH cut, slow-seller warnings, and how many crafts the leveling guide expects you can resell. |
 | Items you sell to vendors | Item ID, quantity, vendor sell price per unit, time | The **vendor rate**: units of each item vendored per day on a realm, next to the AH sell rate. Shows supply leaving the game, which items aren't worth posting, and confirms WoW Forever vendor prices. |
 | Disenchant results | Disenchanted item ID, materials received and quantities, time | Real WoW Forever disenchant odds, replacing the Classic stand-in odds. |

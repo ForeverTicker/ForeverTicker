@@ -97,7 +97,7 @@ ForeverTicker is in **public beta**, built in the open. We believe in being upfr
 
 #### In Active Testing (Feedback & Bug Reports Welcome)
 - **Live-Priced Profession Leveling:** the cheapest route to max skill from current Auction House prices rather than a fixed guide. Still hunting recipe-rank, vendor-item and skill-up bracket edge cases.
-- **The Floor (opt-in sharing), live prices:** players' own full Auction House scans show "live" prices newer than Blizzard's hourly snapshot, on the site, in tooltips and the price chart. Layered on top of Blizzard's data, never instead: averages, trends and craft costs stay on Blizzard's. Every scan is checked against Blizzard's data before it counts, big price moves need two players' scans to agree, and each scan is graded against Blizzard's next snapshot (the running score is public at `/api/floor/stats`).
+- **The Floor (opt-in sharing), live prices:** players' own full Auction House scans show prices newer than Blizzard's hourly snapshot, labelled "Player scans", on the site, in tooltips and the price chart (Blizzard's numbers are labelled "Market (Blizzard)"). Layered on top of Blizzard's data, never instead: averages, trends and craft costs stay on Blizzard's. Every scan is checked against Blizzard's data before it counts, big price moves need two players' scans to agree, and each scan is graded against Blizzard's next snapshot (the running score is public at `/api/floor/stats`).
 - **Craft-vs-buy trees** for multi-step recipes, in the web terminal and the addon.
 
 #### Planned Roadmap (Built Around What WoW Players Actually Ask For)

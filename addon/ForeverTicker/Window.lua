@@ -385,7 +385,7 @@ end, function(f)
     f.prices.big:SetText(hx(fr.colour) .. fr.text .. "|r")
     local nl = FT.liveCount()
     f.prices.body:SetText((fr.reload and hx("gold") or hx("muted")) .. fr.hint .. "|r" .. hx("muted")
-      .. (nl > 0 and (". " .. hx("accent") .. nl .. " live|r" .. hx("muted") .. " from the Floor") or "")
+      .. (nl > 0 and (". " .. hx("accent") .. "+" .. nl .. "|r" .. hx("muted") .. " newer from player scans") or "")
       .. ".\nCraft costs, profits and charts use these.|r")
   else
     f.prices.big:SetText(hx("bad") .. "None yet|r")
@@ -467,9 +467,9 @@ local function priceDetail(id)
     lines[#lines + 1] = hx("good") .. "Cheapest listing is " .. math.floor((1 - mn / mk) * 100 + 0.5) .. "% under its usual price|r"
   end
   local function add(label, val) if val then lines[#lines + 1] = hx("muted") .. label .. "|r  " .. val end end
-  add("Market value", n(row, "market") and g(n(row, "market")))
+  add("Market (Blizzard)", n(row, "market") and g(n(row, "market")))
   local lv = FT.live(id)
-  add("Live (the Floor)", lv and (g(lv.p5) .. hx("muted") .. "  cheapest " .. g(lv.min) .. ", " .. FT.fmtAge(lv.at)
+  add("Player scans", lv and (g(lv.p5) .. hx("muted") .. "  cheapest " .. g(lv.min) .. ", " .. FT.fmtAge(lv.at)
     .. (lv.installs > 1 and (", " .. lv.installs .. " players") or "") .. "|r"))
   add("Cheapest listing", n(row, "min") and g(n(row, "min")))
   add("Typical listing", n(row, "p5") and g(n(row, "p5")))

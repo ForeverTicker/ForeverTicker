@@ -65,7 +65,7 @@ FT.showPage("prices")
 local pf = FT._pages.prices.frame
 pf.box:SetText("lotus"); pf.box:GetScript("OnTextChanged")(pf.box)
 assert(pf.list.rows[1] and pf.list.rows[1]:IsShown() and pf.list.rows[1].id == 13468, "search finds Black Lotus")
-assert(clean(pf.detail:GetText()):find("Market value  115g"), clean(pf.detail:GetText()))
+assert(clean(pf.detail:GetText()):find("Market %(Blizzard%)  115g"), clean(pf.detail:GetText()))
 
 -- raid kit: adds the healer kit, counts what you have
 COUNTS[13444] = 5
@@ -183,7 +183,7 @@ assert(cp == 1050000 and newer, "right-now price prefers live over the market va
 assert(FT.marketPrice(13468) == 1150000, "market value stays Blizzard's")
 GameTooltip:SetHyperlink("item:13468")
 local tipText = table.concat(GameTooltip.lines, "\n")
-assert(clean(tipText):find("Live") and clean(tipText):find("2 players"), clean(tipText))
+assert(clean(tipText):find("Player scans") and clean(tipText):find("2 players") and clean(tipText):find("Market %(Blizzard%)"), clean(tipText))
 ForeverTickerLive.house = house + 1
 assert(FT.live(13468) == nil, "another realm's live prices are ignored")
 ForeverTickerLive = { format = 1, house = house, base = 0, items = { [13468] = { 1, 2, 3, NOW - 100 * 60, 1 } } }

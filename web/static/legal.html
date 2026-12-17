@@ -19,6 +19,7 @@
     <div class="nav">
       <a href="#disclaimers">1. Disclaimers &amp; Attribution</a>
       <a href="#privacy">2. Privacy Policy</a>
+      <a href="#prices">How prices work</a>
       <a href="#floor">3. The Floor (sharing)</a>
       <a href="#terms">4. Terms of Service</a>
     </div>
@@ -66,6 +67,16 @@
       </p>
     </section>
 
+    <section id="prices">
+      <h2>How Prices Work</h2>
+      <p>Every price on ForeverTicker comes from one of two places, and the site and addon always say which.</p>
+      <ul>
+        <li><strong>Blizzard's auction data</strong> (labelled <em>Market (Blizzard)</em> in the addon): Blizzard publishes every WoW: Forever auction house about once an hour. ForeverTicker checks every 10 minutes and works out market values, 7-day averages, trends, sales per day and every craft cost from it. This is the foundation, and the only thing averages, trends and craft costs are built from.</li>
+        <li><strong>Player scans</strong> (the Floor): players who turn on sharing send their own full Auction House scans. Between Blizzard's hourly snapshots these show what the cheapest and typical listing is <em>right now</em>, labelled <em>Player scans</em> with how old they are and how many players' scans back them. When Blizzard's next snapshot arrives it replaces them.</li>
+      </ul>
+      <p>A player scan only counts if it is a <strong>full</strong> scan that <strong>agrees with Blizzard's data</strong> on the items that didn't move. A price more than 50% away from Blizzard's needs <strong>two different players'</strong> scans to agree. Every scan is then graded against Blizzard's next snapshot, and a player's scans count for less if they turn out wrong. Player scans are never used for averages, trends or craft costs.</p>
+    </section>
+
     <section id="floor">
       <h2>3. The Floor: What Sharing Sends</h2>
       <p>
@@ -75,7 +86,7 @@
         <table>
           <thead><tr><th>What</th><th>Exactly what is sent</th><th>Why, and what we do with it</th></tr></thead>
           <tbody>
-          <tr><td>AH prices you scan</td><td>Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time</td><td><strong>Live prices</strong> between Blizzard's hourly snapshots: shown as "live" on the site and in the addon until Blizzard's next snapshot replaces them. Every scan is checked against Blizzard's data first, and big price moves need two players' scans to agree. Averages, trends and craft costs stay on Blizzard's data.</td></tr>
+          <tr><td>AH prices you scan</td><td>Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time</td><td>Newer prices between Blizzard's hourly snapshots: labelled <strong>Player scans</strong> on the site and in the addon until Blizzard's next snapshot replaces them. Every scan is checked against Blizzard's data first, and big price moves need two players' scans to agree. Averages, trends and craft costs stay on Blizzard's data.</td></tr>
           <tr><td>Your AH buys, sales and posts</td><td>Buy / sell / post, item ID, quantity, price per unit, total, 5% AH cut, amount received, time</td><td>Real sale prices and the "sold per day" sell rate: profit after the AH cut, slow-seller warnings, and how many crafts the leveling guide expects you can resell.</td></tr>
           <tr><td>Items you sell to vendors</td><td>Item ID, quantity, vendor sell price per unit, time</td><td>The <strong>vendor rate</strong>: units of each item vendored per day on a realm, next to the AH sell rate. Shows supply leaving the game, which items aren't worth posting, and confirms WoW Forever vendor prices.</td></tr>
           <tr><td>Disenchant results</td><td>Disenchanted item ID, materials received and quantities, time</td><td>Real WoW Forever disenchant odds, replacing the Classic stand-in odds.</td></tr>
