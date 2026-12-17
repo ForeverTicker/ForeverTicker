@@ -89,3 +89,20 @@ the output runs on any Windows 10/11 PC with nothing to install).
   `Interface\AddOns\ForeverTicker\`, and only reads WoW: Forever's `_forever_` WTF folder.
 - Self-update and addon updates need a GitHub release with a signed `SHA256SUMS.txt`; the release key is
   stamped into `ReleaseVerifier.PublicModulusHex` by the release build. Until then both stay off.
+
+
+## The ForeverTicker window and bar (2.1)
+
+- `Theme.lua`: four colour themes (Midnight, Ember, Grove, Parchment) and the shared widgets (panel, text, button,
+  check, edit box, scrolling list). Everything built with them re-colours when the theme changes.
+- `Chars.lua`: per character (saved, never uploaded): professions and skill (skill list + profession windows),
+  recipes known (marked whenever a profession window is open, sharing or not), raid kit. Recipe maths for the
+  window and the bar: cost per item, profit after the AH cut, skill-up colour at your skill, next skill-up.
+- `Window.lua`: `/ft` or the minimap button. Sidebar: Home, Prices (search by name from Data.lua `names`),
+  Crafting (your professions' recipes by profit, coloured by skill-up), Raid Consumes (kits, want / have / need,
+  buy vs craft), Disenchant (your bags: disenchant, sell or vendor), The Floor, Settings. A welcome page on first open.
+- `Bar.lua`: follows what you're doing: AH (scan, raid shopping list with Search buttons, what to post),
+  profession window (next skill-up and what you're missing, best profit you know), vendor (what it sells that you
+  need, grey items), mailbox (sold / came back). Modes: when useful (default), always, hidden.
+- Data.lua gained optional `names`, `profs` and `recipes` (web/addondata.py); older addons ignore them.
+- Tested by `tests/lua/scenario_window.lua`.

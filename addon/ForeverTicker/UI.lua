@@ -1,5 +1,5 @@
--- ForeverTicker Floor: windows. The one-time sharing question, settings (/ft),
--- the Auction House tab or button, and the minimap button.
+-- ForeverTicker Floor: the one-time sharing question, the settings page of the
+-- ForeverTicker window, the Auction House tab or button, and the minimap button.
 local _, FT = ...
 
 local function darkFrame(f, w, h, title)
@@ -72,40 +72,31 @@ function FT.showSharingPrompt()
   -- Closing with X or Escape decides nothing; it asks again next login.
 end
 
--- Settings (/ft) ----------------------------------------------------------------------
+-- Settings: a page of the ForeverTicker window (Window.lua) --------------------------------
 local settings
-function FT.buildSettings()
+function FT.buildSettings(f)
   if settings then return settings end
-  local f = CreateFrame("Frame", "ForeverTickerSettingsFrame", UIParent, "BackdropTemplate")
-  f:SetFrameStrata("DIALOG")
-  darkFrame(f, 600, 480, "Settings")
-  f:Hide()
-  tinsert(UISpecialFrames, "ForeverTickerSettingsFrame")
-
-  local scanBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  scanBtn:SetSize(120, 22)
-  scanBtn:SetPoint("TOPRIGHT", -14, -36)
-  scanBtn:SetText("Scan AH now")
-  scanBtn:SetScript("OnClick", FT.startScan)
+  local scanBtn = FT.ui.button(f, "Scan AH now", 120, 22, FT.startScan)
+  scanBtn:SetPoint("TOPRIGHT", -24, 0)
 
   local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 14, -66)
-  scroll:SetPoint("BOTTOMRIGHT", -30, 14)
+  scroll:SetPoint("TOPLEFT", 0, -28)
+  scroll:SetPoint("BOTTOMRIGHT", -24, 0)
   local child = CreateFrame("Frame", nil, scroll)
-  child:SetSize(545, 1000)
+  child:SetSize(560, 1000)
   scroll:SetScrollChild(child)
 
   local y = -2
-  local status = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local status = FT.ui.text(child, "text", "small")
   status:SetPoint("TOPLEFT", 4, y)
   status:SetWidth(530)
   status:SetJustifyH("LEFT")
   y = y - 80
 
   local function section(title)
-    local h = child:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local h = FT.ui.text(child, "gold", "normal")
     h:SetPoint("TOPLEFT", 2, y)
-    h:SetText("|cfff59e0b" .. title .. "|r")
+    h:SetText(title)
     y = y - 22
   end
   local function check(x, text, get, set)
@@ -113,14 +104,14 @@ function FT.buildSettings()
     cb:SetPoint("TOPLEFT", x, y)
     cb:SetSize(20, 20)
     cb:SetChecked(get())
-    local fs = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fs = FT.ui.text(child, "text", "small")
     fs:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     fs:SetText(text)
     cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
     return cb
   end
   local function note(x, w, text, h)
-    local fs = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fs = FT.ui.text(child, "text", "small")
     fs:SetPoint("TOPLEFT", x, y)
     fs:SetWidth(w)
     fs:SetJustifyH("LEFT")
@@ -129,6 +120,41 @@ function FT.buildSettings()
   end
 
   local db = ForeverTickerDB
+  section("Look and feel")
+  local themeBtns = {}
+  for i, th in ipairs(FT.THEMES) do
+    local b = FT.ui.button(child, th.label, 100, 22, function()
+      db.ui.theme = th.key; FT.applyTheme()
+      for _, x in ipairs(themeBtns) do x:Select(x.key == db.ui.theme) end
+    end)
+    b.key = th.key
+    b:Select(FT.theme().key == th.key)
+    b:SetPoint("TOPLEFT", (i - 1) * 106, y)
+    themeBtns[#themeBtns + 1] = b
+  end
+  y = y - 30
+  note(4, 160, "The ForeverTicker bar:", 0)
+  local barBtns = {}
+  for i, m in ipairs({ { "useful", "When useful" }, { "always", "Always" }, { "hidden", "Hidden" } }) do
+    local b = FT.ui.button(child, m[2], 100, 22, function()
+      db.ui.bar = m[1]
+      for _, x in ipairs(barBtns) do x:Select(x.mode == db.ui.bar) end
+      if FT.updateBar then FT.updateBar() end
+    end)
+    b.mode = m[1]
+    b:Select(db.ui.bar == m[1])
+    b:SetPoint("TOPLEFT", 160 + (i - 1) * 106, y + 4)
+    barBtns[#barBtns + 1] = b
+  end
+  y = y - 26
+  local resetPos = FT.ui.button(child, "Reset window positions", 180, 22, function()
+    db.ui.winPos, db.ui.barPos = nil, nil
+    if ForeverTickerWindow then ForeverTickerWindow:ClearAllPoints(); ForeverTickerWindow:SetPoint("CENTER") end
+    if FT.resetBar then FT.resetBar() end
+  end)
+  resetPos:SetPoint("TOPLEFT", 0, y)
+  y = y - 36
+
   section("The Floor (optional, anonymous)")
   local shareCb = check(0, "Share anonymous market and game data (one switch for everything)", FT.sharing, function(v)
     FT.setSharing(v)
@@ -163,7 +189,7 @@ function FT.buildSettings()
     db.lines[l.key] = db.lines[l.key] or { enabled = l.on, label = l.label }
     local cb = check(0, "|cffe2e8f0" .. l.label .. "|r", function() return db.lines[l.key].enabled end,
       function(v) db.lines[l.key].enabled = v end)
-    local n = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local n = FT.ui.text(child, "text", "small")
     n:SetPoint("TOPLEFT", 150, y - 3)
     n:SetWidth(385)
     n:SetJustifyH("LEFT")
@@ -171,16 +197,13 @@ function FT.buildSettings()
     boxes[#boxes + 1] = { def = l, cb = cb }
     y = y - 26
   end
-  local reset = CreateFrame("Button", nil, child, "UIPanelButtonTemplate")
-  reset:SetSize(200, 22)
-  reset:SetPoint("TOPLEFT", 0, y - 4)
-  reset:SetText("Reset tooltip lines")
-  reset:SetScript("OnClick", function()
+  local reset = FT.ui.button(child, "Reset tooltip lines", 200, 22, function()
     for _, b in ipairs(boxes) do
       db.lines[b.def.key] = { enabled = b.def.on, label = b.def.label }
       b.cb:SetChecked(b.def.on)
     end
   end)
+  reset:SetPoint("TOPLEFT", 0, y - 4)
   y = y - 36
   child:SetHeight(-y + 10)
 
@@ -213,9 +236,7 @@ function FT.buildSettings()
 end
 
 function FT.toggleSettings(show)
-  local f = FT.buildSettings()
-  FT.RefreshUI()
-  if show or not f:IsShown() then f:Show() else f:Hide() end
+  if show then FT.openWindow("settings") else FT.toggleWindow("settings") end
 end
 
 -- Auction House: a tab on the modern AH, a button on the classic one --------------------
@@ -242,7 +263,7 @@ function FT.attachAuctionHouse()
     local ok, tab = pcall(CreateFrame, "Button", "AuctionHouseFrameTab" .. idx, AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
     if not ok or not tab then tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "UIPanelButtonTemplate"); tab:SetSize(110, 24) end
     tab:SetText("ForeverTicker")
-    tab:SetScript("OnClick", function() FT.toggleSettings(); positionTab() end)
+    tab:SetScript("OnClick", function() FT.toggleWindow(); positionTab() end)
     ahTab = tab
     AuctionHouseFrame:HookScript("OnShow", function() FT.ahOpen = true; C_Timer.After(0, positionTab) end)
     AuctionHouseFrame:HookScript("OnHide", function() FT.ahOpen = false; if ahTab then ahTab:Hide() end end)
@@ -253,7 +274,7 @@ function FT.attachAuctionHouse()
     b:SetSize(120, 22)
     b:SetPoint("TOPRIGHT", AuctionFrame, "TOPRIGHT", -34, -14)
     b:SetText("ForeverTicker")
-    b:SetScript("OnClick", function() FT.toggleSettings() end)
+    b:SetScript("OnClick", function() FT.toggleWindow() end)
     FT._classicAHButton = b
   end
 end
@@ -291,7 +312,7 @@ function FT.buildMinimapButton()
     place()
   end)
   btn:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then FT.startScan() else FT.toggleSettings() end
+    if button == "RightButton" then FT.startScan() else FT.toggleWindow() end
   end)
   btn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -302,7 +323,7 @@ function FT.buildMinimapButton()
       old and 1 or 0.3, old and 0.75 or 0.85, old and 0.2 or 1)
     GameTooltip:AddDoubleLine("Your AH scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("|cff94a3b8Left-click: settings and status|r")
+    GameTooltip:AddLine("|cff94a3b8Left-click: open ForeverTicker|r")
     GameTooltip:AddLine("|cff94a3b8Right-click: scan the open AH|r")
     GameTooltip:AddLine("|cff94a3b8Drag: move this button|r")
     GameTooltip:Show()

@@ -21,6 +21,9 @@ FT.DEFAULTS = {
   localScan = { ts = 0, items = {} },
   floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {}, recipes = {} },
   gdSeen = {},
+  -- the ForeverTicker window and bar (addon 2.1)
+  ui = { theme = "midnight", bar = "useful", welcomed = false, hideCd = false, barCollapsed = false },
+  chars = {},              -- per character: professions, recipes known, raid kit (stays on your PC)
 }
 
 function FT.copyDefaults(dst, src)
@@ -51,6 +54,7 @@ function FT.setSharing(on)
     db.floor.scanAt = db.localScan.ts
   end
   if FT.RefreshUI then FT.RefreshUI() end
+  if FT.refreshWindow then pcall(FT.refreshWindow) end
 end
 
 function FT.print(msg, color)

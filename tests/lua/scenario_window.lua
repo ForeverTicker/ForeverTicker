@@ -1,0 +1,102 @@
+-- The ForeverTicker window and bar (addon 2.1): pages build and fill, recipes and
+-- professions come from Data.lua and your own profession windows, the raid kit counts
+-- what you have, the bar follows the AH / profession window / vendor.
+local FT = loadAddon(ADDON_DIR)
+fire("ADDON_LOADED", "ForeverTicker")
+SKILLS = { { "Alchemy", 80, 150 }, { "Herbalism", 120, 150 } }
+fire("PLAYER_LOGIN"); runTimers()
+local db = ForeverTickerDB
+assert(db.ui and db.ui.theme == "midnight" and db.ui.bar == "useful", "ui defaults")
+
+-- Data.lua extras
+local d = FT.data()
+assert(d.names[13468] == "Black Lotus", "names in Data.lua")
+local rs = FT.recipes()
+assert(#rs == 3, "3 recipes, got " .. #rs)
+local hp
+for _, r in ipairs(rs) do if r.id == 2337 then hp = r end end
+assert(hp.prof == "Alchemy" and hp.out == 4 and hp.mats[1][1] == 1 and hp.mats[1][2] == 2, "recipe decoded")
+assert(FT.skillColor(hp, 80) == "yellow" and FT.skillColor(hp, 60) == "orange" and FT.skillColor(hp, 120) == "gray")
+local per, net, profit = FT.recipeMath(hp)
+assert(per == 358 and net == 1900 and profit == 1542, "profit: " .. tostring(profit))
+
+-- professions read from the skill list; Herbalism has no recipes and isn't a crafting profession we track
+FT.readProfessions()
+assert(FT.char().profs.Alchemy.rank == 80, "Alchemy 80")
+assert(FT.char().profs.Herbalism == nil, "gathering skills aren't professions here")
+
+-- opening the profession window marks recipes known (sharing off: still recorded locally, nothing queued)
+assert(not FT.sharing())
+function GetTradeSkillLine() return "Alchemy", 80, 150 end
+function GetNumTradeSkills() return 1 end
+function GetTradeSkillInfo(i) return "Healing Potion", "medium" end
+function GetTradeSkillItemLink(i) return "item:4" end
+fire("TRADE_SKILL_SHOW"); runTimers(); runTimers()
+assert(FT.knows("Alchemy", 2337), "Healing Potion known by output item")
+assert(#db.floor.skills == 0, "nothing queued while sharing is off")
+local nxt = FT.nextSkillUp("Alchemy")
+assert(nxt and nxt.r.id == 2337 and nxt.color == "yellow", "next skill-up")
+fire("TRADE_SKILL_CLOSE"); runTimers()
+local best = FT.bestRecipes("Alchemy", { known = true })
+assert(#best == 1 and best[1].profit == 1542, "best known recipe")
+
+-- the window: every page builds and refreshes
+FT.openWindow()
+assert(ForeverTickerWindow:IsShown(), "window open")
+assert(FT._pages.welcome.frame and FT._pages.welcome.frame:IsShown(), "first open shows the welcome page")
+for _, k in ipairs({ "home", "prices", "crafting", "consumes", "disenchant", "floor", "settings" }) do
+  FT.showPage(k)
+  assert(FT._pages[k].frame:IsShown(), k .. " shown")
+  assert(not FT._pages.welcome.frame:IsShown(), "welcome hidden on " .. k)
+end
+-- home text mentions your profession and the next skill-up
+FT.showPage("home")
+local home = clean(FT._pages.home.frame.profs:GetText())
+assert(home:find("Alchemy  80/150") and home:find("Next skill%-up: Healing Potion"), home)
+
+-- prices search by name, from Data.lua names
+FT.showPage("prices")
+local pf = FT._pages.prices.frame
+pf.box:SetText("lotus"); pf.box:GetScript("OnTextChanged")(pf.box)
+assert(pf.list.rows[1] and pf.list.rows[1]:IsShown() and pf.list.rows[1].id == 13468, "search finds Black Lotus")
+assert(clean(pf.detail:GetText()):find("Market value  115g"), clean(pf.detail:GetText()))
+
+-- raid kit: adds the healer kit, counts what you have
+COUNTS[13444] = 5
+FT.showPage("consumes")
+local healer = FT.KITS[4][2]
+for _, it in ipairs(healer) do FT.char().consumes[#FT.char().consumes + 1] = { it[1], it[2] } end
+local needs = FT.consumesNeeds()
+local mana
+for _, n in ipairs(needs) do if n.id == 13444 then mana = n end end
+assert(mana.want == 8 and mana.have == 5 and mana.need == 3, "Major Mana Potion: want 8, have 5, need 3")
+FT.refreshWindow()
+
+-- disenchant check over your bags
+BAGS[0] = { { 9001, 1 }, { 1, 20 } }
+FT.showPage("disenchant")
+local dtext = clean(FT._pages.disenchant.frame.total:GetText())
+assert(dtext:find("^1 items"), dtext)
+
+-- the bar: hidden until useful, then follows the AH
+assert(not ForeverTickerBar:IsShown(), "bar hidden when nothing is open")
+fire("AUCTION_HOUSE_SHOW"); runTimers()
+assert(ForeverTickerBar:IsShown(), "bar at the AH")
+assert(clean(ForeverTickerBar.title:GetText()) == "Auction House", clean(ForeverTickerBar.title:GetText() or ""))
+fire("AUCTION_HOUSE_CLOSED"); runTimers()
+assert(not ForeverTickerBar:IsShown(), "bar hides after the AH")
+-- profession window
+fire("TRADE_SKILL_SHOW"); runTimers(); runTimers()
+assert(ForeverTickerBar:IsShown() and clean(ForeverTickerBar.title:GetText()) == "Alchemy", "bar in the profession window")
+fire("TRADE_SKILL_CLOSE"); runTimers()
+-- always mode keeps a summary up
+db.ui.bar = "always"; FT.updateBar()
+assert(ForeverTickerBar:IsShown() and clean(ForeverTickerBar.title:GetText()) == "ForeverTicker", "always: summary")
+-- themes apply without errors
+for _, th in ipairs(FT.THEMES) do db.ui.theme = th.key; FT.applyTheme() end
+-- /ft opens sections
+SlashCmdList.FOREVERTICKER("raid")
+assert(FT._pages.consumes.frame:IsShown(), "/ft raid")
+SlashCmdList.FOREVERTICKER("bar")
+assert(db.ui.bar == "hidden" and not ForeverTickerBar:IsShown(), "/ft bar hides it")
+io.write("WINDOW OK\n")

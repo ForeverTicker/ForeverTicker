@@ -98,3 +98,21 @@ end
 function fire(ev, ...) for _, f in ipairs(FRAMES) do if f._events[ev] and f._scripts.OnEvent then f._scripts.OnEvent(f, ev, ...) end end end
 function printed(pat) for _, p in ipairs(PRINTS) do if p:find(pat) then return true end end return false end
 function clean(p) return (p:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+-- Used by the window and the bar (addon 2.1)
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function UnitName() return "Gorty" end
+function GetRealmName() return "Forever" end
+COUNTS = {}
+function GetItemCount(id) return COUNTS[id] or 0 end
+SKILLS = {}
+function GetNumSkillLines() return #SKILLS end
+function GetSkillLineInfo(i) local s = SKILLS[i]; return s[1], false, nil, s[2], nil, nil, s[3] end
+BAGS = {}   -- [bag] = { {id, count}, ... }
+function GetContainerNumSlots(bag) return BAGS[bag] and #BAGS[bag] or 0 end
+function GetContainerItemInfo(bag, slot)
+  local it = BAGS[bag] and BAGS[bag][slot]
+  if not it then return nil end
+  return nil, it[2], nil, nil, nil, nil, "item:" .. it[1], nil, nil, it[1]
+end
+function GetCursorPosition() return 0, 0 end

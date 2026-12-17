@@ -703,16 +703,23 @@ def addon_data(house_id: int):
                     LEFT JOIN calc.item_trend it USING (house_id, item_id)
                     WHERE pl.house_id = %s""", (house_id,)):
                 items[r["item_id"]] = r
-            crafts = addondata.craft_costs(rows(conn, """
-                    SELECT r.output_item_id AS out, c.cost_c, c.mats FROM calc.craft c
-                    JOIN game.recipe r USING (recipe_id)
-                    WHERE c.house_id = %s AND r.output_item_id IS NOT NULL""", (house_id,)))
+            recipes = rows(conn, """
+                    SELECT c.recipe_id, r.output_item_id AS out, c.cost_c, c.mats, r.name, p.name AS profession,
+                           r.skill_learn, r.skill_yellow, r.skill_green, r.skill_gray
+                    FROM calc.craft c JOIN game.recipe r USING (recipe_id) JOIN game.profession p USING (profession_id)
+                    WHERE c.house_id = %s AND r.in_forever""", (house_id,))
+            crafts = addondata.craft_costs([r for r in recipes if r["out"]])
             for iid, (cost, farm) in crafts.items():
                 row = items.setdefault(iid, {})
                 row["craft_c"], row["farm"] = cost, farm
             updated = conn.execute("""SELECT max(ended_at) FROM ops.job_run
                                       WHERE job = 'price' AND status = 'ok'""").fetchone()[0]
-            return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json())
+            wanted = set(items) | {r["out"] for r in recipes if r["out"]} | \
+                {g["item_id"] for r in recipes for g in (r["mats"] or {}).get("reagents") or []}
+            names = {i: n for i, n in conn.execute(
+                "SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)", (list(wanted),))}
+            return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json(),
+                                   names=names, recipes=recipes)
         text = cached(("addon", house_id), engine_version(conn), build)
     return Response(text, media_type="text/plain; charset=utf-8",
                     headers={"Cache-Control": "public, max-age=300"})

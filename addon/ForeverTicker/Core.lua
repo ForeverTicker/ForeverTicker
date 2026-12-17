@@ -36,12 +36,15 @@ local function onLoaded()
   pcall(FT.installTradeLog)
   pcall(FT.installFloorLoggers)
   FT.buildMinimapButton()
+  pcall(FT.installBar)
   if AuctionHouseFrame or AuctionFrame then FT.attachAuctionHouse(); FT.installGuard() end
 end
 
 local function help()
   FT.print("commands:")
-  print("  |cff38bdf8/ft|r  settings and status")
+  print("  |cff38bdf8/ft|r  open ForeverTicker")
+  print("  |cff38bdf8/ft crafting|r, |cff38bdf8prices|r, |cff38bdf8raid|r, |cff38bdf8de|r, |cff38bdf8settings|r  open a section")
+  print("  |cff38bdf8/ft bar|r  show or hide the ForeverTicker bar")
   print("  |cff38bdf8/ft scan|r  scan the open Auction House")
   print("  |cff38bdf8/ft share on|r / |cff38bdf8off|r  anonymous sharing (the Floor)")
   print("  |cff38bdf8/ft salvager on|r / |cff38bdf8off|r  Arcane Salvager bonus in disenchant values")
@@ -69,9 +72,16 @@ SlashCmdList["FOREVERTICKER"] = function(msg)
     FT.print("Minimap button " .. (db.minimap.hidden and "hidden." or "shown."))
   elseif cmd == "help" or cmd == "?" then
     help()
+  elseif cmd == "bar" then
+    db.ui.bar = (db.ui.bar == "hidden") and "useful" or "hidden"
+    FT.updateBar()
+    FT.print("Bar " .. (db.ui.bar == "hidden" and "hidden." or "on (shows when useful)."))
   else
-    if cmd ~= "" then FT.print("Unknown command \"" .. cmd .. "\". Type /ft help.", "fbbf24") end
-    FT.toggleSettings(true)
+    local pagesBy = { crafting = "crafting", craft = "crafting", prices = "prices", price = "prices", raid = "consumes",
+      consumes = "consumes", de = "disenchant", disenchant = "disenchant", floor = "floor", settings = "settings",
+      config = "settings", home = "home" }
+    if cmd ~= "" and not pagesBy[cmd] then FT.print("Unknown command \"" .. cmd .. "\". Type /ft help.", "fbbf24") end
+    FT.openWindow(pagesBy[cmd])
   end
 end
 
@@ -88,7 +98,13 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     FT.attachAuctionHouse()
     FT.installGuard()
   elseif event == "PLAYER_LOGIN" then
+    pcall(FT.readProfessions)
     C_Timer.After(4, function() pcall(FT.showSharingPrompt) end)
+    if not ForeverTickerDB.ui.welcomed then
+      C_Timer.After(5, function()
+        FT.print("New: the ForeverTicker window. Type |cff38bdf8/ft|r or click the minimap button.", "e2e8f0")
+      end)
+    end
     if ForeverTickerDB.migratedFromV1 then
       ForeverTickerDB.migratedFromV1 = nil
       C_Timer.After(6, function()

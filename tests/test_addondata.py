@@ -48,3 +48,21 @@ def test_craft_costs_cheapest_repeatable_per_item():
 def test_lua_numbers():
     assert A.lua_num(None) == "nil" and A.lua_num(3.0) == "3" and A.lua_num(0.5) == "0.5"
     assert A.lua_num(float("nan")) == "nil" and A.lua_num(True) == "1"
+
+
+def test_names_and_recipes_blocks():
+    import datetime as _dt
+    recipes = [{"recipe_id": 7418, "out": None, "profession": "Enchanting", "cost_c": 500, "name": 'Enchant "Bracer"',
+                "mats": {"reagents": [{"item_id": 10940, "qty": 1}], "avg_yield": 1, "cooldown": True, "farm": True},
+                "skill_learn": 1, "skill_yellow": 70, "skill_green": 90, "skill_gray": 110},
+               {"recipe_id": 2337, "out": 4, "profession": "Alchemy", "cost_c": 358, "name": "x",
+                "mats": {"reagents": [{"item_id": 1, "qty": 2}], "avg_yield": 1.5},
+                "skill_learn": None, "skill_yellow": None, "skill_green": None, "skill_gray": None}]
+    text = A.build(110, "US", _dt.datetime(2026, 12, 17, tzinfo=_dt.timezone.utc), {}, D.table_json(),
+                           names={4: "Healing Potion"}, recipes=recipes)
+    assert '[4]="Healing Potion",' in text
+    assert 'profs = {"Alchemy","Enchanting"},' in text
+    assert '[2337]={4,1,358,1.5,0,0,0,0,0,{1,2}},' in text            # no output name, unknown skills = 0
+    assert '[7418]={0,2,500,1,1,70,90,110,3,{10940,1},"Enchant \\"Bracer\\""},' in text   # cooldown + farm flags
+    # older files without the extras still build
+    assert "recipes" not in A.build(110, "US", None, {}, D.table_json())

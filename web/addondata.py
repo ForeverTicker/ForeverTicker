@@ -11,7 +11,17 @@ Format 2 (the addon checks `format` and ignores files it doesn't understand):
       fields = { "market", "p5", "min", "qty", "region", "avg7", "perDay", "sellThrough", "craft", "farm" },
       items = { [itemId] = { <one value per field, nil when unknown> }, ... },
       de = { ahCut =, salvager =, reqOffset =, kinds = { armor = { {lo, hi, { {mat, prob, min, max}, ... }}, ... } } },
+      -- added in addon 2.1 (older addons ignore them):
+      names = { [itemId] = "Name", ... },          -- search in game without the item cache
+      profs = { "Alchemy", "Blacksmithing", ... },
+      recipes = { [recipeId] = { out|0, prof index, cost, yield, learn, yellow, green, gray, flags,
+                                 { mat, qty, mat, qty, ... }, "name" (only when out is 0) }, ... },
     }
+
+A recipe's cost is the engine's typical craft cost for one craft (all materials,
+its own choices); yield is the average made per craft; the skill numbers are
+where it turns yellow / green / gray (0 when not known); flags: 1 = cooldown,
+2 = leaves out soulbound materials to farm.
 
 Copper everywhere. `farm` = 1 when the craft cost leaves out soulbound materials
 the player has to farm. Nothing here comes from anywhere but ForeverTicker's own
@@ -85,7 +95,31 @@ def de_block(table: dict) -> str:
                int(table["req_offset"]), ",".join(kinds)))
 
 
-def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[int, dict], de_table: dict) -> str:
+def recipes_block(recipes: list[dict], profs: list[str]) -> list[str]:
+    """recipes: rows with recipe_id, out, profession, cost_c, mats (calc.craft), skill_* -> Lua lines."""
+    idx = {p: i + 1 for i, p in enumerate(profs)}
+    lines = ["  profs = {" + ",".join(lua_str(p) for p in profs) + "},", "  recipes = {"]
+    for r in sorted(recipes, key=lambda x: x["recipe_id"]):
+        m = r["mats"] or {}
+        flat = []
+        for g in m.get("reagents") or []:
+            if g.get("qty") and g.get("item_id"):
+                flat += [str(int(g["item_id"])), str(int(g["qty"]))]
+        flags = (1 if m.get("cooldown") else 0) | (2 if m.get("farm") else 0)
+        vals = [lua_num(r.get("out") or 0), str(idx[r["profession"]]), lua_num(r["cost_c"]),
+                lua_num(float(m.get("avg_yield") or 1)),
+                lua_num(r.get("skill_learn") or 0), lua_num(r.get("skill_yellow") or 0),
+                lua_num(r.get("skill_green") or 0), lua_num(r.get("skill_gray") or 0), str(flags),
+                "{" + ",".join(flat) + "}"]
+        if not r.get("out"):
+            vals.append(lua_str(r["name"]))
+        lines.append(f"    [{int(r['recipe_id'])}]={{{','.join(vals)}}},")
+    lines.append("  },")
+    return lines
+
+
+def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[int, dict], de_table: dict,
+          names: dict[int, str] | None = None, recipes: list[dict] | None = None) -> str:
     """The whole Data.lua text. `items`: {item_id: row dict with the item_row() keys}."""
     ts = int(updated.timestamp()) if updated else 0
     stamp = updated.strftime("%Y-%m-%d %H:%M UTC") if updated else "never"
@@ -103,6 +137,14 @@ def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[in
             lines.append(f"    [{int(iid)}]={row},")
     lines.append("  },")
     lines.append("  de = " + de_block(de_table) + ",")
+    if names:
+        lines.append("  names = {")
+        for iid in sorted(names):
+            lines.append(f"    [{int(iid)}]={lua_str(names[iid])},")
+        lines.append("  },")
+    if recipes:
+        profs = sorted({r["profession"] for r in recipes})
+        lines += recipes_block(recipes, profs)
     lines.append("}")
     return "\n".join(lines) + "\n"
 

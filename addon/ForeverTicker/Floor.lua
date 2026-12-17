@@ -223,7 +223,7 @@ local function reagentRow(found)
 end
 
 local function logRecipe(now, profName, rid, out, name, reag)
-  if not reag then return end
+  if not reag or not FT.sharing() then return end
   local key = {}
   for _, r in ipairs(reag) do key[#key + 1] = r[1] .. "x" .. r[2] end
   if changed("r:" .. profName .. ":" .. (rid ~= 0 and rid or name), table.concat(key, ",")) then
@@ -257,8 +257,17 @@ local function modernReagents(rid)
   return nil
 end
 
+-- Always read (your recipes and skill stay on your PC for the ForeverTicker window);
+-- rows are only queued for upload when sharing is on.
+local function myProfession(profName, skill)
+  if not profName or not skill or not FT.char then return end
+  local c = FT.char()
+  local prev = c.profs[profName]
+  c.profs[profName] = { rank = skill, max = prev and prev.max or skill }
+end
+
 local function readProfessionWindow()
-  if not FT.sharing() then return end
+  local share = FT.sharing()
   local now = time()
   if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo then
     local okP, prof = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
@@ -271,6 +280,7 @@ local function readProfessionWindow()
       end
     end
     if profName and skill and skill > 0 then
+      myProfession(profName, skill)
       local okIds, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
       for _, rid in ipairs((okIds and ids) or {}) do
         local okI, info = pcall(C_TradeSkillUI.GetRecipeInfo, rid)
@@ -281,10 +291,11 @@ local function readProfessionWindow()
             local okLk, lk = pcall(C_TradeSkillUI.GetRecipeItemLink, rid)
             if okLk then out = FT.itemIdFromLink(lk) or 0 end
           end
-          if color and color >= 0 and color <= 3 and changed("s:" .. profName .. ":" .. rid, skill .. ":" .. color) then
+          FT.noteKnown(profName, rid, out, info.name)
+          if share and color and color >= 0 and color <= 3 and changed("s:" .. profName .. ":" .. rid, skill .. ":" .. color) then
             add("skills", { now, clean(profName), skill, color, rid, out, clean(info.name) })
           end
-          logRecipe(now, profName, rid, out, info.name, modernReagents(rid))
+          if share then logRecipe(now, profName, rid, out, info.name, modernReagents(rid)) end
         end
       end
       return
@@ -296,6 +307,7 @@ local function readProfessionWindow()
     local okL, profName, skill = pcall(lineFn)
     skill = tonumber(skill)
     if not okL or not profName or profName == "UNKNOWN" or not skill or skill < 1 then return end
+    myProfession(profName, skill)
     local okN, n = pcall(numFn)
     for i = 1, (okN and tonumber(n)) or 0 do
       local okI, name, kind = pcall(infoFn, i)
@@ -306,10 +318,11 @@ local function readProfessionWindow()
           local okLk, lk = pcall(linkFn, i)
           if okLk then out = FT.itemIdFromLink(lk) or 0 end
         end
-        if changed("s:" .. profName .. ":" .. name, skill .. ":" .. color) then
+        FT.noteKnown(profName, 0, out ~= 0 and out or nil, name)
+        if share and changed("s:" .. profName .. ":" .. name, skill .. ":" .. color) then
           add("skills", { now, clean(profName), skill, color, 0, out, clean(name) })
         end
-        if nReagFn and reagInfoFn and reagLinkFn then
+        if share and nReagFn and reagInfoFn and reagLinkFn then
           local okR, nr = pcall(nReagFn, i)
           local list, bad = {}, false
           for j = 1, (okR and tonumber(nr)) or 0 do
@@ -460,6 +473,10 @@ function FT.installFloorLoggers()
     elseif event == "MERCHANT_CLOSED" then
       merchantOpen = false
     end
+    if event:find("^TRADE_SKILL") or event:find("^CRAFT") then
+      later("prof", function() pcall(readProfessionWindow) end)     -- your recipes, shared or not
+      return
+    end
     if not FT.sharing() then return end
     local ok = pcall(function()
       if event == "UNIT_SPELLCAST_SENT" then
@@ -479,8 +496,6 @@ function FT.installFloorLoggers()
         if a1 == "player" and isDisenchant(a3) then deTarget = nil end
       elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
         readDisenchantLoot()
-      elseif event:find("^TRADE_SKILL") or event:find("^CRAFT") then
-        later("prof", readProfessionWindow)
       elseif event:find("^TRAINER") then
         later("trainer", readTrainerWindow)
       elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then

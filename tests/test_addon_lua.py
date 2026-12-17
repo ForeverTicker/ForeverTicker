@@ -44,8 +44,25 @@ def fixture(path):
         16204: {"market_c": 1500}, 16203: {"market_c": 9000}, 14344: {"market_c": 30000},
     }
     updated = dt.datetime.fromtimestamp(NOW - 1800, dt.timezone.utc)
+    names = {13468: "Black Lotus", 4: "Healing Potion", 1: "Linen Cloth", 9001: "Green Bracers of the Owl",
+             2589: "Linen Cloth Scrap", 13444: "Major Mana Potion"}
+    recipes = [
+        # Healing Potion: 2 Linen Cloth, skill colours 55/75/95, sells for 20s -> profit
+        {"recipe_id": 2337, "out": 4, "profession": "Alchemy", "cost_c": 358, "name": "Healing Potion",
+         "mats": {"reagents": [{"item_id": 1, "qty": 2, "how": "buy", "unit_c": 100}], "avg_yield": 1},
+         "skill_learn": 55, "skill_yellow": 75, "skill_green": 95, "skill_gray": 115},
+        # Major Mana Potion: dear, no AH price for the output -> no profit shown
+        {"recipe_id": 17580, "out": 13444, "profession": "Alchemy", "cost_c": 18000, "name": "Major Mana Potion",
+         "mats": {"reagents": [{"item_id": 13468, "qty": 1, "how": "buy", "unit_c": 18000}], "avg_yield": 1},
+         "skill_learn": 295, "skill_yellow": 310, "skill_green": 320, "skill_gray": 330},
+        # an enchant: no output item, named
+        {"recipe_id": 7418, "out": None, "profession": "Enchanting", "cost_c": 500, "name": "Enchant Bracer - Minor Health",
+         "mats": {"reagents": [{"item_id": 1, "qty": 1, "how": "buy", "unit_c": 100}], "avg_yield": 1, "cooldown": False},
+         "skill_learn": 1, "skill_yellow": 70, "skill_green": 90, "skill_gray": 110},
+    ]
     with open(path, "w") as f:
-        f.write(addondata.build(110, "US PvP • Alliance", updated, items, disenchant.table_json()))
+        f.write(addondata.build(110, "US PvP • Alliance", updated, items, disenchant.table_json(),
+                                names=names, recipes=recipes))
 
 
 def run(scenario, tmp_path, with_data=True):
@@ -101,3 +118,9 @@ def test_flows_and_rows_pass_server_checks(tmp_path):
     for kind, got in parsed.items():
         assert len(got["rows"]) == got["sent"], (kind, got)    # nothing the addon records is refused
     assert {k for k in parsed} == {"trade", "disenchant", "skill", "trainer", "vendor", "vendor_sale", "recipe"}
+
+
+def test_window_and_bar(tmp_path):
+    p, _ = run("scenario_window.lua", tmp_path)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "WINDOW OK" in p.stdout, p.stdout + p.stderr
