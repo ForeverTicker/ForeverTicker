@@ -62,6 +62,15 @@ def test_saved_vars_to_upload(tmp_path):
     assert "second=none" in p.stdout, p.stdout          # watermarks stop re-sending
     assert "edges=ok" in p.stdout and "off=none" in p.stdout, p.stdout
 
+    # the app's Sent.lua tells the addon what's already uploaded: nothing waits, and sent rows are dropped
+    sent = (tmp_path / "Sent.lua").read_text()
+    assert sent.count("ForeverTickerSent = { at = 1800000000, scan = ") == 1, sent
+    check = tmp_path / "sent_check.lua"
+    check.write_text(f'SV_FILE = "{sv}"\nSENT_FILE = "{tmp_path / "Sent.lua"}"\nADDON_DIR = "{t.ADDON}"\n'
+                     + open(os.path.join(orig, "wowmock.lua")).read() + "\n" + open(os.path.join(orig, "scenario_sent.lua")).read())
+    r = subprocess.run([t.LUA, str(check)], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and "SENT OK" in r.stdout, r.stdout + r.stderr
+
     body = (tmp_path / "first.json").read_bytes()
     up = floor.check_envelope(body)
     assert up["house"] == 110 and up["addon"] == "2.0.0-test"

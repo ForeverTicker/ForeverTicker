@@ -376,11 +376,12 @@ end, function(f)
   end
   -- your scan
   local ls = db.localScan or {}
-  local q = 0
-  for _, k in ipairs({ "trades", "disenchants", "skills", "recipes", "trainers", "vendors", "vendorSales" }) do q = q + #((db.floor or {})[k] or {}) end
+  local q = FT.floorQueued()
+  local sent = FT.floorSent()
   f.scan.big:SetText((ls.ts or 0) > 0 and FT.fmtAge(ls.ts) or (hx("muted") .. "Not yet|r"))
   f.scan.body:SetText(hx("muted") .. "Live prices in your tooltips. " .. (FT.sharing()
-    and (hx("good") .. "Shared|r" .. hx("muted") .. " with the Floor" .. (q > 0 and (", " .. q .. " to upload") or "") .. ".")
+    and (hx("good") .. "Shared|r" .. hx("muted") .. " with the Floor" .. ((q > 0 and (", " .. q .. " waiting for the app"))
+      or (sent and (", all sent " .. FT.fmtAge(sent.at))) or "") .. ".")
     or "Sharing off.") .. "|r")
   -- watchlist (suggestions while it's empty)
   local w = {}
@@ -832,14 +833,16 @@ FT.addPage("floor", "The Floor", "Interface\\Icons\\INV_Misc_Note_01", function(
   f.status = para(f, "text", CW - 20, 0, -150)
 end, function(f)
   f.cb:Refresh()
-  local q = ForeverTickerDB.floor or {}
-  local parts = {}
-  for _, k in ipairs({ "trades", "disenchants", "skills", "recipes", "trainers", "vendors", "vendorSales" }) do
-    parts[#parts + 1] = k .. " " .. #(q[k] or {})
+  local q, sent = FT.floorQueued(), FT.floorSent()
+  local line
+  if q > 0 then
+    line = q .. " entries waiting for the app. It sends them a few seconds after you /reload or log out."
+  else
+    line = hx("good") .. "Everything you've shared is uploaded.|r"
   end
-  f.status:SetText(FT.sharing()
-    and ("Waiting for the app to upload: " .. table.concat(parts, ", ") .. "\nThe app uploads a few seconds after you /reload or log out.")
-    or (hx("muted") .. "Sharing is off: nothing leaves your PC.|r"))
+  if sent then line = line .. "\n" .. hx("muted") .. "Last upload check by the app: " .. FT.fmtAge(sent.at) .. "|r"
+  else line = line .. "\n" .. hx("muted") .. "Update the ForeverTicker app to see what it has already sent.|r" end
+  f.status:SetText(FT.sharing() and line or (hx("muted") .. "Sharing is off: nothing leaves your PC.|r"))
 end)
 
 -- ---------------------------------------------------------------------------

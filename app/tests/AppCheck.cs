@@ -14,6 +14,7 @@ static class AppCheck {
         File.WriteAllText(Path.Combine(args[1], "first.json"), first.Json);
         var second = FloorUpload.Build(db, 110, "8d1f5a2e-4c3b-4f8a-9e2d-1b7c6a5f4e3d", "2.0.0-test", first.After);
         Console.WriteLine("second=" + (second.Json == null ? "none" : "sent") + " note=" + second.Note);
+        File.WriteAllText(Path.Combine(args[1], "Sent.lua"), FloorUpload.SentLua(first.After, 1800000000));
         // parser edge cases
         var t = SavedVars.Parse("-- c\nX = { 1, \"a\\\"b\\n\", -2.5, 1e3, 0x10, true, nil, { [\"k\"] = false }, n = 7, [5.5] = 1 }", "X");
         var arr = t.Array();

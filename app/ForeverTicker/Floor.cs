@@ -99,6 +99,16 @@ namespace ForeverTickerFloor {
             return up;
         }
 
+        // ForeverTicker_Data\Sent.lua: the newest row time already uploaded, per list, so the
+        // addon can say what's still waiting and drop what the server already has. Only
+        // timestamps: nothing about the player.
+        public static string SentLua(Watermarks w, long now) {
+            var sb = new StringBuilder("-- Written by the ForeverTicker app: the newest entry already shared, per list.\r\n");
+            sb.Append("ForeverTickerSent = { at = ").Append(now);
+            foreach (string k in Watermarks.Lists) sb.Append(", ").Append(k).Append(" = ").Append(w.Get(k));
+            return sb.Append(" }\r\n").ToString();
+        }
+
         // A row (and nested lists, for disenchant materials) as JSON
         static string Value(object v) {
             if (v == null) return "null";

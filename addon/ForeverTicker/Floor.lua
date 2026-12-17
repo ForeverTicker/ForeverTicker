@@ -18,23 +18,42 @@ local function add(key, row)
   if FT.RefreshUI then FT.RefreshUI() end
 end
 
--- Drop rows the server would refuse anyway (too old) on login
+local LISTS = { "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales", "recipes" }
+
+-- What the app has already uploaded: ForeverTicker_Data\Sent.lua, the newest row time per list
+-- (app 2.3+). Nil with an older app, when every row still counts as waiting.
+function FT.floorSent()
+  local s = ForeverTickerSent
+  if type(s) ~= "table" or type(s.at) ~= "number" then return nil end
+  return s
+end
+
+-- Drop rows the app already uploaded, and rows the server would refuse anyway (too old), on login
 function FT.pruneFloor()
   local cutoff = time() - MAX_AGE
-  for _, key in ipairs({ "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales", "recipes" }) do
-    local list, keep = queue(key), {}
+  local sent = FT.floorSent() or {}
+  for _, key in ipairs(LISTS) do
+    local list, keep, mark = queue(key), {}, tonumber(sent[key]) or 0
     for _, r in ipairs(list) do
-      if type(r) == "table" and (tonumber(r[1]) or 0) >= cutoff then keep[#keep + 1] = r end
+      local at = type(r) == "table" and tonumber(r[1]) or 0
+      if at >= cutoff and at > mark then keep[#keep + 1] = r end
     end
     ForeverTickerDB.floor[key] = keep
   end
 end
 
+-- Rows still waiting for the app (all of them, with an app that doesn't say what it sent)
 function FT.floorQueued()
+  local sent = FT.floorSent() or {}
   local n = 0
-  for _, key in ipairs({ "trades", "disenchants", "skills", "trainers", "vendors", "vendorSales", "recipes" }) do
-    n = n + #queue(key)
+  for _, key in ipairs(LISTS) do
+    local mark = tonumber(sent[key]) or 0
+    for _, r in ipairs(queue(key)) do
+      if type(r) == "table" and (tonumber(r[1]) or 0) > mark then n = n + 1 end
+    end
   end
+  local f = ForeverTickerDB.floor
+  if FT.sharing() and (tonumber(f.scanAt) or 0) > (tonumber(sent.scan) or 0) then n = n + 1 end
   return n
 end
 

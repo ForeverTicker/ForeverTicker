@@ -130,3 +130,20 @@ def test_window_and_bar(tmp_path):
     p, _ = run("scenario_window.lua", tmp_path)
     assert p.returncode == 0, p.stdout + p.stderr
     assert "WINDOW OK" in p.stdout, p.stdout + p.stderr
+
+
+@pytest.mark.parametrize("condition", ["full", "nodata", "nocache", "bare", "odd"])
+def test_stress_every_page_event_and_button(tmp_path, condition):
+    """No Lua error anywhere: every page, /ft command, event, theme, click and frame script,
+    with no price file, an empty item cache, a price file without extras, or odd skills."""
+    orig = LUA_DIR
+    scen = tmp_path / "scen"
+    shutil.copytree(orig, scen)
+    (scen / "scenario_stress.lua").write_text(f'CONDITION = "{condition}"\n' + (scen / "scenario_stress.lua").read_text())
+    globals()["LUA_DIR"] = str(scen)
+    try:
+        p, _ = run("scenario_stress.lua", tmp_path)
+    finally:
+        globals()["LUA_DIR"] = orig
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "STRESS OK " + condition in p.stdout, p.stdout + p.stderr

@@ -715,7 +715,7 @@ namespace ForeverTickerFloor {
                         try {
                             LuaTable db = sv == null ? null : SavedVars.ReadFile(sv, "ForeverTickerDB");
                             var up = FloorUpload.Build(db, house, installId, AppVersion, before);
-                            if (up.Json == null) shareNote = "  -  Floor: " + up.Note;
+                            if (up.Json == null) shareNote = up.Note == "nothing new to share" ? "  -  Floor: all shared" : "  -  Floor: " + up.Note;
                             else {
                                 SetStatus("Sharing " + up.Total + " Floor entries...", AccentCyan);
                                 Upload(up.Json);
@@ -753,6 +753,11 @@ namespace ForeverTickerFloor {
                     string dataDir = Path.Combine(addonsRoot, "ForeverTicker_Data");
                     Directory.CreateDirectory(dataDir);
                     WriteDataToc(addonDir, dataDir);
+                    try {
+                        string sentFile = Path.Combine(dataDir, "Sent.lua");
+                        Net.EnsureSafeAddonFile(sentFile);
+                        File.WriteAllText(sentFile, FloorUpload.SentLua(marks, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+                    } catch (Exception sx) { Log("sent marker: " + sx.Message); }
                     string dataFile = Path.Combine(dataDir, "Data.lua");
                     tmp = Path.Combine(dataDir, "Data.lua.tmp");
                     Net.EnsureAllowed(url);
@@ -794,7 +799,7 @@ namespace ForeverTickerFloor {
             } catch { }
             string toc = "## Interface: " + iface + "\r\n## Title: ForeverTicker Data\r\n"
                 + "## Notes: Prices for ForeverTicker, written by the ForeverTicker app. Don't delete: the app keeps it fresh.\r\n"
-                + "## Author: ForeverTicker\r\n## Version: 1\r\n\r\nData.lua\r\n";
+                + "## Author: ForeverTicker\r\n## Version: 1\r\n\r\nData.lua\r\nSent.lua\r\n";
             string path = Path.Combine(dataDir, "ForeverTicker_Data.toc");
             Net.EnsureSafeAddonFile(path);
             if (!File.Exists(path) || File.ReadAllText(path) != toc) File.WriteAllText(path, toc);
