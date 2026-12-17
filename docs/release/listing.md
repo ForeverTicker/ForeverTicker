@@ -13,6 +13,8 @@
 
 Prices for **your** WoW: Forever auction house, worked out every 10 minutes from Blizzard's own auction data. Free, no ads, no account, and nothing leaves your PC unless you choose to share.
 
+**Prices come from foreverticker.com:** install the free ForeverTicker app (Windows) or download your realm's price file there. See *Keeping prices fresh* below.
+
 ### In every tooltip
 - Market value, 7-day average and how fast it sells on your realm
 - Craft cost (typical, and right now from the cheapest listings)
