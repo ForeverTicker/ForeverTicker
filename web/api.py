@@ -12,6 +12,7 @@ import os
 import re
 import threading
 import time
+import datetime as dt
 from contextlib import contextmanager
 
 import psycopg
@@ -688,6 +689,35 @@ def consumes_calc(house_id: int, items: str = Query(..., max_length=800),
 # ---------------------------------------------------------------------------
 # ForeverTicker Floor: the addon's data file and the companion app's uploads
 # ---------------------------------------------------------------------------
+def _addon_history(conn, house_id: int, items: dict) -> tuple[dict, int]:
+    """The 7-day ticker for the most traded items: 28 six-hour points and 7 days of units sold."""
+    step = addondata.HIST_STEP_S
+    now = int(time.time()) // step * step
+    start = now - (addondata.HIST_POINTS - 1) * step
+    traded = sorted((i for i, r in items.items() if (r.get("sold_per_day") or 0) > 0),
+                    key=lambda i: -(items[i].get("sold_per_day") or 0))[:addondata.HIST_MAX]
+    if not traded:
+        return {}, start
+    points = {i: [None] * addondata.HIST_POINTS for i in traded}
+    for iid, slot, p5 in conn.execute("""
+            SELECT item_id, floor((extract(epoch FROM hour) - %s) / %s)::int AS slot, avg(p5_c)::bigint
+            FROM market.price_hourly
+            WHERE house_id = %s AND item_id = ANY(%s) AND hour >= to_timestamp(%s)
+            GROUP BY 1, 2""", (start, step, house_id, traded, start)):
+        if 0 <= slot < addondata.HIST_POINTS:
+            points[iid][slot] = p5
+    today = dt.datetime.now(dt.timezone.utc).date()
+    volumes = {i: [0] * 7 for i in traded}
+    for iid, day, q in conn.execute("""
+            SELECT item_id, day, sold_qty FROM market.sale_daily
+            WHERE house_id = %s AND item_id = ANY(%s) AND day > %s""",
+            (house_id, traded, today - dt.timedelta(days=7))):
+        idx = 6 - (today - day).days
+        if 0 <= idx < 7:
+            volumes[iid][idx] = q
+    return addondata.hist_rows(points, volumes), start
+
+
 @app.get("/api/addon/{house_id}.lua", include_in_schema=False)
 def addon_data(house_id: int):
     """Data.lua for one realm (web/addondata.py), rebuilt once per engine run."""
@@ -718,8 +748,9 @@ def addon_data(house_id: int):
                 {g["item_id"] for r in recipes for g in (r["mats"] or {}).get("reagents") or []}
             names = {i: n for i, n in conn.execute(
                 "SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)", (list(wanted),))}
+            hist, hist_start = _addon_history(conn, house_id, items)
             return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json(),
-                                   names=names, recipes=recipes)
+                                   names=names, recipes=recipes, hist=hist, hist_start=hist_start)
         text = cached(("addon", house_id), engine_version(conn), build)
     return Response(text, media_type="text/plain; charset=utf-8",
                     headers={"Cache-Control": "public, max-age=300"})

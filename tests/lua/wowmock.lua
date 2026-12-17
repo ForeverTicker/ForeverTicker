@@ -116,3 +116,8 @@ function GetContainerItemInfo(bag, slot)
   return nil, it[2], nil, nil, nil, nil, "item:" .. it[1], nil, nil, it[1]
 end
 function GetCursorPosition() return 0, 0 end
+ALT = false
+function IsAltKeyDown() return ALT end
+function IsControlKeyDown() return false end
+function HandleModifiedItemClick(link) return false end
+date = os.date

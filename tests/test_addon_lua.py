@@ -60,9 +60,13 @@ def fixture(path):
          "mats": {"reagents": [{"item_id": 1, "qty": 1, "how": "buy", "unit_c": 100}], "avg_yield": 1, "cooldown": False},
          "skill_learn": 1, "skill_yellow": 70, "skill_green": 90, "skill_gray": 110},
     ]
+    # 7-day history: Black Lotus rising from 100g to 115g, Linen Cloth flat
+    lotus = [1000000 + 5357 * i for i in range(28)]
+    hist = addondata.hist_rows({13468: lotus, 1: [100] * 28},
+                               {13468: [40, 41, 42, 43, 44, 45, 46], 1: [500] * 7})
     with open(path, "w") as f:
         f.write(addondata.build(110, "US PvP • Alliance", updated, items, disenchant.table_json(),
-                                names=names, recipes=recipes))
+                                names=names, recipes=recipes, hist=hist, hist_start=NOW - 27 * 21600))
 
 
 def run(scenario, tmp_path, with_data=True):

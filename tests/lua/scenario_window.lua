@@ -54,8 +54,8 @@ for _, k in ipairs({ "home", "prices", "crafting", "consumes", "disenchant", "fl
 end
 -- home text mentions your profession and the next skill-up
 FT.showPage("home")
-local home = clean(FT._pages.home.frame.profs:GetText())
-assert(home:find("Alchemy  80/150") and home:find("Next skill%-up: Healing Potion"), home)
+local home = clean(FT._pages.home.frame.profs.body:GetText())
+assert(home:find("Alchemy 80/150") and home:find("next: Healing Potion"), home)
 
 -- prices search by name, from Data.lua names
 FT.showPage("prices")
@@ -107,4 +107,27 @@ FT.showPage("crafting")
 for _, b in ipairs(FT._pages.crafting.frame.tabs) do
   if b:IsShown() then assert(not FT.GATHERING[b.label:GetText()], "no tab for " .. tostring(b.label:GetText())) end
 end
+-- the 7-day ticker
+local h = FT.history(13468)
+assert(h and h.n == 28 and h.sold == 301, "history decoded")
+assert(math.abs(h.change - 0.1446) < 0.002, "Black Lotus up about 14.5%: " .. tostring(h.change))
+assert(FT.history(9001) == nil, "no history for an untraded item")
+FT.openTicker(13468)
+assert(ForeverTickerTicker:IsShown(), "ticker opens")
+assert(clean(ForeverTickerTicker.change:GetText()):find("^%+14%.%d%%"), clean(ForeverTickerTicker.change:GetText()))
+-- Alt-click any item opens it
+ForeverTickerTicker:Hide()
+ALT = true; HandleModifiedItemClick("item:1"); ALT = false
+assert(ForeverTickerTicker:IsShown() and ForeverTickerTicker.id == 1, "alt-click opens the ticker")
+-- watchlist feeds Home and the bar
+assert(FT.toggleWatch(13468) == true and FT.watching(13468))
+db.ui.bar = "always"; FT.updateBar()
+FT.showPage("home")
+local wrow = FT._pages.home.frame.watch.rows[1]
+assert(wrow:IsShown() and wrow.id == 13468, "watchlist row on Home")
+assert(FT.toggleWatch(13468) == false and not FT.watching(13468))
+-- below usual price: Black Lotus min 106g vs market 115g is only 8% off -> not listed
+assert(#FT.belowUsual(5) == 0, "nothing far enough under its usual price")
+local up = FT.movers(3)
+assert(up[1] and up[1].id == 13468, "Black Lotus is this week's mover")
 io.write("WINDOW OK\n")

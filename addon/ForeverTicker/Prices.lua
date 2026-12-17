@@ -118,6 +118,19 @@ function FT.sellRateText(id)
   return string.format("%s |cffe2e8f0%s/day|r%s", speed, perDayTxt, rateTxt)
 end
 
+-- Short sell-speed tag for lists: "Fast 84/d"
+function FT.speedTag(id)
+  local row = FT.row(id)
+  local perDay, rate = num(row, "perDay"), num(row, "sellThrough")
+  if not perDay then return "" end
+  rate = rate or 0
+  local col, word
+  if perDay >= 5 and rate >= 0.25 then col, word = "|cff4ade80", "Fast"
+  elseif perDay < 0.5 or (rate > 0 and rate < 0.08) then col, word = "|cfff87171", "Slow"
+  else col, word = "|cfffbbf24", "Steady" end
+  return string.format("%s%s|r %s/d", col, word, perDay >= 10 and tostring(math.floor(perDay + 0.5)) or string.format("%.1f", perDay))
+end
+
 -- Loss Guard floor: never list below what a vendor pays, or below craft cost when
 -- the item normally sells for at least that much (nobody crafts Rugged Leather to sell).
 function FT.floorPrice(id)

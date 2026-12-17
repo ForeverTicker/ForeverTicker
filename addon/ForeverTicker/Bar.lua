@@ -46,6 +46,7 @@ local function getRow(i)
   r.btn:SetPoint("RIGHT", -2, 0)
   r:SetScript("OnEnter", function(self) if self.id then GameTooltip:SetOwner(self, "ANCHOR_LEFT"); pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id); GameTooltip:Show() end end)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  r:SetScript("OnClick", function(self) if self.id then FT.openTicker(self.id) end end)
   rows[i] = r
   return r
 end
@@ -199,6 +200,12 @@ local function idleLines()
     if i > 2 then break end
     local nxt = FT.nextSkillUp(p.name)
     if nxt then lines[#lines + 1] = { p.name .. ": " .. FT.SKILL_HEX[nxt.color] .. FT.recipeName(nxt.r) .. "|r", g(nxt.per) } end
+  end
+  for i, id in ipairs(ForeverTickerDB.ui.watch or {}) do
+    if i > 4 then break end
+    local h = FT.history(id)
+    local now = FT.currentPrice(id)
+    lines[#lines + 1] = { FT.itemLabel(id, 12), (now and g(now) or "--") .. (h and (" " .. FT.fmtChange(h.change, 0)) or ""), id = id }
   end
   local need = 0
   for _, it in ipairs(FT.consumesNeeds()) do if it.need > 0 then need = need + 1 end end

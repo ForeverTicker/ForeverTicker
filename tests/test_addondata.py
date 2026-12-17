@@ -66,3 +66,12 @@ def test_names_and_recipes_blocks():
     assert '[7418]={0,2,500,1,1,70,90,110,3,{10940,1},"Enchant \\"Bracer\\""},' in text   # cooldown + farm flags
     # older files without the extras still build
     assert "recipes" not in A.build(110, "US", None, {}, D.table_json())
+
+
+def test_hist_rows():
+    pts = [None] * 23 + [90, 100, 110, None, 100]
+    rows = A.hist_rows({5: pts, 6: [None] * 27 + [50]}, {5: [1, 2, 3, 4, 5, 6, 7]})
+    assert 6 not in rows                                     # too few points to chart
+    vals = rows[5].strip("{}").split(",")
+    assert vals[0] == "100" and len(vals) == 1 + 28 + 7
+    assert vals[24:29] == ["900", "1000", "1100", "0", "1000"] and vals[29:] == ["1", "2", "3", "4", "5", "6", "7"]

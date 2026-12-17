@@ -16,7 +16,14 @@ Format 2 (the addon checks `format` and ignores files it doesn't understand):
       profs = { "Alchemy", "Blacksmithing", ... },
       recipes = { [recipeId] = { out|0, prof index, cost, yield, learn, yellow, green, gray, flags,
                                  { mat, qty, mat, qty, ... }, "name" (only when out is 0) }, ... },
+      -- added in addon 2.2: the 7-day ticker
+      histStart = <unix>, histStep = 21600,         -- 28 points, 6 hours apart, oldest first
+      hist = { [itemId] = { base, p1, ..., p28, v1, ..., v7 }, ... },
     }
+
+hist: the typical listing price (5th percentile) per 6 hours as per-mille of base
+(1000 = base, 0 = no data that window), then units sold per day for the last 7 days,
+oldest first. Only the most traded items (HIST_MAX) to keep the file small.
 
 A recipe's cost is the engine's typical craft cost for one craft (all materials,
 its own choices); yield is the average made per craft; the skill numbers are
@@ -33,6 +40,7 @@ import datetime as dt
 import math
 
 FORMAT = 2
+HIST_POINTS, HIST_STEP_S, HIST_MAX = 28, 6 * 3600, 3000
 FIELDS = ("market", "p5", "min", "qty", "region", "avg7", "perDay", "sellThrough", "craft", "farm")
 
 
@@ -118,8 +126,26 @@ def recipes_block(recipes: list[dict], profs: list[str]) -> list[str]:
     return lines
 
 
+def hist_rows(points: dict[int, list], volumes: dict[int, list]) -> dict[int, str]:
+    """points {item: [28 prices or None]}, volumes {item: [7 units]} -> {item: Lua row}.
+    base = the latest known price; each point as per-mille of it."""
+    out = {}
+    for iid, ps in points.items():
+        known = [p for p in ps if p]
+        if len(known) < 4:
+            continue
+        base = int(known[-1])
+        if base <= 0:
+            continue
+        vals = [str(int(round(1000 * p / base))) if p else "0" for p in ps]
+        vols = [str(int(v or 0)) for v in (volumes.get(iid) or [0] * 7)]
+        out[iid] = "{" + ",".join([str(base)] + vals + vols) + "}"
+    return out
+
+
 def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[int, dict], de_table: dict,
-          names: dict[int, str] | None = None, recipes: list[dict] | None = None) -> str:
+          names: dict[int, str] | None = None, recipes: list[dict] | None = None,
+          hist: dict[int, str] | None = None, hist_start: int | None = None) -> str:
     """The whole Data.lua text. `items`: {item_id: row dict with the item_row() keys}."""
     ts = int(updated.timestamp()) if updated else 0
     stamp = updated.strftime("%Y-%m-%d %H:%M UTC") if updated else "never"
@@ -145,6 +171,12 @@ def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[in
     if recipes:
         profs = sorted({r["profession"] for r in recipes})
         lines += recipes_block(recipes, profs)
+    if hist and hist_start:
+        lines.append(f"  histStart = {int(hist_start)}, histStep = {HIST_STEP_S},")
+        lines.append("  hist = {")
+        for iid in sorted(hist):
+            lines.append(f"    [{int(iid)}]={hist[iid]},")
+        lines.append("  },")
     lines.append("}")
     return "\n".join(lines) + "\n"
 
