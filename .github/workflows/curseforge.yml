@@ -1,7 +1,8 @@
 name: Send the addon to CurseForge
 # When a ForeverTicker Floor release is PUBLISHED on GitHub, upload its addon zip to CurseForge.
-# Off until the repository variables CF_PROJECT_ID and CF_GAME_VERSIONS (comma-separated CurseForge
-# game version IDs for WoW: Forever) and the secret CF_API_TOKEN exist.
+# Off until the repository variables CF_PROJECT_ID and CF_GAME_VERSIONS (comma-separated WoW: Forever
+# game versions as CurseForge names them, like 1.60.2, or their numeric IDs) and the secret
+# CF_API_TOKEN exist.
 on:
   release:
     types: [published]
@@ -23,8 +24,14 @@ jobs:
         run: |
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p ForeverTickerFloor-Addon.zip
           kind=release; [[ "$TAG" == *-* ]] && kind=beta
-          meta="$(jq -n --arg n "$NOTES" --arg d "ForeverTicker Floor ${TAG#v}" --arg k "$kind" --arg v "$CF_GAME_VERSIONS" \
-            '{changelog: $n, changelogType: "markdown", displayName: $d, releaseType: $k,
-              gameVersions: ($v | split(",") | map(select(length > 0) | tonumber))}')"
+          # version names (1.60.2) -> CurseForge's IDs; a name that matches no version, or several, stops here
+          curl -sf -H "X-Api-Token: $CF_API_TOKEN" https://wow.curseforge.com/api/game/versions > versions.json
+          ids="$(jq -c --arg v "$CF_GAME_VERSIONS" '
+            [ $v | split(",") | .[] | gsub("^\\s+|\\s+$"; "") | select(length > 0) ] as $want
+            | [ $want[] as $w | if ($w | test("^[0-9]+$")) then ($w | tonumber)
+                else ([ .[] | select(.name == $w) | .id ] | if length == 1 then .[0] else error("CurseForge has \(length) game versions named \($w)") end) end ]' versions.json)"
+          echo "Game version IDs: $ids"
+          meta="$(jq -n --arg n "$NOTES" --arg d "ForeverTicker Floor ${TAG#v}" --arg k "$kind" --argjson v "$ids" \
+            '{changelog: $n, changelogType: "markdown", displayName: $d, releaseType: $k, gameVersions: $v}')"
           curl -sf -H "X-Api-Token: $CF_API_TOKEN" -F "metadata=$meta" -F "file=@ForeverTickerFloor-Addon.zip" \
             "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"
