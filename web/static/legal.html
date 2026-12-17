@@ -11,7 +11,7 @@
     <div class="top">
       <div>
         <a href="/" class="brand">ForeverTicker</a>
-        <div class="muted">Last Updated: December 2, 2026</div>
+        <div class="muted">Last Updated: December 17, 2026</div>
       </div>
       <a href="/" class="back">&larr; Back to Market Terminal</a>
     </div>
@@ -19,7 +19,9 @@
     <div class="nav">
       <a href="#disclaimers">1. Disclaimers &amp; Attribution</a>
       <a href="#privacy">2. Privacy Policy</a>
-      <a href="#terms">3. Terms of Service</a>
+      <a href="#prices">How prices work</a>
+      <a href="#floor">3. The Floor (sharing)</a>
+      <a href="#terms">4. Terms of Service</a>
     </div>
 
     <section id="disclaimers">
@@ -54,7 +56,7 @@
       <ul>
         <li><strong>No Accounts or Personal Info:</strong> We do not require registration, logins, emails, or payment details to use the core terminal.</li>
         <li><strong>No Ads or Third-Party Tracking Pixels:</strong> We do not run display ad networks, behavioral tracking cookies, or cross-site ad trackers.</li>
-        <li><strong>Local Browser Storage:</strong> Preferences such as your selected realm/faction, watchlists, and UI toggles are stored locally in your browser via <code>localStorage</code> and never sent to third-party marketers.</li>
+        <li><strong>Local Browser Storage:</strong> Preferences such as your selected realm/faction, watchlists, and UI toggles are stored locally in your browser via <code>localStorage</code> and never leave it.</li>
         <li><strong>No Visitor Logs:</strong> Our server does not log or store IP addresses, page views, visit counts, or user agents. There are no analytics of any kind.</li>
         <li><strong>No Third-Party Requests:</strong> Item icons and charts are served from our own server, so your browser does not contact Blizzard, ad networks, or anyone else while you use the site.</li>
         <li><strong>Cloudflare:</strong> Traffic to <code>foreverticker.com</code> passes through Cloudflare for DDoS protection and encryption. Cloudflare processes connection data (such as IP address) under its own privacy policy to deliver and protect the site; we do not receive or keep it.</li>
@@ -65,8 +67,51 @@
       </p>
     </section>
 
+    <section id="prices">
+      <h2>How Prices Work</h2>
+      <p>Every price on ForeverTicker comes from one of two places, and the site and addon always say which.</p>
+      <ul>
+        <li><strong>Blizzard's auction data</strong> (labelled <em>Market (Blizzard)</em> in the addon): Blizzard publishes every WoW: Forever auction house about once an hour. ForeverTicker checks every 10 minutes and works out market values, 7-day averages, trends, sales per day and every craft cost from it. This is the foundation, and the only thing averages, trends and craft costs are built from.</li>
+        <li><strong>Player scans</strong> (the Floor): players who turn on sharing send their own full Auction House scans. Between Blizzard's hourly snapshots these show what the cheapest and typical listing is <em>right now</em>, labelled <em>Player scans</em> with how old they are and how many players' scans back them. When Blizzard's next snapshot arrives it replaces them.</li>
+      </ul>
+      <p>A player scan only counts if it is a <strong>full</strong> scan that <strong>agrees with Blizzard's data</strong> on the items that didn't move. A price more than 50% away from Blizzard's needs <strong>two different players'</strong> scans to agree. Every scan is then graded against Blizzard's next snapshot, and a player's scans count for less if they turn out wrong. Player scans are never used for averages, trends or craft costs.</p>
+    </section>
+
+    <section id="floor">
+      <h2>3. The Floor: What Sharing Sends</h2>
+      <p>
+        Sharing is <strong>off by default</strong>. There is one switch, shown once in a first-time prompt and always in <code>/ft</code>. Nothing leaves your PC unless it is on <strong>and</strong> the ForeverTicker app is running. When it is on, the app uploads these, and only these:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>What</th><th>Exactly what is sent</th><th>Why, and what we do with it</th></tr></thead>
+          <tbody>
+          <tr><td>AH prices you scan</td><td>Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time</td><td>Newer prices between Blizzard's hourly snapshots: labelled <strong>Player scans</strong> on the site and in the addon until Blizzard's next snapshot replaces them. Every scan is checked against Blizzard's data first, and big price moves need two players' scans to agree. Averages, trends and craft costs stay on Blizzard's data.</td></tr>
+          <tr><td>Your AH buys, sales and posts</td><td>Buy / sell / post, item ID, quantity, price per unit, total, 5% AH cut, amount received, time</td><td>Real sale prices and the "sold per day" sell rate: profit after the AH cut, slow-seller warnings, and how many crafts the leveling guide expects you can resell.</td></tr>
+          <tr><td>Items you sell to vendors</td><td>Item ID, quantity, vendor sell price per unit, time</td><td>The <strong>vendor rate</strong>: units of each item vendored per day on a realm, next to the AH sell rate. Shows supply leaving the game, which items aren't worth posting, and confirms WoW Forever vendor prices.</td></tr>
+          <tr><td>Disenchant results</td><td>Disenchanted item ID, materials received and quantities, time</td><td>Real WoW Forever disenchant odds, replacing the Classic stand-in odds.</td></tr>
+          <tr><td>Recipe colors at your skill</td><td>Profession, your skill number, recipe name, output item ID, color, time</td><td>Skill-up ranges for the leveling guide (Blizzard doesn't publish them for WoW Forever).</td></tr>
+          <tr><td>Trainer windows</td><td>Profession, recipe name, skill needed, training cost, time</td><td>Which recipes are trainer-taught and their fees.</td></tr>
+          <tr><td>Vendor windows</td><td>Item ID, price, stack size, limited-stock flag, time</td><td>Which reagents vendors sell and for how much.</td></tr>
+          <tr><td>What your recipes take</td><td>Profession, recipe ID or name, output item ID, each material's item ID and quantity, time. Only recipes you know, read from profession windows you open, and only again when a recipe's materials change.</td><td>Recipe changes (hotfixes) reach the site the moment players' games show them, before Blizzard's own data catches up. A change is applied only when 2 or more different players' games show the same new materials.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Every upload also includes the realm/faction ID (prices differ by realm) and the app's and addon's version numbers.</p>
+      <p><strong>Never sent or stored:</strong> character, guild or account names, BattleTag, gold balance, inventory or bank, chat, your location in the world, NPC or player names, Windows username or paths, or your IP address.</p>
+      <h3>How uploads stay anonymous</h3>
+      <ul>
+        <li><strong>One random ID, nothing else:</strong> the app makes a random ID the first time you turn sharing on. It is not derived from your PC, account, character or network, and it is the only tag an upload carries. It lets us rate-limit uploads, count how many <em>different</em> players reported something, and trust installs whose scans turn out right (each scan is compared with Blizzard's next snapshot).</li>
+        <li><strong>No IP addresses:</strong> the server never reads, hashes or stores the address an upload comes from.</li>
+        <li><strong>Never who:</strong> the site and addon show prices, counts and rates, never which install reported them.</li>
+        <li><strong>Retention:</strong> raw AH scans 3 days; live prices until Blizzard's next snapshot (deleted after a day); vendor sales 35 days; trades, disenchant results and game facts are kept as long-term market history.</li>
+        <li><strong>Turning sharing off</strong> stops uploads and deletes everything still queued on your PC.</li>
+      </ul>
+      <p class="muted">The addon only reads windows you open yourself. It never clicks, buys, sells or trains anything. The app never reads WoW's memory or injects code; it only reads <code>SavedVariables\ForeverTicker.lua</code> and writes inside <code>Interface\AddOns\ForeverTicker</code> and <code>Interface\AddOns\ForeverTicker_Data</code>. The source is public: <a href="https://github.com/ForeverTicker/ForeverTicker" target="_blank" rel="noopener">github.com/ForeverTicker/ForeverTicker</a>.</p>
+    </section>
+
     <section id="terms">
-      <h2>3. Terms of Service</h2>
+      <h2>4. Terms of Service</h2>
       <p>By accessing or using <code>foreverticker.com</code>, you agree to the following terms:</p>
       <ul>
         <li><strong>Acceptable Use:</strong> You may use ForeverTicker for personal, non-commercial in-game market research. You agree not to scrape, flood, DDoS, or hammer backend API endpoints with automated bots or scripts that degrade service for other players.</li>

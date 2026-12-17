@@ -18,6 +18,50 @@ function FT.updated()
   return d and tonumber(d.updated) or 0
 end
 
+-- WoW reads the price file only when it loads (login or /reload). The app rewrites it every
+-- 10 minutes, so a while after loading, newer prices are usually sitting on disk.
+FT.loadedAt = time()
+FT.FRESH_S = 75 * 60        -- Blizzard publishes hourly: under this, prices are as new as they get
+FT.RELOAD_AFTER_S = 12 * 60 -- the app syncs every 10 minutes: after this long, a reload brings newer ones
+
+-- The app was running when the game last loaded: its Sent.lua (ForeverTicker_Data) is fresh
+function FT.appRunning()
+  local s = FT.floorSent and FT.floorSent()
+  return s ~= nil and (FT.loadedAt - s.at) < 30 * 60
+end
+
+-- How fresh the prices are, in one place for the header, Home and the minimap tooltip:
+-- age text, its colour key, whether a /reload would bring newer prices, and a short hint
+function FT.freshness()
+  local d, upd = FT.data(), FT.updated()
+  if not d or upd <= 0 then
+    return { none = true, colour = "bad", text = "none yet", hint = "Free app or price file: foreverticker.com" }
+  end
+  local now = time()
+  local age = now - upd
+  local f = { age = age, text = FT.fmtAge(upd) }
+  f.colour = (age < FT.FRESH_S and "good") or (age < FT.STALE_S and "gold") or "bad"
+  f.reload = FT.appRunning() and (now - FT.loadedAt) >= FT.RELOAD_AFTER_S
+  if f.reload then
+    f.hint = "Newer prices are ready: /reload"
+  elseif FT.appRunning() then
+    f.hint = age < FT.FRESH_S and "Kept fresh by the ForeverTicker app" or "Blizzard's data is late; the app will catch up"
+  elseif FT.floorSent and FT.floorSent() then
+    f.hint = "Is the ForeverTicker app running?"
+  else
+    f.hint = age < FT.FRESH_S and "From your price file" or "Get a newer price file at foreverticker.com"
+  end
+  return f
+end
+
+function FT.reloadForPrices()
+  if InCombatLockdown and InCombatLockdown() then
+    FT.print("After combat: type /reload for the newer prices.", "fbbf24")
+    return
+  end
+  ReloadUI()
+end
+
 function FT.row(id)
   local d = FT.data()
   return d and d.items[tonumber(id)]
@@ -47,10 +91,47 @@ function FT.scanPrice(id)
   return nil
 end
 
--- The best "what it costs right now": your scan if newer than the sync, else the realm price
+-- The Floor's live price (ForeverTicker_Data\Live.lua, fetched by the app every 2 minutes): players'
+-- full AH scans newer than the Blizzard snapshot behind Data.lua. Right-now prices only: market value,
+-- averages and craft costs stay on Blizzard's data. Nil when there's none, or it's no longer newer.
+FT.LIVE_MAX_AGE_S = 90 * 60
+local function liveTable()
+  local L, d = ForeverTickerLive, FT.data()
+  if type(L) ~= "table" or L.format ~= 1 or type(L.items) ~= "table" or not d or tonumber(L.house) ~= tonumber(d.house) then
+    return nil
+  end
+  -- live rows must be newer than whichever Blizzard snapshot is newest: Data.lua's or the one the server used
+  local base = math.max(tonumber(d.snapshot) or ((tonumber(d.updated) or 0) - 15 * 60), tonumber(L.base) or 0)
+  return L, base
+end
+
+function FT.live(id)
+  local L, base = liveTable()
+  local r = L and L.items[tonumber(id)]
+  if type(r) ~= "table" then return nil end
+  local at = tonumber(r[4]) or 0
+  if at <= base or time() - at > FT.LIVE_MAX_AGE_S then return nil end
+  return { min = tonumber(r[1]), p5 = tonumber(r[2]), qty = tonumber(r[3]), at = at, installs = tonumber(r[5]) or 1 }
+end
+
+function FT.liveCount()
+  local L, base = liveTable()
+  if not L then return 0 end
+  local n, now = 0, time()
+  for _, r in pairs(L.items) do
+    local at = type(r) == "table" and tonumber(r[4]) or 0
+    if at > base and now - at <= FT.LIVE_MAX_AGE_S then n = n + 1 end
+  end
+  return n
+end
+
+-- The best "what it costs right now": the newest of your own scan and the Floor's live price,
+-- else the realm price. Second value: true when it's newer than the synced prices.
 function FT.currentPrice(id)
   local sp, ts = FT.scanPrice(id)
-  if sp and ts > FT.updated() then return sp, true end
+  local lv = FT.live(id)
+  if sp and ts > FT.updated() and (not lv or ts >= lv.at) then return sp, true end
+  if lv and lv.p5 and lv.p5 > 0 then return lv.p5, true end
   return FT.marketPrice(id), false
 end
 

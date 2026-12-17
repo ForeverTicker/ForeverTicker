@@ -4,7 +4,8 @@ local _, FT = ...
 
 -- Tooltip lines in display order. shift = only while Shift is held (when "keep tooltips short" is on).
 FT.LINES = {
-  { key = "market",   label = "Market",          on = true,  shift = false, note = "ForeverTicker's market value for this realm (Blizzard AH data, every 10 minutes)." },
+  { key = "market",   label = "Market (Blizzard)", on = true, shift = false, note = "ForeverTicker's market value for this realm, from Blizzard's own auction data (published about hourly)." },
+  { key = "live",     label = "Player scans",    on = true,  shift = false, note = "What players saw at the Auction House since Blizzard's last snapshot (shared through the Floor): the typical listing, and how many players' scans back it." },
   { key = "avg7",     label = "7-day avg",       on = true,  shift = false, note = "Average price over the last 7 days, and how today compares." },
   { key = "craft",    label = "Craft cost",      on = true,  shift = false, note = "Cheapest way to craft it with materials at today's prices (vendor goods at vendor price)." },
   { key = "de",       label = "Disenchant",      on = true,  shift = false, note = "Average value of what disenchanting gives, after the AH cut." },
@@ -21,12 +22,15 @@ FT.LINES = {
 local SHIFT_ONLY = {}
 for _, l in ipairs(FT.LINES) do SHIFT_ONLY[l.key] = l.shift end
 
+-- On/off is the player's (saved); the label always comes from FT.LINES, so renames reach everyone
 function FT.lineCfg(key)
   local db = ForeverTickerDB
   local c = db and db.lines and db.lines[key]
-  if c then return c end
   for _, l in ipairs(FT.LINES) do
-    if l.key == key then return { enabled = l.on, label = l.label } end
+    if l.key == key then
+      if c then return { enabled = c.enabled, label = l.label } end
+      return { enabled = l.on, label = l.label }
+    end
   end
   return { enabled = false, label = key }
 end
@@ -114,6 +118,10 @@ render = function(tooltip, id, override)
   local now = FT.currentPrice(id)
 
   line("market", money(market))
+  local lv = FT.live(id)
+  if lv then
+    line("live", money(lv.p5) .. " |cff94a3b8[" .. FT.fmtAge(lv.at) .. (lv.installs > 1 and (", " .. lv.installs .. " players") or "") .. "]|r")
+  end
 
   local avg7 = FT.num(row, "avg7")
   if avg7 then
@@ -168,62 +176,72 @@ render = function(tooltip, id, override)
 end
 
 -- Hooks -----------------------------------------------------------------------
+-- Game functions are looked up when the tooltip shows (clients move them: GetMerchantItemInfo
+-- became C_MerchantFrame.GetItemInfo), and a missing or failing one just means no extra lines.
+local unpack = unpack or table.unpack
+local function call(name, ...)
+  local fn = _G[name]
+  if type(fn) ~= "function" then return nil end
+  local r = { pcall(fn, ...) }
+  if r[1] then return unpack(r, 2) end
+  return nil
+end
+
+-- A hook that can never raise an error into Blizzard's own code; the first problem is printed once.
+local function hook(tt, method, fn)
+  if not tt[method] then return end
+  hooksecurefunc(tt, method, function(...)
+    local ok, err = pcall(fn, ...)
+    if not ok and ForeverTickerDB and not ForeverTickerDB._tooltipErrShown then
+      ForeverTickerDB._tooltipErrShown = true
+      FT.print("tooltip error (shown once): " .. tostring(err), "f87171")
+    end
+  end)
+end
+
 local function hookTooltip(tt)
   if not tt or tt._ftHooked then return end
   tt._ftHooked = true
-  if tt.SetHyperlink then
-    hooksecurefunc(tt, "SetHyperlink", function(self, link)
-      local id = FT.itemIdFromLink(link)
-      if id then enrich(self, id) end
-    end)
-  end
-  if tt.SetBagItem then
-    hooksecurefunc(tt, "SetBagItem", function(self, bag, slot)
-      local id, n
-      if C_Container and C_Container.GetContainerItemInfo then
-        local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
-        if ok and type(info) == "table" then id, n = info.itemID or FT.itemIdFromLink(info.hyperlink), info.stackCount end
-      elseif GetContainerItemInfo then
-        local ok, _, c, _, _, _, _, link = pcall(GetContainerItemInfo, bag, slot)
-        if ok then id, n = FT.itemIdFromLink(link), c end
-      end
-      if id then enrich(self, id, n) end
-    end)
-  end
-  if tt.SetMerchantItem and GetMerchantItemLink then
-    hooksecurefunc(tt, "SetMerchantItem", function(self, idx)
-      local id = FT.itemIdFromLink(GetMerchantItemLink(idx))
-      local _, _, _, n = GetMerchantItemInfo(idx)
-      if id then enrich(self, id, n) end
-    end)
-  end
-  if tt.SetAction and GetActionInfo then
-    hooksecurefunc(tt, "SetAction", function(self, slot)
-      local kind, id = GetActionInfo(slot)
-      if kind == "item" and id then enrich(self, id, GetActionCount and GetActionCount(slot)) end
-    end)
-  end
-  if tt.SetLootItem and GetLootSlotLink then
-    hooksecurefunc(tt, "SetLootItem", function(self, slot)
-      local id = FT.itemIdFromLink(GetLootSlotLink(slot))
-      local _, _, n = GetLootSlotInfo(slot)
-      if id then enrich(self, id, n) end
-    end)
-  end
-  if tt.SetInboxItem and GetInboxItemLink then
-    hooksecurefunc(tt, "SetInboxItem", function(self, mail, att)
-      local id = FT.itemIdFromLink(GetInboxItemLink(mail, att or 1))
-      local _, _, _, n = GetInboxItem(mail, att or 1)
-      if id then enrich(self, id, n) end
-    end)
-  end
-  if tt.SetAuctionItem and GetAuctionItemLink then
-    hooksecurefunc(tt, "SetAuctionItem", function(self, listType, i)
-      local id = FT.itemIdFromLink(GetAuctionItemLink(listType, i))
-      local _, _, n = GetAuctionItemInfo(listType, i)
-      if id then enrich(self, id, n) end
-    end)
-  end
+  hook(tt, "SetHyperlink", function(self, link)
+    local id = FT.itemIdFromLink(link)
+    if id then enrich(self, id) end
+  end)
+  hook(tt, "SetBagItem", function(self, bag, slot)
+    local id, n
+    if C_Container and C_Container.GetContainerItemInfo then
+      local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+      if ok and type(info) == "table" then id, n = info.itemID or FT.itemIdFromLink(info.hyperlink), info.stackCount end
+    end
+    if not id then
+      local _, c, _, _, _, _, link = call("GetContainerItemInfo", bag, slot)
+      id, n = FT.itemIdFromLink(link), c
+    end
+    if id then enrich(self, id, n) end
+  end)
+  hook(tt, "SetMerchantItem", function(self, idx)
+    local id = FT.itemIdFromLink(call("GetMerchantItemLink", idx))
+    local info = FT.merchantItem(idx)
+    if id then enrich(self, id, info and info.stack) end
+  end)
+  hook(tt, "SetAction", function(self, slot)
+    local kind, id = call("GetActionInfo", slot)
+    if kind == "item" and id then enrich(self, id, call("GetActionCount", slot)) end
+  end)
+  hook(tt, "SetLootItem", function(self, slot)
+    local id = FT.itemIdFromLink(call("GetLootSlotLink", slot))
+    local _, _, n = call("GetLootSlotInfo", slot)
+    if id then enrich(self, id, n) end
+  end)
+  hook(tt, "SetInboxItem", function(self, mail, att)
+    local id = FT.itemIdFromLink(call("GetInboxItemLink", mail, att or 1))
+    local _, _, _, n = call("GetInboxItem", mail, att or 1)
+    if id then enrich(self, id, n) end
+  end)
+  hook(tt, "SetAuctionItem", function(self, listType, i)
+    local id = FT.itemIdFromLink(call("GetAuctionItemLink", listType, i))
+    local _, _, n = call("GetAuctionItemInfo", listType, i)
+    if id then enrich(self, id, n) end
+  end)
 end
 
 function FT.installTooltips()

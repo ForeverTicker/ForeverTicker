@@ -13,6 +13,16 @@ local function try(label, fn, ...)
 end
 
 if cond == "nodata" then ForeverTickerData = nil end
+-- the item functions each tooltip hook checks for at load, as a real client has them
+GetMerchantItemLink = function() return "item:13468" end
+GetMerchantItemInfo = function() return "Vial", nil, 20, 5, -1 end
+GetActionInfo = function() return "item", 13468 end
+GetActionCount = function() return 3 end
+GetLootSlotLink = function() return "item:13468" end
+GetInboxItem = function() return "Black Lotus", 13468, nil, 2 end
+GetInboxItemLink = function() return "item:13468" end
+GetAuctionItemLink = function() return "item:13468" end
+GetAuctionItemInfo = function() return "Black Lotus", nil, 2 end
 local FT = loadAddon(ADDON_DIR)
 if cond == "nodata" then ForeverTickerData = nil end
 if cond == "bare" and ForeverTickerData then
@@ -105,6 +115,33 @@ for _, link in ipairs({ "item:13468", "item:99999", "item:4", "garbage" }) do
     if s then s(GameTooltip) end
   end)
 end
+
+-- every tooltip hook (bags, AH, vendor, loot, mail, professions, action bar) with the game's
+-- functions for it missing, then with a newer client's C_ versions: never an error
+local tipMethods = { "SetBagItem", "SetAuctionItem", "SetMerchantItem", "SetLootItem", "SetInboxItem",
+  "SetTradeSkillItem", "SetCraftItem", "SetAction", "SetHyperlink", "SetItemByID", "SetBuybackItem",
+  "SetQuestItem", "SetQuestLogItem", "SetSendMailItem", "SetTradePlayerItem", "SetInventoryItem" }
+local saved = {}
+-- (only what newer clients dropped or moved: the link functions stay, as they do in game)
+for _, g in ipairs({ "GetMerchantItemInfo", "GetContainerItemInfo", "GetAuctionItemInfo", "GetInboxItem" }) do
+  saved[g] = _G[g]; _G[g] = nil
+end
+for round = 1, 2 do
+  if round == 2 then
+    C_MerchantFrame = { GetItemInfo = function(i) return { name = "Vial", price = 20, stackCount = 5, numAvailable = -1 } end }
+  end
+  for _, m in ipairs(tipMethods) do
+    try("tooltip " .. m .. " round " .. round, function() if GameTooltip[m] then GameTooltip[m](GameTooltip, 1, 1) end end)
+  end
+end
+C_MerchantFrame = nil
+for g, f in pairs(saved) do _G[g] = f end
+try("vendor window without GetMerchantItemInfo", function()
+  local keep = GetMerchantItemInfo; GetMerchantItemInfo = nil
+  C_MerchantFrame = { GetItemInfo = function() return { price = 20, stackCount = 1, numAvailable = -1 } end }
+  fire("MERCHANT_SHOW"); runTimers()
+  GetMerchantItemInfo = keep; C_MerchantFrame = nil
+end)
 
 -- search on the Prices page with empty, odd and pattern characters
 for _, q in ipairs({ "", "lotus", "%", "[", "(", "zzzzzz", "of the" }) do

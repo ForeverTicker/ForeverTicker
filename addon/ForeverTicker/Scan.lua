@@ -88,6 +88,11 @@ function FT.startScan()
       return
     end
   end
+  if not QueryAuctionItems then
+    running = false
+    FT.print("This client can't do a full Auction House scan.", "f87171")
+    return
+  end
   FT.print("Starting a full Auction House scan (up to a minute)...")
   QueryAuctionItems("", nil, nil, nil, nil, nil, nil, nil, nil, true)
 end
@@ -98,7 +103,7 @@ function FT.onReplicateUpdate()
 end
 
 function FT.onAuctionListUpdate()
-  if not running or not GetNumAuctionItems then return end
+  if not running or not GetNumAuctionItems or not GetAuctionItemInfo then return end
   local n = GetNumAuctionItems("list") or 0
   for i = 1, n do
     -- count 3rd, buyout 10th, itemId 17th; owner/bidder names are never read

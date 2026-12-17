@@ -97,11 +97,11 @@ ForeverTicker is in **public beta**, built in the open. We believe in being upfr
 
 #### In Active Testing (Feedback & Bug Reports Welcome)
 - **Live-Priced Profession Leveling:** the cheapest route to max skill from current Auction House prices rather than a fixed guide. Still hunting recipe-rank, vendor-item and skill-up bracket edge cases.
-- **The Floor (opt-in sharing):** uploads are collected and checked on the server. They don't feed prices yet; that's the next big step below.
+- **The Floor (opt-in sharing), live prices:** players' own full Auction House scans show prices newer than Blizzard's hourly snapshot, labelled "Player scans", on the site, in tooltips and the price chart (Blizzard's numbers are labelled "Market (Blizzard)"). Layered on top of Blizzard's data, never instead: averages, trends and craft costs stay on Blizzard's. Every scan is checked against Blizzard's data before it counts, big price moves need two players' scans to agree, and each scan is graded against Blizzard's next snapshot (the running score is public at `/api/floor/stats`).
 - **Craft-vs-buy trees** for multi-step recipes, in the web terminal and the addon.
 
 #### Planned Roadmap (Built Around What WoW Players Actually Ask For)
-1. **Near-Live Prices from the Floor:** use shared Auction House scans to show prices fresher than Blizzard's hourly snapshot, with trust checks so one bad scan can't move a price, and a public accuracy report.
+1. **The Floor, further:** a public accuracy page, and live prices feeding deal alerts and "right now" craft costs once the scans prove themselves.
 2. **Real Sales from Shared Trades:** what actually sold and for how much, from players' own buys and sales, alongside today's estimate from disappearing listings.
 3. **Personal Gold & Trade Ledger (In-Game + Web):** your own realized profit, AH cuts, deposits and margins across alts, stored locally by default.
 4. **Deal Alerts:** a heads-up in game when something on your watchlist dips well under its usual price.

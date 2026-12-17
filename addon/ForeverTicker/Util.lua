@@ -107,6 +107,26 @@ function FT.fmtAge(ts)
   return math.floor(diff / 86400) .. "d ago"
 end
 
+-- A vendor's item i: price, stack size, how many are left (-1 = unlimited) and whether it costs
+-- tokens or currency. Newer clients have C_MerchantFrame.GetItemInfo (a table); older ones
+-- GetMerchantItemInfo. Nil when neither works.
+function FT.merchantItem(i)
+  if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+    local ok, info = pcall(C_MerchantFrame.GetItemInfo, i)
+    if ok and type(info) == "table" then
+      return { price = tonumber(info.price), stack = tonumber(info.stackCount), available = tonumber(info.numAvailable),
+               extended = info.hasExtendedCost and true or false }
+    end
+  end
+  if GetMerchantItemInfo then
+    local ok, _, _, price, stack, available, _, _, extended = pcall(GetMerchantItemInfo, i)
+    if ok then
+      return { price = tonumber(price), stack = tonumber(stack), available = tonumber(available), extended = extended and true or false }
+    end
+  end
+  return nil
+end
+
 function FT.itemIdFromLink(link)
   if not link then return nil end
   local id = string.match(link, "item:(%d+)")

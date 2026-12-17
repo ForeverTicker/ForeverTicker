@@ -65,7 +65,7 @@ FT.showPage("prices")
 local pf = FT._pages.prices.frame
 pf.box:SetText("lotus"); pf.box:GetScript("OnTextChanged")(pf.box)
 assert(pf.list.rows[1] and pf.list.rows[1]:IsShown() and pf.list.rows[1].id == 13468, "search finds Black Lotus")
-assert(clean(pf.detail:GetText()):find("Market value  115g"), clean(pf.detail:GetText()))
+assert(clean(pf.detail:GetText()):find("Market %(Blizzard%)  115g"), clean(pf.detail:GetText()))
 
 -- raid kit: adds the healer kit, counts what you have
 COUNTS[13444] = 5
@@ -143,4 +143,83 @@ assert(FT.toggleWatch(13468) == false and not FT.watching(13468))
 assert(#FT.belowUsual(5) == 0, "nothing far enough under its usual price")
 local up = FT.movers(3)
 assert(up[1] and up[1].id == 13468, "Black Lotus is this week's mover")
+-- prices freshness: the fixture is 30 minutes old (fresh); with the app running and the game
+-- loaded 13 minutes ago, newer prices are on disk: the header offers a Reload
+ForeverTickerSent = nil
+FT.loadedAt = NOW
+local fr = FT.freshness()
+assert(fr.colour == "good" and not fr.reload and fr.hint:find("price file"), "no app: " .. fr.hint)
+ForeverTickerSent = { at = NOW - 120 }
+FT.loadedAt = NOW - 13 * 60
+fr = FT.freshness()
+assert(fr.reload and fr.hint:find("/reload"), "app running, loaded 13m ago: reload")
+FT.openWindow("home"); FT.updateHeader()
+assert(ForeverTickerWindow.reload:IsShown(), "Reload button in the header")
+COMBAT = true; ForeverTickerWindow.reload._scripts.OnClick(ForeverTickerWindow.reload)
+assert(RELOADED == 0 and printed("After combat"), "no reload in combat")
+COMBAT = false; ForeverTickerWindow.reload._scripts.OnClick(ForeverTickerWindow.reload)
+assert(RELOADED == 1, "reloads")
+FT.loadedAt = NOW - 5 * 60
+FT.updateHeader()
+assert(not ForeverTickerWindow.reload:IsShown(), "just loaded: nothing newer yet")
+ForeverTickerSent = { at = NOW - 3 * 3600 }    -- the app stopped hours before this load
+FT.loadedAt = NOW - 20 * 60
+fr = FT.freshness()
+assert(not fr.reload and fr.hint:find("app running"), "app stopped: " .. fr.hint)
+ForeverTickerSent = nil
+-- the Floor's live prices (Live.lua): used for right-now prices only while newer than Data.lua's
+-- snapshot (the fixture has none: updated - 15 min), for the same realm, and under 90 minutes old
+local house = FT.data().house
+ForeverTickerLive = { format = 1, house = house, base = 0, items = {
+  [13468] = { 1000000, 1050000, 7, NOW - 600, 2 },        -- 10 minutes old: live
+  [1]     = { 80, 85, 300, NOW - 3000, 1 },               -- older than Data.lua's prices: ignored
+} }
+local lv = FT.live(13468)
+assert(lv and lv.p5 == 1050000 and lv.installs == 2, "live row read")
+assert(FT.live(1) == nil, "older than the synced prices: not live")
+assert(FT.liveCount() == 1)
+local cp, newer = FT.currentPrice(13468)
+assert(cp == 1050000 and newer, "right-now price prefers live over the market value")
+assert(FT.marketPrice(13468) == 1150000, "market value stays Blizzard's")
+GameTooltip:SetHyperlink("item:13468")
+local tipText = table.concat(GameTooltip.lines, "\n")
+assert(clean(tipText):find("Player scans") and clean(tipText):find("2 players") and clean(tipText):find("Market %(Blizzard%)"), clean(tipText))
+ForeverTickerLive.house = house + 1
+assert(FT.live(13468) == nil, "another realm's live prices are ignored")
+ForeverTickerLive = { format = 1, house = house, base = 0, items = { [13468] = { 1, 2, 3, NOW - 100 * 60, 1 } } }
+assert(FT.live(13468) == nil, "over 90 minutes old: ignored")
+ForeverTickerLive = nil
+-- the AH tab: never named like Blizzard's tabs, never in their list, and anchored only to the
+-- AH frame (another addon's tab anchored to "the previous tab" must not loop back to ours)
+AuctionHouseFrame = CreateFrame("Frame", "AuctionHouseFrame")
+AuctionHouseFrame.GetLeft = function() return 100 end
+local function tabAt(right) local t = CreateFrame("Button"); t:Show(); t.GetRight = function() return right end; return t end
+AuctionHouseFrame.Tabs = { tabAt(180), tabAt(260), tabAt(340) }
+AuctionHouseFrame:Show()
+FT.attachAuctionHouse()
+local tab = _G.ForeverTickerAHTab
+assert(tab and _G.AuctionHouseFrameTab4 == nil, "own name, not AuctionHouseFrameTab4")
+for _, t in ipairs(AuctionHouseFrame.Tabs) do assert(t ~= tab, "not in Blizzard's tab list") end
+local anchors = {}
+tab.SetPoint = function(_, p, rel, rp, x, y) anchors[#anchors + 1] = { p, rel, rp, x, y } end
+AuctionHouseFrame._scripts.OnShow(AuctionHouseFrame); runTimers(); runTimers()
+assert(#anchors > 0, "positioned")
+for _, a in ipairs(anchors) do assert(a[2] == AuctionHouseFrame, "anchored to the AH frame only") end
+assert(anchors[#anchors][4] == 243, "after the last tab: " .. tostring(anchors[#anchors][4]))
+-- another addon's tab attached to ours (RXPGuides, Waylaid) sits further right: ours must not
+-- chase it, and clicking ours must not move anything
+local theirs = tabAt(500)
+theirs.GetNumPoints = function() return 1 end
+theirs.GetPoint = function() return "LEFT", tab, "RIGHT", 3, 0 end
+local chained = tabAt(600)            -- attached to theirs, so to ours through a chain
+chained.GetNumPoints = function() return 1 end
+chained.GetPoint = function() return "LEFT", theirs, "RIGHT", 3, 0 end
+table.insert(AuctionHouseFrame.Tabs, theirs); table.insert(AuctionHouseFrame.Tabs, chained)
+anchors = {}
+AuctionHouseFrame._scripts.OnShow(AuctionHouseFrame); runTimers(); runTimers()
+assert(anchors[#anchors][4] == 243, "ignores tabs attached to ours: " .. tostring(anchors[#anchors][4]))
+anchors = {}
+tab._scripts.OnClick(tab); tab._scripts.OnClick(tab); tab._scripts.OnClick(tab)
+assert(#anchors == 0, "clicking doesn't reposition")
+AuctionHouseFrame = nil
 io.write("WINDOW OK\n")

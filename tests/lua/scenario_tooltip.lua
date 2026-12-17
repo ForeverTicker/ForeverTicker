@@ -21,8 +21,8 @@ local function find(lines, pat) for _, l in ipairs(lines) do if l:find(pat) then
 
 local lotus = render(13468, false)
 assert(lotus[2] == "ForeverTicker", "header: " .. tostring(lotus[2]))
-assert(labels(lotus) == "Market | 7-day avg | Sells | Vendor", labels(lotus))
-assert(find(lotus, "^Market  ==>  115g$"), table.concat(lotus, "\n"))
+assert(labels(lotus) == "Market (Blizzard) | 7-day avg | Sells | Vendor", labels(lotus))
+assert(find(lotus, "^Market %(Blizzard%)  ==>  115g$"), table.concat(lotus, "\n"))
 assert(find(lotus, "now 3%% below"), "7-day comparison uses your newer scan")
 assert(find(lotus, "Fast 43/day %- 31%% of listings sell"), table.concat(lotus, "\n"))
 assert(find(lotus, "^Vendor  ==>  10s$"), "vendor price from the game")
@@ -30,23 +30,23 @@ assert(lotus[#lotus] == "Shift: more", lotus[#lotus])
 
 local stack = render(13468, true, 5)
 assert(stack[2] == "ForeverTicker (x5 stack)", stack[2])
-assert(find(stack, "^Market x5  ==>  575g %(115g each%)$"), table.concat(stack, "\n"))
+assert(find(stack, "^Market %(Blizzard%) x5  ==>  575g %(115g each%)$"), table.concat(stack, "\n"))
 assert(find(stack, "^Vendor x5  ==>  50s %(10s each%)$"), "vendor stack")
 assert(find(stack, "^Your AH scan x5"), "shift shows your scan")
 assert(find(stack, "^Listed now  ==>  112$"), "qty not multiplied")
 assert(not find(stack, "Shift:"), "no hint while Shift is held")
 local single = render(13468, false, 5)
 assert(find(single, "Shift: stack prices & more"), "stack hint")
-assert(find(single, "^Market  ==>  115g$"), "per item without Shift")
+assert(find(single, "^Market %(Blizzard%)  ==>  115g$"), "per item without Shift")
 
 local potion = render(4, false)
-assert(labels(potion) == "Market | 7-day avg | Craft cost | Sells | Vendor", labels(potion))
+assert(labels(potion) == "Market (Blizzard) | 7-day avg | Craft cost | Sells | Vendor", labels(potion))
 assert(find(potion, "^Craft cost  ==>  3s 58c$"), table.concat(potion, "\n"))
 local farm = render(13468 + 1, false)
 assert(#farm == 0, "unknown item, no lines")
 
 local bracers = render(9001, false)
-assert(labels(bracers) == "Market | Disenchant | Vendor", labels(bracers))
+assert(labels(bracers) == "Market (Blizzard) | Disenchant | Vendor", labels(bracers))
 assert(find(bracers, "Disenchant  ==>  ~94s 41c %(59c less than buying it%)"), table.concat(bracers, "\n"))
 ForeverTickerDB.salvager = true
 bracers = render(9001, false)
@@ -58,7 +58,7 @@ assert(labels(shirt) == "Vendor", "shirts can't be disenchanted and have no pric
 
 -- turning a line off hides it
 ForeverTickerDB.lines.vendor = { enabled = false, label = "Vendor" }
-assert(labels(render(13468, false)) == "Market | 7-day avg | Sells", "vendor line off")
+assert(labels(render(13468, false)) == "Market (Blizzard) | 7-day avg | Sells", "vendor line off")
 
 for _, p in ipairs(PRINTS) do assert(not p:find("tooltip error"), p) end
 for _, l in ipairs(render(13468, true, 5)) do assert(not l:lower():find("tsm"), l) end

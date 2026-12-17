@@ -86,15 +86,28 @@ local function buildWindow()
   title:SetText("|cfff59e0bForever|r|cff38bdf8Ticker|r")
   local fresh = FT.ui.text(top, "muted", "small")
   fresh:SetPoint("RIGHT", -36, 0)
+  local reload = FT.ui.button(top, "Reload for newer prices", 150, 22, FT.reloadForPrices)
+  reload:SetPoint("RIGHT", fresh, "LEFT", -10, 0)
+  reload.tip = "The ForeverTicker app has fetched newer prices since the game loaded them. "
+    .. "Reloading the UI (/reload) loads them. Takes a few seconds."
+  reload:Hide()
+  win.reload = reload
   FT.updateHeader = function()
-    local d, upd = FT.data(), FT.updated()
-    if not d then
+    local d = FT.data()
+    local f = FT.freshness()
+    if f.none then
       fresh:SetText(hx("bad") .. "No prices yet: see Home|r")
     else
-      local old = time() - upd > FT.STALE_S
-      fresh:SetText((d.realm or "") .. "  -  prices " .. (old and hx("bad") or hx("good")) .. FT.fmtAge(upd) .. "|r")
+      fresh:SetText((d.realm or "") .. "  -  prices " .. hx(f.colour) .. f.text .. "|r")
     end
+    reload:SetShown(f.reload == true)
   end
+  -- keep the age and the Reload button current while the window is open
+  local since = 0
+  top:SetScript("OnUpdate", function(_, el)
+    since = since + (el or 0)
+    if since >= 30 then since = 0; FT.updateHeader() end
+  end)
   local close = CreateFrame("Button", nil, top, "UIPanelCloseButton")
   close:SetPoint("RIGHT", 2, 0)
   close:SetScript("OnClick", function() win:Hide() end)
@@ -366,11 +379,14 @@ end, function(f)
   f.bags.big:SetText(FT.fmtShort(total))
   f.bags.body:SetText(hx("muted") .. n .. " items you could sell on the AH, after the 5% cut|r")
   -- realm prices
-  local d, upd = FT.data(), FT.updated()
+  local d = FT.data()
   if d then
-    local old = time() - upd > FT.STALE_S
-    f.prices.big:SetText((old and hx("bad") or hx("good")) .. FT.fmtAge(upd) .. "|r")
-    f.prices.body:SetText(hx("muted") .. (old and "Old: is the ForeverTicker app running?" or "From Blizzard. Craft costs, profits and charts use these.") .. "|r")
+    local fr = FT.freshness()
+    f.prices.big:SetText(hx(fr.colour) .. fr.text .. "|r")
+    local nl = FT.liveCount()
+    f.prices.body:SetText((fr.reload and hx("gold") or hx("muted")) .. fr.hint .. "|r" .. hx("muted")
+      .. (nl > 0 and (". " .. hx("accent") .. "+" .. nl .. "|r" .. hx("muted") .. " newer from player scans") or "")
+      .. ".\nCraft costs, profits and charts use these.|r")
   else
     f.prices.big:SetText(hx("bad") .. "None yet|r")
     f.prices.body:SetText(hx("muted") .. "Free app or price file:\nforeverticker.com|r")
@@ -451,7 +467,10 @@ local function priceDetail(id)
     lines[#lines + 1] = hx("good") .. "Cheapest listing is " .. math.floor((1 - mn / mk) * 100 + 0.5) .. "% under its usual price|r"
   end
   local function add(label, val) if val then lines[#lines + 1] = hx("muted") .. label .. "|r  " .. val end end
-  add("Market value", n(row, "market") and g(n(row, "market")))
+  add("Market (Blizzard)", n(row, "market") and g(n(row, "market")))
+  local lv = FT.live(id)
+  add("Player scans", lv and (g(lv.p5) .. hx("muted") .. "  cheapest " .. g(lv.min) .. ", " .. FT.fmtAge(lv.at)
+    .. (lv.installs > 1 and (", " .. lv.installs .. " players") or "") .. "|r"))
   add("Cheapest listing", n(row, "min") and g(n(row, "min")))
   add("Typical listing", n(row, "p5") and g(n(row, "p5")))
   add("Listed now", n(row, "qty") and tostring(n(row, "qty")))

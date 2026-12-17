@@ -7,7 +7,7 @@ text out, so the format is tested without a database.
 Format 2 (the addon checks `format` and ignores files it doesn't understand):
 
     ForeverTickerData = {
-      format = 2, house = 110, realm = "US PvP - Alliance", updated = <unix>,
+      format = 2, house = 110, realm = "US PvP - Alliance", updated = <unix>, snapshot = <unix>,
       fields = { "market", "p5", "min", "qty", "region", "avg7", "perDay", "sellThrough", "craft", "farm" },
       items = { [itemId] = { <one value per field, nil when unknown> }, ... },
       de = { ahCut =, salvager =, reqOffset =, kinds = { armor = { {lo, hi, { {mat, prob, min, max}, ... }}, ... } } },
@@ -146,7 +146,8 @@ def hist_rows(points: dict[int, list], volumes: dict[int, list]) -> dict[int, st
 
 def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[int, dict], de_table: dict,
           names: dict[int, str] | None = None, recipes: list[dict] | None = None,
-          hist: dict[int, str] | None = None, hist_start: int | None = None) -> str:
+          hist: dict[int, str] | None = None, hist_start: int | None = None,
+          snapshot: dt.datetime | None = None) -> str:
     """The whole Data.lua text. `items`: {item_id: row dict with the item_row() keys}."""
     ts = int(updated.timestamp()) if updated else 0
     stamp = updated.strftime("%Y-%m-%d %H:%M UTC") if updated else "never"
@@ -154,7 +155,8 @@ def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[in
         f"-- ForeverTicker Floor data for {lua_str(realm)[1:-1]}, prices as of {stamp}.",
         "-- Written by the ForeverTicker app. Don't edit: the next sync replaces it.",
         "ForeverTickerData = {",
-        f"  format = {FORMAT}, house = {int(house_id)}, realm = {lua_str(realm)}, updated = {ts},",
+        f"  format = {FORMAT}, house = {int(house_id)}, realm = {lua_str(realm)}, updated = {ts},"
+        + (f" snapshot = {int(snapshot.timestamp())}," if snapshot else ""),
         "  fields = {" + ",".join(lua_str(f) for f in FIELDS) + "},",
         "  items = {",
     ]

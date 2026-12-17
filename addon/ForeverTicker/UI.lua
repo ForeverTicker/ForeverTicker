@@ -256,18 +256,42 @@ function FT.toggleSettings(show)
 end
 
 -- Auction House: a tab on the modern AH, a button on the classic one --------------------
+-- Our tab has its own name and never joins AuctionHouseFrame.Tabs, and it is only ever anchored
+-- to the AH frame itself (placed after the last tab by measuring, not by anchoring to it). Other
+-- addons (Auctionator...) add tabs anchored to "the previous tab": anchoring ours to theirs
+-- made a loop WoW refuses ("Cannot anchor to a region dependent on it").
 local ahTab
+
+-- true when frame is anchored to target, directly or through a chain of anchors
+local function anchoredTo(frame, target, depth)
+  if not frame or depth > 8 or not frame.GetNumPoints then return false end
+  local okN, n = pcall(frame.GetNumPoints, frame)
+  for i = 1, (okN and tonumber(n)) or 0 do
+    local ok, _, rel = pcall(frame.GetPoint, frame, i)
+    if ok and rel then
+      if rel == target or anchoredTo(rel, target, depth + 1) then return true end
+    end
+  end
+  return false
+end
+
+-- Place our tab after the AH's tabs, once each time the AH opens. Tabs other addons attached to
+-- ours (RXPGuides, Waylaid...) are ignored when measuring, or ours would chase them along the row.
 local function positionTab()
   if not ahTab or not AuctionHouseFrame then return end
-  local anchor
-  if type(AuctionHouseFrame.Tabs) == "table" then
+  local left = AuctionHouseFrame.GetLeft and AuctionHouseFrame:GetLeft()
+  local x = 15
+  if left and type(AuctionHouseFrame.Tabs) == "table" then
     for _, t in ipairs(AuctionHouseFrame.Tabs) do
-      if t and t ~= ahTab and t:IsShown() then anchor = t end
+      if t ~= ahTab and t.IsShown and t:IsShown() and not anchoredTo(t, ahTab, 0) then
+        local r = t.GetRight and t:GetRight()
+        if r and r - left + 3 > x then x = r - left + 3 end
+      end
     end
   end
   ahTab:ClearAllPoints()
-  if anchor then ahTab:SetPoint("LEFT", anchor, "RIGHT", 3, 0)
-  else ahTab:SetPoint("TOPLEFT", AuctionHouseFrame, "BOTTOMLEFT", 15, 2) end
+  local ok = pcall(ahTab.SetPoint, ahTab, "TOPLEFT", AuctionHouseFrame, "BOTTOMLEFT", x, 2)
+  if not ok then pcall(ahTab.SetPoint, ahTab, "TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -34, -24) end
   if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, ahTab, 0) end
   if PanelTemplates_DeselectTab then pcall(PanelTemplates_DeselectTab, ahTab) end
   ahTab:Show()
@@ -275,13 +299,20 @@ end
 
 function FT.attachAuctionHouse()
   if AuctionHouseFrame and not ahTab then
-    local idx = (type(AuctionHouseFrame.Tabs) == "table" and (#AuctionHouseFrame.Tabs + 1)) or 5
-    local ok, tab = pcall(CreateFrame, "Button", "AuctionHouseFrameTab" .. idx, AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
-    if not ok or not tab then tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "UIPanelButtonTemplate"); tab:SetSize(110, 24) end
+    local ok, tab = pcall(CreateFrame, "Button", "ForeverTickerAHTab", AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
+    if not ok or not tab then
+      tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "UIPanelButtonTemplate")
+      tab:SetSize(110, 24)
+    end
     tab:SetText("ForeverTicker")
-    tab:SetScript("OnClick", function() FT.toggleWindow(); positionTab() end)
+    tab:SetScript("OnClick", function() FT.toggleWindow() end)
     ahTab = tab
-    AuctionHouseFrame:HookScript("OnShow", function() FT.ahOpen = true; C_Timer.After(0, positionTab) end)
+    -- after other addons have added their tabs (they do it on show, too)
+    AuctionHouseFrame:HookScript("OnShow", function()
+      FT.ahOpen = true
+      C_Timer.After(0, positionTab)
+      C_Timer.After(0.5, positionTab)
+    end)
     AuctionHouseFrame:HookScript("OnHide", function() FT.ahOpen = false; if ahTab then ahTab:Hide() end end)
     if AuctionHouseFrame:IsShown() then C_Timer.After(0, positionTab) end
   end
@@ -299,16 +330,18 @@ end
 local ICON = "Interface\\AddOns\\ForeverTicker\\icon.tga"
 
 local function minimapClick(_, button)
-  if button == "RightButton" then FT.startScan() else FT.toggleWindow() end
+  if button == "RightButton" then FT.startScan()
+  elseif IsShiftKeyDown and IsShiftKeyDown() and FT.freshness().reload then FT.reloadForPrices()
+  else FT.toggleWindow() end
 end
 
 local function minimapTooltip(tt)
   local db = ForeverTickerDB
   tt:AddLine("|cfff59e0bForever|r|cff38bdf8Ticker|r Floor")
-  local upd = FT.updated()
-  local old = upd <= 0 or time() - upd > FT.STALE_S
-  tt:AddDoubleLine("Prices:", upd > 0 and FT.fmtAge(upd) or "none yet", 0.75, 0.8, 0.85,
-    old and 1 or 0.3, old and 0.75 or 0.85, old and 0.2 or 1)
+  local fr = FT.freshness()
+  local c = FT.theme()[fr.colour]
+  tt:AddDoubleLine("Prices:", fr.text, 0.75, 0.8, 0.85, c[1], c[2], c[3])
+  if fr.reload then tt:AddLine("Newer prices are ready: Shift-click or /reload", 0.96, 0.62, 0.04, true) end
   tt:AddDoubleLine("Your AH scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
   tt:AddLine(" ")
   tt:AddLine("|cff94a3b8Left-click: open ForeverTicker|r")

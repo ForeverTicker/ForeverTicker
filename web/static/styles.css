@@ -87,6 +87,8 @@
   .chg-pill.up { background: var(--up-bg); color: var(--up); border-color: var(--up); }
   .chg-pill.down { background: var(--down-bg); color: var(--down); border-color: var(--down); }
   .scan-sub { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+  .live-sub { font-size: 0.78rem; color: var(--accent, #38bdf8); margin-top: 3px; font-weight: 600; }
+  .live-sub .how-link { color: var(--muted); font-weight: 400; margin-left: 6px; }
 
   /* Chart Card */
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }

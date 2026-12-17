@@ -5,6 +5,10 @@ tinsert = table.insert
 UISpecialFrames = {}
 SHIFT = false
 function IsShiftKeyDown() return SHIFT end
+RELOADED = 0
+function ReloadUI() RELOADED = RELOADED + 1 end
+COMBAT = false
+function InCombatLockdown() return COMBAT end
 CLOCK = 1000
 function GetTime() return CLOCK end
 NOW = 1800000000
