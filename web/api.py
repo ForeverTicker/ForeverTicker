@@ -106,6 +106,13 @@ def index():
     return FileResponse(os.path.join(STATIC_DIR, "index.html"), headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/robots.txt", include_in_schema=False)
+def robots():
+    # Pages are welcome in search results; the JSON and price files are not worth crawling.
+    return Response("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /icons/\n",
+                    media_type="text/plain", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return FileResponse(os.path.join(STATIC_DIR, "icon.svg"), media_type="image/svg+xml")
@@ -723,8 +730,7 @@ def _addon_history(conn, house_id: int, items: dict) -> tuple[dict, int]:
     return addondata.hist_rows(points, volumes), start
 
 
-@app.get("/api/addon/{house_id}.lua", include_in_schema=False)
-def addon_data(house_id: int, request: Request):
+def addon_text(house_id: int) -> str:
     """Data.lua for one realm (web/addondata.py), rebuilt once per engine run."""
     check_house(house_id)
     with db() as conn:
@@ -756,7 +762,12 @@ def addon_data(house_id: int, request: Request):
             hist, hist_start = _addon_history(conn, house_id, items)
             return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json(),
                                    names=names, recipes=recipes, hist=hist, hist_start=hist_start)
-        text = cached(("addon", house_id), engine_version(conn), build)
+        return cached(("addon", house_id), engine_version(conn), build)
+
+
+@app.get("/api/addon/{house_id}.lua", include_in_schema=False)
+def addon_data(house_id: int, request: Request):
+    text = addon_text(house_id)
     if addondata.is_v1_app(request.headers.get("user-agent")):
         return Response(text + addondata.V1_NOTICE, media_type="text/plain; charset=utf-8",
                         headers={"Cache-Control": "no-store"})
@@ -767,7 +778,7 @@ def addon_data(house_id: int, request: Request):
 @app.get("/api/addon/{house_id}.zip", include_in_schema=False)
 def addon_data_zip(house_id: int):
     """The same prices as ForeverTicker_Data.zip, for players without the app."""
-    text = addon_data(house_id).body.decode("utf-8")
+    text = addon_text(house_id)
     name = HOUSES[house_id].replace(" ", "").replace("•", "-").replace("-", "")
     return Response(addondata.data_zip(text), media_type="application/zip",
                     headers={"Cache-Control": "public, max-age=300",
