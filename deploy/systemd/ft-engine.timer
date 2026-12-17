@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the ForeverTicker pricing engine every 10 minutes (5 minutes after the collector)
+
+[Timer]
+OnBootSec=7min
+OnUnitActiveSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

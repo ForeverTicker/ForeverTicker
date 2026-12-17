@@ -1,14 +1,23 @@
-name: Public Release Build
+name: ForeverTicker Floor release
+# Push a tag like v2.3.0-beta.1 on the v2 branch, or press "Run workflow" (Actions tab) on v2 with the
+# version filled in. This tests everything, builds the addon zip and the Windows app, signs
+# SHA256SUMS.txt with the update key, and makes a DRAFT release (its tag is made when it's published). Nothing is public
+# until someone presses Publish on GitHub (which also sends the addon to CurseForge, see curseforge.yml).
 on:
   push:
     tags:
-      - 'v*'
+      - 'v2.*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 2.3.0-beta.1 (empty: build and test only, no release)"
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
-  build-and-release:
-    runs-on: windows-latest
+  release:
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
@@ -18,89 +27,110 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: latest
-          dotnet-channel: LTS
 
-      # One version source: the git tag. Also bakes in the PUBLIC half of the
-      # update-signing key so the companion can verify future releases.
+      - name: Tools (Lua 5.1 for the addon tests, Mono for the Windows app)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1 mono-devel zip
+          python3 -m pip install -q pytest fastapi "psycopg[binary]" httpx requests
+
+      # A release started from the Actions tab: only from v2, only a plain version number.
+      # A tag push for a release that already exists (publishing a draft makes its tag) changes nothing.
+      - name: What to release
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+          TAG: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [[ "$IS_TAG" == "true" ]]; then
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::notice::Release $TAG already exists; building and testing only"; echo "release=false" >> "$GITHUB_OUTPUT"
+            else echo "release=true" >> "$GITHUB_OUTPUT"; fi
+          elif [[ -n "$INPUT_VERSION" ]]; then
+            if [[ "$BRANCH" != "v2" ]]; then echo "::error::Run releases from the v2 branch (this run is on $BRANCH)"; exit 1; fi
+            if ! [[ "$INPUT_VERSION" =~ ^2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then echo "::error::Version must look like 2.3.0 or 2.3.0-beta.1"; exit 1; fi
+            if gh release view "v$INPUT_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$INPUT_VERSION already exists"; exit 1; fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tests
+        env:
+          FT_REQUIRE_LUA: "1"
+          FT_REQUIRE_APP: "1"
+        run: python3 -m pytest -q tests
+
+      # One version source: the tag. Also bakes in the PUBLIC half of the update-signing key.
       - name: Stamp version and update-signing public key
-        shell: pwsh
         env:
           UPDATE_PUBLIC_MODULUS: ${{ vars.UPDATE_PUBLIC_MODULUS }}
-          REF_NAME: ${{ github.ref_name }}
-          IS_TAG: ${{ github.ref_type == 'tag' }}
+          REF_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
+          RELEASING: ${{ steps.what.outputs.release }}
         run: |
-          $cs = Get-Content addon/ForeverTickerApp.cs -Raw
-          if ($env:REF_NAME -match '^v\d') {
-            $tag = $env:REF_NAME.TrimStart('v')
-            $cs = $cs -replace 'public const string CompanionVersion = "[^"]+";', "public const string CompanionVersion = `"$tag`";"
-            $toc = Get-Content addon/ForeverTicker.toc -Raw
-            $toc = $toc -replace '## Version:[^\r\n]*', "## Version: $tag"
-            Set-Content -NoNewline -Encoding utf8 addon/ForeverTicker.toc $toc
-          }
-          $mod = "$env:UPDATE_PUBLIC_MODULUS".Trim() -replace '^Modulus=', ''
-          if ($mod -match '^[0-9A-Fa-f]{512,}$') {
-            $cs = $cs.Replace('__UPDATE_PUBLIC_MODULUS__', $mod.ToLower())
-          } else {
-            Write-Warning "UPDATE_PUBLIC_MODULUS not set: building without RSA signature enforcement"
-          }
-          Set-Content -NoNewline -Encoding utf8 addon/ForeverTickerApp.cs $cs
+          if [[ "$REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+.*)$ ]]; then
+            ver="${BASH_REMATCH[1]}"
+            sed -i "s/^## Version:.*/## Version: $ver/" addon/ForeverTicker/ForeverTicker.toc
+            sed -i "s/public const string AppVersion = \"[^\"]*\";/public const string AppVersion = \"$ver\";/" app/ForeverTicker/App.cs
+          fi
+          mod="$(echo "$UPDATE_PUBLIC_MODULUS" | tr -d '[:space:]' | sed 's/^Modulus=//' | tr 'A-F' 'a-f')"
+          if [[ "$mod" =~ ^[0-9a-f]{512,}$ ]]; then
+            sed -i "s/__UPDATE_PUBLIC_MODULUS__/$mod/" app/ForeverTicker/App.cs
+          elif [[ "$RELEASING" == "true" ]]; then
+            echo "::error::UPDATE_PUBLIC_MODULUS (repository variable) is missing: a release without it can't update itself"; exit 1
+          fi
 
-      - name: Build Windows .NET 4.8 Companion
-        shell: pwsh
+      - name: Build the app and package the addon
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
-          $ver = ($tag -split '-')[0]
-          if ($ver -notmatch '^\d+\.\d+\.\d+$') { $ver = '0.1.0' }
-          dotnet build addon/ForeverTicker.csproj -c Release -p:Version=$ver -p:FileVersion="$ver.0" -p:AssemblyVersion="$ver.0" -o dist/companion
-
-      - name: Package Standalone AddOn Zip & Checksums
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist/stage/ForeverTicker | Out-Null
-          Copy-Item addon/ForeverTicker.toc, addon/Core.lua, addon/icon.tga dist/stage/ForeverTicker/
-          # The .toc lists Data.lua; ship an empty one so WoW doesn't log a missing file.
-          Set-Content -Encoding utf8 dist/stage/ForeverTicker/Data.lua "-- Market data is filled in by ForeverTicker.exe or the foreverticker.com ZIP download."
-          Compress-Archive -Path dist/stage/ForeverTicker -DestinationPath dist/ForeverTicker-Addon.zip -Force
-          @("dist/companion/ForeverTicker.exe", "dist/ForeverTicker-Addon.zip") | ForEach-Object {
-            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $(Split-Path $_ -Leaf)"
-          } | Set-Content -Encoding utf8 dist/SHA256SUMS.txt
+          mkdir -p dist/stage/ForeverTicker
+          app/build.sh "$PWD/dist"
+          cp addon/ForeverTicker/*.lua addon/ForeverTicker/*.toc addon/ForeverTicker/*.tga dist/stage/ForeverTicker/
+          (cd dist/stage && zip -q -r ../ForeverTickerFloor-Addon.zip ForeverTicker)
+          # v1's app updates itself from "ForeverTicker.exe": the same v2 app under that name moves
+          # v1 users to v2 when they press Check for updates (same signing key, same signed list)
+          cp dist/ForeverTickerFloor.exe dist/ForeverTicker.exe
+          (cd dist && sha256sum ForeverTickerFloor.exe ForeverTicker.exe ForeverTickerFloor-Addon.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Sign SHA256SUMS.txt
-        if: github.ref_type == 'tag'
-        shell: pwsh
+        if: steps.what.outputs.release == 'true'
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           UPDATE_PUBLIC_MODULUS: ${{ vars.UPDATE_PUBLIC_MODULUS }}
         run: |
-          if (-not $env:UPDATE_SIGNING_KEY -or -not $env:UPDATE_PUBLIC_MODULUS) {
-            Write-Warning "Skipping RSA signing (UPDATE_SIGNING_KEY or UPDATE_PUBLIC_MODULUS not set)"
-            exit 0
-          }
-          $rsa = [System.Security.Cryptography.RSA]::Create()
-          $rsa.ImportFromPem($env:UPDATE_SIGNING_KEY)
-          # Refuse to ship if the secret key doesn't match the public key baked into the exe.
-          $pubHex = (($rsa.ExportParameters($false).Modulus | ForEach-Object { $_.ToString("x2") }) -join '').TrimStart('0')
-          $varHex = ("$env:UPDATE_PUBLIC_MODULUS".Trim() -replace '^Modulus=', '').ToLower().TrimStart('0')
-          if ($pubHex -ne $varHex) { throw "UPDATE_SIGNING_KEY does not match UPDATE_PUBLIC_MODULUS" }
-          $data = [System.IO.File]::ReadAllBytes("dist/SHA256SUMS.txt")
-          $sig = $rsa.SignData($data, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-          [System.IO.File]::WriteAllText("dist/SHA256SUMS.txt.sig", [Convert]::ToBase64String($sig))
+          if [[ -z "$UPDATE_SIGNING_KEY" ]]; then echo "::error::UPDATE_SIGNING_KEY secret is missing"; exit 1; fi
+          umask 077
+          key="$RUNNER_TEMP/k.pem"
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"
+          # Refuse to ship if the secret key doesn't match the public key baked into the app.
+          have="$(openssl rsa -in "$key" -noout -modulus | sed 's/^Modulus=//' | tr 'A-F' 'a-f' | sed 's/^0*//')"
+          want="$(echo "$UPDATE_PUBLIC_MODULUS" | tr -d '[:space:]' | sed 's/^Modulus=//' | tr 'A-F' 'a-f' | sed 's/^0*//')"
+          if [[ "$have" != "$want" ]]; then rm -f "$key"; echo "::error::UPDATE_SIGNING_KEY doesn't match UPDATE_PUBLIC_MODULUS"; exit 1; fi
+          openssl dgst -sha256 -sign "$key" -out "$RUNNER_TEMP/sig.bin" dist/SHA256SUMS.txt
+          rm -f "$key"
+          base64 -w0 "$RUNNER_TEMP/sig.bin" > dist/SHA256SUMS.txt.sig
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            dist/companion/ForeverTicker.exe
-            dist/ForeverTicker-Addon.zip
+            dist/ForeverTickerFloor.exe
+            dist/ForeverTicker.exe
+            dist/ForeverTickerFloor-Addon.zip
 
-      - if: github.ref_type == 'tag'
+      - if: steps.what.outputs.release == 'true'
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          draft: true
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
+          target_commitish: ${{ github.sha }}
+          name: ForeverTicker Floor ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
+          body_path: docs/release/notes.md
           files: |
-            dist/companion/ForeverTicker.exe
-            dist/ForeverTicker-Addon.zip
-            dist/SHA256SUMS.txt*
+            dist/ForeverTickerFloor.exe
+            dist/ForeverTicker.exe
+            dist/ForeverTickerFloor-Addon.zip
+            dist/SHA256SUMS.txt
+            dist/SHA256SUMS.txt.sig
           fail_on_unmatched_files: true
-          generate_release_notes: true

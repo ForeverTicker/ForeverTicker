@@ -23,3 +23,4 @@ addon/obj/
 static/admin_local.css
 static/admin_local.js
 addon/ForeverTicker.exe.version
+app/dist/

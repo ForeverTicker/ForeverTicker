@@ -1,0 +1,19 @@
+[Unit]
+Description=ForeverTicker v2 website and API
+After=network-online.target postgresql.service
+
+[Service]
+User=ftweb
+Group=ftweb
+WorkingDirectory=/opt/foreverticker/web
+Environment=FT_ICON_DIR=/var/lib/foreverticker-icons
+ExecStart=/usr/bin/python3 -m uvicorn api:app --host 127.0.0.1 --port 8080 --workers 2 --proxy-headers --no-access-log
+StateDirectory=foreverticker-icons
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

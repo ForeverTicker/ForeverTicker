@@ -1,0 +1,19 @@
+[Unit]
+Description=ForeverTicker game-data sync (WoW: Forever items, professions, recipes)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ftapp
+Group=ftapp
+EnvironmentFile=/etc/foreverticker/collector.env
+Environment=FT_WEB_DIR=/opt/foreverticker/web
+ExecStart=/usr/bin/python3 /opt/foreverticker/gamesync/gamesync.py
+# new recipe materials: is a vendor selling them? (Warcraft Wiki, new items only; a failure here never fails the sync)
+ExecStartPost=-/usr/bin/python3 /opt/foreverticker/gamesync/import_vendor_items.py --apply
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+TimeoutStartSec=2h
