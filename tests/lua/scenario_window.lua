@@ -206,5 +206,20 @@ AuctionHouseFrame._scripts.OnShow(AuctionHouseFrame); runTimers(); runTimers()
 assert(#anchors > 0, "positioned")
 for _, a in ipairs(anchors) do assert(a[2] == AuctionHouseFrame, "anchored to the AH frame only") end
 assert(anchors[#anchors][4] == 243, "after the last tab: " .. tostring(anchors[#anchors][4]))
+-- another addon's tab attached to ours (RXPGuides, Waylaid) sits further right: ours must not
+-- chase it, and clicking ours must not move anything
+local theirs = tabAt(500)
+theirs.GetNumPoints = function() return 1 end
+theirs.GetPoint = function() return "LEFT", tab, "RIGHT", 3, 0 end
+local chained = tabAt(600)            -- attached to theirs, so to ours through a chain
+chained.GetNumPoints = function() return 1 end
+chained.GetPoint = function() return "LEFT", theirs, "RIGHT", 3, 0 end
+table.insert(AuctionHouseFrame.Tabs, theirs); table.insert(AuctionHouseFrame.Tabs, chained)
+anchors = {}
+AuctionHouseFrame._scripts.OnShow(AuctionHouseFrame); runTimers(); runTimers()
+assert(anchors[#anchors][4] == 243, "ignores tabs attached to ours: " .. tostring(anchors[#anchors][4]))
+anchors = {}
+tab._scripts.OnClick(tab); tab._scripts.OnClick(tab); tab._scripts.OnClick(tab)
+assert(#anchors == 0, "clicking doesn't reposition")
 AuctionHouseFrame = nil
 io.write("WINDOW OK\n")

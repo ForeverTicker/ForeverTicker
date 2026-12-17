@@ -261,14 +261,32 @@ end
 -- addons (Auctionator...) add tabs anchored to "the previous tab": anchoring ours to theirs
 -- made a loop WoW refuses ("Cannot anchor to a region dependent on it").
 local ahTab
+
+-- true when frame is anchored to target, directly or through a chain of anchors
+local function anchoredTo(frame, target, depth)
+  if not frame or depth > 8 or not frame.GetNumPoints then return false end
+  local okN, n = pcall(frame.GetNumPoints, frame)
+  for i = 1, (okN and tonumber(n)) or 0 do
+    local ok, _, rel = pcall(frame.GetPoint, frame, i)
+    if ok and rel then
+      if rel == target or anchoredTo(rel, target, depth + 1) then return true end
+    end
+  end
+  return false
+end
+
+-- Place our tab after the AH's tabs, once each time the AH opens. Tabs other addons attached to
+-- ours (RXPGuides, Waylaid...) are ignored when measuring, or ours would chase them along the row.
 local function positionTab()
   if not ahTab or not AuctionHouseFrame then return end
   local left = AuctionHouseFrame.GetLeft and AuctionHouseFrame:GetLeft()
   local x = 15
   if left and type(AuctionHouseFrame.Tabs) == "table" then
     for _, t in ipairs(AuctionHouseFrame.Tabs) do
-      local r = t ~= ahTab and t.IsShown and t:IsShown() and t.GetRight and t:GetRight()
-      if r and r - left + 3 > x then x = r - left + 3 end
+      if t ~= ahTab and t.IsShown and t:IsShown() and not anchoredTo(t, ahTab, 0) then
+        local r = t.GetRight and t:GetRight()
+        if r and r - left + 3 > x then x = r - left + 3 end
+      end
     end
   end
   ahTab:ClearAllPoints()
@@ -287,7 +305,7 @@ function FT.attachAuctionHouse()
       tab:SetSize(110, 24)
     end
     tab:SetText("ForeverTicker")
-    tab:SetScript("OnClick", function() FT.toggleWindow(); positionTab() end)
+    tab:SetScript("OnClick", function() FT.toggleWindow() end)
     ahTab = tab
     -- after other addons have added their tabs (they do it on show, too)
     AuctionHouseFrame:HookScript("OnShow", function()
