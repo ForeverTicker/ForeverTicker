@@ -1,5 +1,5 @@
 name: ForeverTicker Floor release
-# Push a tag like v2.3.0-beta.1 on the v2 branch, or press "Run workflow" (Actions tab) on v2 with the
+# Push a tag like v2.3.0-beta.1 on main, or press "Run workflow" (Actions tab) on main with the
 # version filled in. This tests everything, builds the addon zip and the Windows app, signs
 # SHA256SUMS.txt with the update key, and makes a DRAFT release (its tag is made when it's published). Nothing is public
 # until someone presses Publish on GitHub (which also sends the addon to CurseForge, see curseforge.yml).
@@ -44,7 +44,7 @@ jobs:
           sudo apt-get install -y -qq lua5.1 mono-devel zip
           python3 -m pip install -q pytest fastapi "psycopg[binary]" httpx requests
 
-      # A release started from the Actions tab: only from v2, only a plain version number.
+      # A release started from the Actions tab: only from main, only a plain version number.
       # A tag push for a release that already exists (publishing a draft makes its tag) changes nothing.
       - name: What to release
         id: what
@@ -60,7 +60,7 @@ jobs:
               echo "::notice::Release $TAG already exists; building and testing only"; echo "release=false" >> "$GITHUB_OUTPUT"
             else echo "release=true" >> "$GITHUB_OUTPUT"; fi
           elif [[ -n "$INPUT_VERSION" ]]; then
-            if [[ "$BRANCH" != "v2" ]]; then echo "::error::Run releases from the v2 branch (this run is on $BRANCH)"; exit 1; fi
+            if [[ "$BRANCH" != "main" ]]; then echo "::error::Run releases from the main branch (this run is on $BRANCH)"; exit 1; fi
             if ! [[ "$INPUT_VERSION" =~ ^2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then echo "::error::Version must look like 2.3.0 or 2.3.0-beta.1"; exit 1; fi
             if gh release view "v$INPUT_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$INPUT_VERSION already exists"; exit 1; fi
             echo "release=true" >> "$GITHUB_OUTPUT"

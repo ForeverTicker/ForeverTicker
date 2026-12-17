@@ -15,8 +15,8 @@ Nothing here is public until the last step, and that step is a person pressing P
 
 ## Each release
 1. `python -m pytest -q tests` passes; bump nothing by hand (the tag sets the version in the .toc and the app).
-2. GitHub > Actions > the release workflow > **Run workflow**: branch `v2`, version like `2.3.0-beta.2`
-   (or push a tag `v2.x.y` on v2).
+2. GitHub > Actions > the release workflow > **Run workflow**: branch `main` (the default), version like
+   `2.3.0-beta.5` (or push a tag `v2.x.y` on main).
 3. The workflow tests, builds and signs, and makes a **draft** release with the zip, the exe and the signed checksums.
 4. Check the draft (download the exe, run it; unzip the addon into a test AddOns folder).
 5. **Publish** the draft: not a pre-release, and set as the latest release (apps and the site only look at

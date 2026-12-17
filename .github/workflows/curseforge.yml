@@ -1,6 +1,6 @@
 name: Send the addon to CurseForge
 # When a ForeverTicker Floor release is PUBLISHED on GitHub, upload its addon zip to CurseForge.
-# Or press "Run workflow" (branch v2) with a release tag, like v2.3.0-beta.4, to send one by hand.
+# Or press "Run workflow" with a release tag, like v2.3.0-beta.4, to send one by hand.
 # Needs the repository VARIABLES CF_PROJECT_ID and CF_GAME_VERSIONS (WoW: Forever game versions as
 # CurseForge names them, like 1.60.2, or their numeric IDs) and the SECRET CF_API_TOKEN; it stops
 # with an error naming whichever is missing.

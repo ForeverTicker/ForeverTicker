@@ -1,7 +1,7 @@
 # ForeverTicker v2: Agent Context & Engineering Guide
 
 ForeverTicker is a free, ad-free, tracker-free market tool for *World of Warcraft: Forever*.
-This branch (`v2`) is the rebuild. `main` still holds v1, which runs foreverticker.com until v2 replaces it.
+This is ForeverTicker v2, which replaced v1 on foreverticker.com on 2026-12-17. Everything lives on `main`: the code, releases (tags `v2.x.y`) and what the server deploys. v1's last code is in the history and the `v0.1.0-alpha.*` tags.
 
 ## Layout
 - `sql/schema.sql`: PostgreSQL 18 + TimescaleDB (Apache edition: hypertables only, no compression or retention policies). Schemas `game`, `market`, `crowd`, `calc`, `ops`. Money is copper in BIGINT.
@@ -37,4 +37,4 @@ This branch (`v2`) is the rebuild. `main` still holds v1, which runs forevertick
 6. **Never guess a number.** If a reagent has no usable price, skip the craft. If a change can't be measured yet (7-day change before 7 days of data), it is NULL.
 7. **Craft math lives in `server/engine.py` only.** A crafter only makes intermediates with their own profession; cooldown recipes never supply reagents in bulk. The one exception is `web/crafthistory.py`, which re-prices the engine's own material choices (`calc.craft.mats`) at past hours for the chart's craft-cost line; it never chooses materials itself. The other is `web/consumes.py`, whose right-now prices (Raid Consumes, and the "right now (as of the last scan)" cost shown beside every typical 3-day craft cost: item page, Crafts, Top Profits, Enchants, the disenchant craft list and the leveling shopping list) may buy a part the engine crafts when the current listings are cheaper; it never adds a recipe, vendor or profession the engine didn't choose.
 8. Run `python -m pytest -q tests` before pushing. Leveling logic is tested through `leveling.plan()` (pure, no database).
-9. Commit to `v2` (or a branch off it); `main` changes go through pull requests.
+9. Commit to `main` (short-lived branches for bigger changes are fine; merge them back with a merge commit). Releases are built from `main`.
