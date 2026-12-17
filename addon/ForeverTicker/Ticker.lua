@@ -258,6 +258,10 @@ function FT.openTicker(id)
   local lines = {}
   local function add(label, v) if v then lines[#lines + 1] = hx("muted") .. label .. "|r\n" .. v end end
   add("Market value", n(row, "market") and FT.fmtShort(n(row, "market")))
+  local lv = FT.live(id)
+  if lv then
+    add("Live, " .. FT.fmtAge(lv.at), FT.fmtShort(lv.p5) .. hx("muted") .. "  cheapest " .. FT.fmtShort(lv.min) .. "|r")
+  end
   add("Cheapest now", n(row, "min") and FT.fmtShort(n(row, "min")) .. (n(row, "qty") and (hx("muted") .. "  " .. n(row, "qty") .. " listed|r") or ""))
   add("Sold, 7 days", hist and (hist.sold .. " units") or nil)
   local tag = FT.speedTag(id)

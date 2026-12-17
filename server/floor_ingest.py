@@ -6,6 +6,11 @@ runs every row through web/floor.py's checks, and writes what passes into the
 crowd tables, one crowd.upload row per kind so accepted/sent counts are kept.
 Then the inbox row is deleted. Nothing here reads or stores an IP address.
 
+AH scans also feed the live layer (web/floorlive.py): a trusted full scan newer than
+Blizzard's snapshot becomes live prices in calc.live_price, each scan is graded when
+Blizzard's next snapshot arrives (and the install's trust follows), and live rows
+that Blizzard has caught up with are removed.
+
     floor_ingest.py            file everything waiting
     floor_ingest.py --dry-run  check and count, write nothing
 """
@@ -24,6 +29,7 @@ from psycopg.types.json import Jsonb
 WEB = os.environ.get("FT_WEB_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web")
 sys.path.insert(0, WEB)
 import floor  # noqa: E402
+import floorlive  # noqa: E402
 import disenchant  # noqa: E402
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
@@ -69,6 +75,7 @@ def file_one(conn, row, resolve, items_known, now) -> dict:
     for kind, got in parsed.items():
         rows = [r for r in got["rows"] if all(i in items_known for i in item_refs(kind, r))]
         keep = []
+        latest = {}
         if kind == "scan":
             latest = {i: (a, b, c) for i, a, b, c in conn.execute(
                 "SELECT item_id, min_c, p5_c, qty FROM market.price_latest WHERE house_id = %s AND item_id = ANY(%s)",
@@ -96,9 +103,95 @@ def file_one(conn, row, resolve, items_known, now) -> dict:
             """INSERT INTO crowd.upload (install_id, house_id, kind, rows, accepted, addon_version)
                VALUES (%s, %s, %s, %s, %s, %s) RETURNING upload_id""",
             (install, house, kind, got["sent"], len(keep), addon_v)).fetchone()[0]
-        write(conn, kind, upload_id, house, install, keep)
+        write(conn, kind, upload_id, house, install, keep, latest)
+        if kind == "scan" and rows:
+            file_live(conn, upload_id, install, house, rows, keep, latest, now)
         counts[kind] = (got["sent"], len(keep))
     return counts
+
+
+def base_at(conn, house):
+    """Blizzard's latest snapshot time for the realm (None before the first one)."""
+    return conn.execute("SELECT max(taken_at) FROM market.snapshot WHERE house_id = %s", (house,)).fetchone()[0]
+
+
+def file_live(conn, upload_id, install, house, rows, keep, latest, now):
+    """Check the scan, record it, and turn what it saw move into live prices (web/floorlive.py)."""
+    realm_items = conn.execute("SELECT count(*) FROM market.price_latest WHERE house_id = %s", (house,)).fetchone()[0]
+    check = floorlive.check_scan(rows, latest, realm_items)
+    scan_at = ts(max(r[0] for r in rows))
+    base = base_at(conn, house)
+    trust = conn.execute("SELECT trust FROM crowd.install WHERE install_id = %s", (install,)).fetchone()[0]
+    fresh = (base is None or scan_at > base) and (now - int(scan_at.timestamp())) < floorlive.LIVE_MAX_AGE_S
+    live = []
+    if check["trusted"] and trust >= floorlive.MIN_TRUST and fresh:
+        moved = {r[1]: r for r in keep}
+        others: dict[int, list[int]] = {}
+        if moved:
+            for item, p5 in conn.execute(
+                    """SELECT si.item_id, si.p5_c FROM crowd.scan_item si
+                       JOIN crowd.scan_check sc USING (upload_id)
+                       WHERE si.house_id = %s AND si.item_id = ANY(%s) AND si.seen_at > %s
+                         AND sc.trusted AND sc.install_id <> %s""",
+                    (house, list(moved), scan_at - dt.timedelta(seconds=floorlive.CONFIRM_WINDOW_S), install)):
+                others.setdefault(item, []).append(p5)
+        for item, r in moved.items():
+            n = floorlive.live_backing(r[3], (latest.get(item) or (0, 0, 0))[1] or None, others.get(item, []))
+            if n:
+                live.append((house, item, r[2], r[3], r[4], ts(r[0]), n))
+        if live:
+            conn.cursor().executemany(
+                """INSERT INTO calc.live_price (house_id, item_id, min_c, p5_c, qty, seen_at, installs)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (house_id, item_id) DO UPDATE SET min_c = EXCLUDED.min_c, p5_c = EXCLUDED.p5_c,
+                       qty = EXCLUDED.qty, seen_at = EXCLUDED.seen_at, installs = EXCLUDED.installs
+                   WHERE calc.live_price.seen_at <= EXCLUDED.seen_at""", live)
+        # items this full scan found back at Blizzard's price: an older live row no longer holds
+        same = [r[1] for r in rows if r[1] not in moved]
+        if same:
+            conn.execute("DELETE FROM calc.live_price WHERE house_id = %s AND item_id = ANY(%s) AND seen_at < %s",
+                         (house, same, scan_at))
+    conn.execute("""INSERT INTO crowd.scan_check (upload_id, install_id, house_id, scan_at, base_at, items,
+                        coverage, agree, trusted, live_items)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                 (upload_id, install, house, scan_at, base, check["items"], check["coverage"], check["agree"],
+                  check["trusted"], len(live)))
+
+
+def grade_scans(conn):
+    """Grade scans once Blizzard's next snapshot is in (within 2 hours of the scan; later than that
+    the market has moved on and a grade would say little). Trust follows the grade."""
+    pending = conn.execute(
+        """SELECT sc.upload_id, sc.install_id, sc.house_id, sc.scan_at, s.taken_at
+           FROM crowd.scan_check sc
+           JOIN LATERAL (SELECT max(taken_at) AS taken_at FROM market.snapshot WHERE house_id = sc.house_id) s ON true
+           WHERE sc.verified_at IS NULL AND s.taken_at > sc.scan_at""").fetchall()
+    for upload_id, install, house, scan_at, taken_at in pending:
+        if (taken_at - scan_at).total_seconds() > 2 * 3600:
+            conn.execute("UPDATE crowd.scan_check SET verified_at = now() WHERE upload_id = %s", (upload_id,))
+            continue
+        rows = conn.execute("""SELECT item_id, p5_c, blizz_p5_c FROM crowd.scan_item
+                               WHERE upload_id = %s AND blizz_p5_c IS NOT NULL""", (upload_id,)).fetchall()
+        latest = dict(conn.execute("SELECT item_id, p5_c FROM market.price_latest WHERE house_id = %s AND item_id = ANY(%s)",
+                                   (house, [r[0] for r in rows])).fetchall()) if rows else {}
+        g = floorlive.grade(rows, latest)
+        conn.execute("""UPDATE crowd.scan_check SET verified_at = now(), graded = %s, within10 = %s, closer = %s
+                        WHERE upload_id = %s""", (g["graded"], g["within10"], g["closer"], upload_id))
+        if g["score"] is not None:
+            t = conn.execute("SELECT trust FROM crowd.install WHERE install_id = %s", (install,)).fetchone()[0]
+            conn.execute("UPDATE crowd.install SET trust = %s WHERE install_id = %s",
+                         (floorlive.next_trust(t, g["score"]), install))
+    return len(pending)
+
+
+def expire_live(conn):
+    """Live prices count until Blizzard's next snapshot, and 90 minutes at most."""
+    return conn.execute(
+        """DELETE FROM calc.live_price lp
+           USING (SELECT house_id, max(taken_at) AS taken_at FROM market.snapshot GROUP BY house_id) s
+           WHERE s.house_id = lp.house_id AND (lp.seen_at <= s.taken_at
+                 OR lp.seen_at < now() - make_interval(secs => %s))""",
+        (floorlive.LIVE_MAX_AGE_S,)).rowcount
 
 
 def item_refs(kind, r):
@@ -135,14 +228,16 @@ def de_band(conn, item_id):
     return _de_cache[item_id]
 
 
-def write(conn, kind, upload_id, house, install, rows):
+def write(conn, kind, upload_id, house, install, rows, latest=None):
     if not rows:
         return
     cur = conn.cursor()
     if kind == "scan":
-        cur.executemany("""INSERT INTO crowd.scan_item (upload_id, item_id, seen_at, min_c, p5_c, qty, house_id)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                        [(upload_id, r[1], ts(r[0]), r[2], r[3], r[4], house) for r in rows])
+        latest = latest or {}
+        cur.executemany("""INSERT INTO crowd.scan_item (upload_id, item_id, seen_at, min_c, p5_c, qty, house_id, blizz_p5_c)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                        [(upload_id, r[1], ts(r[0]), r[2], r[3], r[4], house, (latest.get(r[1]) or (None, None))[1])
+                         for r in rows])
     elif kind == "trade":
         cur.executemany("""INSERT INTO crowd.trade (upload_id, house_id, item_id, kind, qty, unit_c, at, dedupe)
                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (dedupe) DO NOTHING""",
@@ -212,6 +307,11 @@ def main():
             if args.dry_run:
                 conn.rollback()
             else:
+                graded = grade_scans(conn)
+                expired = expire_live(conn)
+                conn.commit()
+                if graded or expired:
+                    print(f"floor live: graded {graded} scans, {expired} live prices caught up by Blizzard")
                 conn.execute("UPDATE ops.job_run SET ended_at = now(), status = 'ok', rows = %s WHERE run_id = %s",
                              (done, run_id))
                 conn.commit()

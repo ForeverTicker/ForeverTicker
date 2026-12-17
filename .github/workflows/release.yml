@@ -23,6 +23,16 @@ jobs:
       id-token: write
       attestations: write
       artifact-metadata: write
+    # A throwaway database for the tests that need one (every public address, the Floor's live layer,
+    # recipe changes): built from sql/schema.sql, gone when the job ends.
+    services:
+      postgres:
+        image: timescale/timescaledb:2.17.2-pg16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,10 +68,19 @@ jobs:
             echo "release=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Test database
+        env:
+          PGPASSWORD: ci-only
+        run: |
+          sudo apt-get install -y -qq postgresql-client
+          psql -h localhost -U postgres -q -c "CREATE DATABASE fttest" -c "CREATE ROLE ftapp" -c "CREATE ROLE ftweb"
+          psql -h localhost -U postgres -d fttest -q -f sql/schema.sql 2>&1 | tail -5
+
       - name: Tests
         env:
           FT_REQUIRE_LUA: "1"
           FT_REQUIRE_APP: "1"
+          FT_TEST_DSN: "host=localhost user=postgres password=ci-only dbname=fttest"
         run: python3 -m pytest -q tests
 
       # One version source: the tag. Also bakes in the PUBLIC half of the update-signing key.

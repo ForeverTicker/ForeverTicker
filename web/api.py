@@ -28,6 +28,7 @@ import consumes
 import recipechange
 import addondata
 import floor
+import floorlive
 import disenchant as _disenchant
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
@@ -516,6 +517,58 @@ def _craft_history(conn, house_id: int, made: list[dict], hour_ts: list[int], da
     return out
 
 
+# ---------------------------------------------------------------------------
+# The Floor's live layer (web/floorlive.py): prices from players' AH scans that are newer than
+# Blizzard's latest snapshot. Only "right now" numbers; averages and craft costs stay on Blizzard's.
+# ---------------------------------------------------------------------------
+def live_prices(conn, house_id: int, item_ids=None) -> dict:
+    extra, params = "", [house_id, house_id, floorlive.LIVE_MAX_AGE_S]
+    if item_ids is not None:
+        extra, params = "AND lp.item_id = ANY(%s)", params + [list(item_ids)]
+    out = {}
+    for item, mn, p5, qty, seen, n in conn.execute(f"""
+            SELECT lp.item_id, lp.min_c, lp.p5_c, lp.qty, lp.seen_at, lp.installs FROM calc.live_price lp
+            WHERE lp.house_id = %s
+              AND lp.seen_at > coalesce((SELECT max(taken_at) FROM market.snapshot WHERE house_id = %s), '-infinity')
+              AND lp.seen_at > now() - make_interval(secs => %s) {extra}""", params):
+        out[item] = {"min_c": mn, "p5_c": p5, "qty": qty, "seen_ts": int(seen.timestamp()),
+                     "age_min": int((time.time() - seen.timestamp()) // 60), "installs": n}
+    return out
+
+
+@app.get("/api/live/{house_id}.lua", include_in_schema=False)
+def live_lua(house_id: int):
+    """ForeverTicker_Data/Live.lua: the realm's current live prices, fetched by the app every 2 minutes."""
+    check_house(house_id)
+    with db() as conn:
+        rows = live_prices(conn, house_id)
+        base = conn.execute("SELECT max(taken_at) FROM market.snapshot WHERE house_id = %s", (house_id,)).fetchone()[0]
+    text = floorlive.live_lua(house_id, HOUSES[house_id], int(time.time()), int(base.timestamp()) if base else 0,
+                              [(i, r["min_c"], r["p5_c"], r["qty"], r["seen_ts"], r["installs"]) for i, r in sorted(rows.items())])
+    return Response(text, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=60"})
+
+
+@app.get("/api/floor/stats")
+def floor_stats(house_id: int | None = None):
+    """How much the Floor is doing, and how right it has been: counts only, never who."""
+    if house_id is not None:
+        check_house(house_id)
+    where, params = ("WHERE house_id = %s", [house_id]) if house_id is not None else ("", [])
+    with db() as conn:
+        a = conn.execute(f"""SELECT count(DISTINCT install_id), count(*) FILTER (WHERE trusted)
+                             FROM crowd.scan_check {where} {'AND' if where else 'WHERE'} scan_at > now() - interval '24 hours'""",
+                         params).fetchone()
+        g = conn.execute(f"""SELECT coalesce(sum(graded), 0), coalesce(sum(within10), 0), coalesce(sum(closer), 0)
+                             FROM crowd.scan_check {where} {'AND' if where else 'WHERE'} verified_at > now() - interval '7 days'""",
+                         params).fetchone()
+        live_now = sum(len(live_prices(conn, h)) for h in ([house_id] if house_id is not None else HOUSES))
+    graded = int(g[0])
+    return {"sharers_24h": a[0], "trusted_scans_24h": a[1], "live_items_now": live_now,
+            "graded_moves_7d": graded,
+            "within_10pct_7d": round(g[1] / graded, 3) if graded else None,
+            "closer_than_blizzard_7d": round(g[2] / graded, 3) if graded else None}
+
+
 @app.get("/api/ticker/{house_id}/{item_id}")
 def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
     check_house(house_id)
@@ -544,6 +597,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         _names_for(conn, made + uses)
         latest_row = conn.execute("SELECT seen_at FROM market.price_latest WHERE house_id = %s AND item_id = %s",
                                   (house_id, item_id)).fetchone()
+        live = live_prices(conn, house_id, [item_id]).get(item_id)
         craft_history = _craft_history(conn, house_id, made, [h["ts"] for h in hourly],
                                        [d["day"] for d in daily], max(30, days))
         craft_now = _craft_now(conn, house_id, _best_recipe(made)) if made else None
@@ -586,6 +640,7 @@ def ticker(house_id: int, item_id: int, days: int = Query(14, ge=1, le=365)):
         "latest": latest,
         "snapshot_age_min": None if not latest_row else int((time.time() - latest_row[0].timestamp()) // 60),
         "snapshot_ts": None if not latest_row else int(latest_row[0].timestamp()),   # Blizzard's Last-Modified
+        "live": live,     # the Floor: newer than Blizzard's snapshot, or None (web/floorlive.py)
         "change_copper": change,
         "change_pct": round(change / day_open * 100, 2) if day_open > 0 else 0.0,
         "day_low": min(h["p5_copper"] for h in d1), "day_high": max(h["p5_copper"] for h in d1),
@@ -760,8 +815,11 @@ def addon_text(house_id: int) -> str:
             names = {i: n for i, n in conn.execute(
                 "SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)", (list(wanted),))}
             hist, hist_start = _addon_history(conn, house_id, items)
+            snapshot = conn.execute("SELECT max(taken_at) FROM market.snapshot WHERE house_id = %s",
+                                    (house_id,)).fetchone()[0]
             return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json(),
-                                   names=names, recipes=recipes, hist=hist, hist_start=hist_start)
+                                   names=names, recipes=recipes, hist=hist, hist_start=hist_start,
+                                   snapshot=snapshot)
         return cached(("addon", house_id), engine_version(conn), build)
 
 

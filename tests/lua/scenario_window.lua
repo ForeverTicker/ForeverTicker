@@ -167,4 +167,26 @@ FT.loadedAt = NOW - 20 * 60
 fr = FT.freshness()
 assert(not fr.reload and fr.hint:find("app running"), "app stopped: " .. fr.hint)
 ForeverTickerSent = nil
+-- the Floor's live prices (Live.lua): used for right-now prices only while newer than Data.lua's
+-- snapshot (the fixture has none: updated - 15 min), for the same realm, and under 90 minutes old
+local house = FT.data().house
+ForeverTickerLive = { format = 1, house = house, base = 0, items = {
+  [13468] = { 1000000, 1050000, 7, NOW - 600, 2 },        -- 10 minutes old: live
+  [1]     = { 80, 85, 300, NOW - 3000, 1 },               -- older than Data.lua's prices: ignored
+} }
+local lv = FT.live(13468)
+assert(lv and lv.p5 == 1050000 and lv.installs == 2, "live row read")
+assert(FT.live(1) == nil, "older than the synced prices: not live")
+assert(FT.liveCount() == 1)
+local cp, newer = FT.currentPrice(13468)
+assert(cp == 1050000 and newer, "right-now price prefers live over the market value")
+assert(FT.marketPrice(13468) == 1150000, "market value stays Blizzard's")
+GameTooltip:SetHyperlink("item:13468")
+local tipText = table.concat(GameTooltip.lines, "\n")
+assert(clean(tipText):find("Live") and clean(tipText):find("2 players"), clean(tipText))
+ForeverTickerLive.house = house + 1
+assert(FT.live(13468) == nil, "another realm's live prices are ignored")
+ForeverTickerLive = { format = 1, house = house, base = 0, items = { [13468] = { 1, 2, 3, NOW - 100 * 60, 1 } } }
+assert(FT.live(13468) == nil, "over 90 minutes old: ignored")
+ForeverTickerLive = nil
 io.write("WINDOW OK\n")

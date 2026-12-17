@@ -461,6 +461,15 @@ async function loadTicker() {
   const late = (Date.now() / 1000 - snapTs) > 75 * 60;
   document.getElementById("scanSub").textContent = `● Blizzard AH Snapshot • ${fmtAsOf(snapTs)}` +
     (late ? " • Blizzard hasn't published a newer one yet; checked every 10 minutes" : " • Blizzard updates about hourly");
+  // The Floor: players' scans newer than Blizzard's snapshot (right-now prices only)
+  const liveEl = document.getElementById("liveSub");
+  const lv = d.live;
+  if (liveEl) {
+    liveEl.classList.toggle("hidden", !lv);
+    if (lv) liveEl.textContent = `● Live from the Floor, ${lv.age_min < 1 ? "just now" : lv.age_min + "m ago"}: ` +
+      `cheapest ${fmtGold(lv.min_c)} • typical ${fmtGold(lv.p5_c)} • ${Number(lv.qty).toLocaleString()} listed` +
+      (lv.installs > 1 ? ` • ${lv.installs} players' scans` : "");
+  }
 
   // Range cards
   const pct = (val, lo, hi) => hi > lo ? Math.min(100, Math.max(0, Math.round((val - lo) / (hi - lo) * 100))) : 50;

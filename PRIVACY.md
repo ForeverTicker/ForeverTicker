@@ -14,15 +14,13 @@ ForeverTicker collects as little data as possible. There are no ads, no third-pa
 
 ## 3. WoW AddOn and Companion App: Community Sharing
 
-> The v2 addon is being rebuilt. This section describes how sharing works in the current addon; it will be updated, field by field, before the v2 addon ships.
-
 Sharing is **off by default**. There is one switch, shown once in a first-time prompt and always in `/ft` (`shareData` in SavedVariables). Nothing leaves your PC unless it is on **and** the companion app (`ForeverTickerFloor.exe`) is running.
 
 When it is on, the companion uploads these, and only these:
 
 | What | Exactly what is sent | Why, and what we do with it |
 |---|---|---|
-| AH prices you scan | Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time | Live prices between Blizzard's hourly snapshots; combined across players (medians) into 15-minute, 24h, 3d, 7d and 30d prices. |
+| AH prices you scan | Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time | **Live prices** between Blizzard's hourly snapshots: shown as "live" on the site and in the addon until Blizzard's next snapshot replaces them. Every scan is checked against Blizzard's data first, and big price moves need two players' scans to agree. Averages, trends and craft costs stay on Blizzard's data. |
 | Your AH buys, sales and posts | Buy / sell / post, item ID, quantity, price per unit, total, 5% AH cut, amount received, time | Real sale prices and the "sold per day" sell rate: profit after the AH cut, slow-seller warnings, and how many crafts the leveling guide expects you can resell. |
 | Items you sell to vendors | Item ID, quantity, vendor sell price per unit, time | The **vendor rate**: units of each item vendored per day on a realm, next to the AH sell rate. Shows supply leaving the game, which items aren't worth posting, and confirms WoW Forever vendor prices. |
 | Disenchant results | Disenchanted item ID, materials received and quantities, time | Real WoW Forever disenchant odds, replacing the Classic stand-in odds. |
@@ -31,15 +29,15 @@ When it is on, the companion uploads these, and only these:
 | Vendor windows | Item ID, price, stack size, limited-stock flag, time | Which reagents vendors sell and for how much. |
 | What your recipes take | Profession, recipe ID or name, output item ID, each material's item ID and quantity, time. Only recipes you know, read from profession windows you open, and only again when a recipe's materials change. | Recipe changes (hotfixes) reach the site the moment players' games show them, before Blizzard's own data catches up. A change is applied only when 2 or more different players' games show the same new materials. |
 
-Every upload also includes the realm/faction ID (prices differ by realm) and the companion's version number.
+Every upload also includes the realm/faction ID (prices differ by realm) and the app's and addon's version numbers.
 
 **Never sent or stored:** character, guild or account names, BattleTag, gold balance, inventory or bank, chat, your location in the world, NPC or player names, Windows username or paths, or your IP address.
 
-The addon only reads windows you open yourself. It never clicks, buys, sells or trains anything, and the companion never reads WoW memory or injects code; it only reads `SavedVariables\ForeverTicker.lua` and writes files inside `Interface\AddOns\ForeverTicker\`.
+The addon only reads windows you open yourself. It never clicks, buys, sells or trains anything, and the companion never reads WoW memory or injects code; it only reads `SavedVariables\ForeverTicker.lua` and writes files inside `Interface\AddOns\ForeverTicker\` and `Interface\AddOns\ForeverTicker_Data\`.
 
 ## 4. How Uploads Stay Anonymous
-- **One random ID, nothing else:** the companion app makes a random ID (a version-4 UUID) the first time you turn sharing on and sends it with each upload. It is not derived from your PC, account, character or network, and it is the only tag an upload carries. It lets us rate-limit uploads (at most 12 an hour), count how many *different* players reported something, and slowly trust installs whose numbers agree with Blizzard's. Deleting the app's settings file makes a new ID; the old one can't be linked to it.
+- **One random ID, nothing else:** the companion app makes a random ID (a version-4 UUID) the first time you turn sharing on and sends it with each upload. It is not derived from your PC, account, character or network, and it is the only tag an upload carries. It lets us rate-limit uploads (at most 12 an hour), count how many *different* players reported something, and trust installs whose scans turn out right: each scan is compared with Blizzard's next snapshot, and an install's trust follows how close it was. Deleting the app's settings file makes a new ID; the old one can't be linked to it.
 - **No IP addresses:** the site never reads, hashes or stores the address an upload comes from, and keeps no request logs. Uploads wait in a queue with only that random ID, the realm, the app and addon version numbers and the data in section 3, then are checked and filed by a separate job.
-- **Aggregates only:** the site and addon show medians, counts and rates across players, never one player's rows. Implausible values (impossible prices, quantities or disenchant results, times far from now, items that don't exist) are discarded row by row.
-- **Retention:** raw AH scans 3 days; vendor sales 35 days; trades, disenchant results and game facts are kept as long-term market history.
+- **Never who:** the site and addon show prices, counts and rates, never which install reported them. A live price says how many players' scans back it, nothing more. Implausible values (impossible prices, quantities or disenchant results, times far from now, items that don't exist) are discarded row by row.
+- **Retention:** raw AH scans 3 days; live prices until Blizzard's next snapshot (deleted after a day); vendor sales 35 days; trades, disenchant results and game facts are kept as long-term market history.
 - **Turning sharing off** stops uploads and deletes everything still queued on your PC. Past uploads can't be tied to a person, because the random ID is all they carry.

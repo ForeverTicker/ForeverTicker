@@ -210,7 +210,11 @@ local function readDisenchantLoot()
       if ok and type(guid) == "string" and guid ~= "" and not guid:find("^Item%-") then return end
     end
     local id = FT.itemIdFromLink(GetLootSlotLink and GetLootSlotLink(slot))
-    local _, _, qty = GetLootSlotInfo(slot)
+    local qty
+    if GetLootSlotInfo then
+      local ok, _, _, q = pcall(GetLootSlotInfo, slot)
+      qty = ok and q or nil
+    end
     qty = tonumber(qty) or 0
     if not id or not isEnchantingMat(id) or qty < 1 or qty > 12 then return end
     mats[#mats + 1] = { id, qty }
@@ -387,11 +391,13 @@ local function readTrainerWindow()
 end
 
 local function readVendorWindow()
-  if not FT.sharing() or not GetMerchantNumItems or not GetMerchantItemInfo then return end
+  if not FT.sharing() or not GetMerchantNumItems then return end
   local now = time()
   local okN, n = pcall(GetMerchantNumItems)
   for i = 1, (okN and tonumber(n)) or 0 do
-    local okI, _, _, price, stack, available = pcall(GetMerchantItemInfo, i)
+    local info = FT.merchantItem(i)
+    local okI = info ~= nil
+    local price, stack, available = info and info.price, info and info.stack, info and info.available
     local id
     if GetMerchantItemID then
       local ok, x = pcall(GetMerchantItemID, i)
@@ -401,8 +407,8 @@ local function readVendorWindow()
       local ok, lk = pcall(GetMerchantItemLink, i)
       if ok then id = FT.itemIdFromLink(lk) end
     end
-    local extra = 0
-    if GetMerchantItemCostInfo then
+    local extra = (info and info.extended) and 1 or 0
+    if extra == 0 and GetMerchantItemCostInfo then
       local ok, x = pcall(GetMerchantItemCostInfo, i)
       extra = (ok and tonumber(x)) or 0
     end
