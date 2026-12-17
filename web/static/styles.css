@@ -526,3 +526,8 @@
 .what-changed .wc-src { color: #34d399; font-size: .85em; white-space: nowrap; }
 .what-changed .wc-pending { margin: 4px 0 8px; padding: 6px 8px; border-left: 3px solid #fbbf24; background: rgba(251,191,36,.06); }
 .what-changed .wc-more { margin-top: 6px; background: none; border: 1px solid var(--border, #2a3c5c); color: inherit; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+
+/* Get the Addon steps */
+.ft-steps{margin:0 0 16px;padding-left:20px;color:#c8d6e8;font-size:13.5px;line-height:1.6}
+.ft-steps li{margin-bottom:8px}
+.ft-steps code{background:#0a121d;border:1px solid #1d2d44;border-radius:4px;padding:1px 5px;font-size:12px}

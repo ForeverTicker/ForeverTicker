@@ -1178,8 +1178,15 @@ iconWrapEl.addEventListener("mouseleave", () => { tooltipEl.style.display = "non
   const modal = document.getElementById("ftAddonModal");
   const btnOpen = document.getElementById("btnAddon");
   const btnClose = document.getElementById("ftAddonClose");
-  // v2: the addon is being rebuilt, so the dialog only explains that.
-  function openModal(){ modal.classList.add("open"); }
+  // Price-file download for the realm you're looking at
+  function openModal(){
+    const a = document.getElementById("ftAddonData");
+    if (a) a.href = `/api/addon/${currentHouseId}.zip`;
+    const sel = document.getElementById("house");
+    const r = document.getElementById("ftAddonRealm");
+    if (r && sel && sel.selectedIndex >= 0) r.textContent = sel.options[sel.selectedIndex].text;
+    modal.classList.add("open");
+  }
   function closeModal(){ modal.classList.remove("open"); if (location.hash === "#addon") history.replaceState(null, "", location.pathname + location.search); }
 
   if (btnOpen) btnOpen.addEventListener("click", openModal);

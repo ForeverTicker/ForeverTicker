@@ -5,8 +5,8 @@
 ## Version: 2.2.0-beta.1
 ## IconTexture: Interface\AddOns\ForeverTicker\icon.tga
 ## SavedVariables: ForeverTickerDB
+## OptionalDeps: ForeverTicker_Data
 
-Data.lua
 Util.lua
 Theme.lua
 Prices.lua

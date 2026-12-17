@@ -213,7 +213,7 @@ function FT.buildSettings(f)
     local upd = FT.updated()
     local dataLine
     if not d then
-      dataLine = "|cfff87171No prices yet.|r Install and run the ForeverTicker app (|cff38bdf8foreverticker.com|r), then /reload."
+      dataLine = "|cfff87171" .. FT.NO_PRICES .. "|r"
     elseif time() - upd > FT.STALE_S then
       dataLine = string.format("Prices for |cffe2e8f0%s|r are |cfffbbf24%s|r old. Is the ForeverTicker app running? Then /reload.",
         d.realm or "your realm", FT.fmtAge(upd))

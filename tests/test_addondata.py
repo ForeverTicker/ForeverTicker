@@ -75,3 +75,12 @@ def test_hist_rows():
     vals = rows[5].strip("{}").split(",")
     assert vals[0] == "100" and len(vals) == 1 + 28 + 7
     assert vals[24:29] == ["900", "1000", "1100", "0", "1000"] and vals[29:] == ["1", "2", "3", "4", "5", "6", "7"]
+
+
+def test_data_zip_is_an_addon_folder():
+    import io
+    import zipfile
+    z = zipfile.ZipFile(io.BytesIO(A.data_zip("ForeverTickerData = { format = 2 }\n")))
+    assert sorted(z.namelist()) == ["ForeverTicker_Data/Data.lua", "ForeverTicker_Data/ForeverTicker_Data.toc"]
+    toc = z.read("ForeverTicker_Data/ForeverTicker_Data.toc").decode()
+    assert "## Interface: " + A.ADDON_INTERFACE in toc and toc.rstrip().endswith("Data.lua")

@@ -94,6 +94,8 @@ def test_every_file_compiles():
 
 def test_toc_lists_every_file_and_interface():
     toc = open(os.path.join(ADDON, "ForeverTicker.toc")).read()
+    assert "## Interface: " + addondata.ADDON_INTERFACE in toc, "ForeverTicker_Data.toc must use the addon's Interface number"
+    assert "Data.lua" not in toc.split("\n\n", 1)[1], "prices live in ForeverTicker_Data, not in the addon folder"
     assert "## Interface: 16001" in toc and "## SavedVariables: ForeverTickerDB" in toc
     listed = {line.strip() for line in toc.splitlines() if line.strip().endswith(".lua")}
     assert listed == {n for n in os.listdir(ADDON) if n.endswith(".lua")}

@@ -756,6 +756,16 @@ def addon_data(house_id: int):
                     headers={"Cache-Control": "public, max-age=300"})
 
 
+@app.get("/api/addon/{house_id}.zip", include_in_schema=False)
+def addon_data_zip(house_id: int):
+    """The same prices as ForeverTicker_Data.zip, for players without the app."""
+    text = addon_data(house_id).body.decode("utf-8")
+    name = HOUSES[house_id].replace(" ", "").replace("•", "-").replace("-", "")
+    return Response(addondata.data_zip(text), media_type="application/zip",
+                    headers={"Cache-Control": "public, max-age=300",
+                             "Content-Disposition": f'attachment; filename="ForeverTicker_Data-{name}.zip"'})
+
+
 @app.post("/api/floor/upload", include_in_schema=False)
 async def floor_upload(request: Request):
     """The companion app's opt-in uploads (web/floor.py checks them). Stored as-is in

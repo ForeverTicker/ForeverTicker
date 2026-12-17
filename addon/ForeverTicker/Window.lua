@@ -89,7 +89,7 @@ local function buildWindow()
   FT.updateHeader = function()
     local d, upd = FT.data(), FT.updated()
     if not d then
-      fresh:SetText(hx("bad") .. "No prices yet: run the ForeverTicker app, then /reload|r")
+      fresh:SetText(hx("bad") .. "No prices yet: see Home|r")
     else
       local old = time() - upd > FT.STALE_S
       fresh:SetText((d.realm or "") .. "  -  prices " .. (old and hx("bad") or hx("good")) .. FT.fmtAge(upd) .. "|r")
@@ -314,7 +314,7 @@ end, function(f)
   local ls = db.localScan or {}
   f.prices.body:SetText(d and ((time() - upd > FT.STALE_S and hx("bad") or hx("good")) .. FT.fmtAge(upd) .. "|r  " .. (d.realm or "")
     .. "\n" .. hx("muted") .. "Your scan: " .. ((ls.ts or 0) > 0 and FT.fmtAge(ls.ts) or "none yet") .. "|r")
-    or (hx("bad") .. "No prices yet|r\n" .. hx("muted") .. "Run the app, then /reload|r"))
+    or (hx("bad") .. "No prices yet|r\n" .. hx("muted") .. "Free app or price file: foreverticker.com|r"))
   -- floor
   local q = 0
   for _, k in ipairs({ "trades", "disenchants", "skills", "recipes", "trainers", "vendors", "vendorSales" }) do q = q + #((db.floor or {})[k] or {}) end
@@ -482,7 +482,7 @@ FT.addPage("prices", "Prices", "Interface\\Icons\\INV_Misc_Spyglass_03", functio
     f.show(id)
   end
 end, function(f)
-  if not FT.data() then f.detail:SetText(hx("bad") .. "No prices yet.|r Run the ForeverTicker app, then /reload.")
+  if not FT.data() then f.detail:SetText(hx("bad") .. FT.NO_PRICES .. "|r")
   elseif not FT.data().names then f.detail:SetText(hx("muted") .. "Update the ForeverTicker app to search by name.|r") end
 end)
 

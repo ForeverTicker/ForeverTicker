@@ -40,6 +40,7 @@ import datetime as dt
 import math
 
 FORMAT = 2
+ADDON_INTERFACE = "16001"     # WoW: Forever's interface number, for ForeverTicker_Data.toc
 HIST_POINTS, HIST_STEP_S, HIST_MAX = 28, 6 * 3600, 3000
 FIELDS = ("market", "p5", "min", "qty", "region", "avg7", "perDay", "sellThrough", "craft", "farm")
 
@@ -195,3 +196,18 @@ def craft_costs(rows: list[dict]) -> dict[int, tuple[int, bool]]:
         if r["out"] not in best or per < best[r["out"]][0]:
             best[r["out"]] = (per, bool(mats.get("farm")))
     return {i: (int(round(c)), f) for i, (c, f) in best.items()}
+
+
+def data_zip(lua_text: str) -> bytes:
+    """ForeverTicker_Data as a zip: unpack into Interface/AddOns for players without the app (Mac, or just
+    once). The same folder and files the app writes."""
+    import io
+    import zipfile
+    toc = ("## Interface: " + ADDON_INTERFACE + "\r\n## Title: ForeverTicker Data\r\n"
+           "## Notes: Prices for ForeverTicker, written by the ForeverTicker app. Don't delete: the app keeps it fresh.\r\n"
+           "## Author: ForeverTicker\r\n## Version: 1\r\n\r\nData.lua\r\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("ForeverTicker_Data/ForeverTicker_Data.toc", toc)
+        z.writestr("ForeverTicker_Data/Data.lua", lua_text)
+    return buf.getvalue()

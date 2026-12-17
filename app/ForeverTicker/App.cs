@@ -54,10 +54,14 @@ namespace ForeverTickerFloor {
             return wc;
         }
 
+        // Only ever writes inside Interface\AddOns\ForeverTicker\ or ...\ForeverTicker_Data\
         public static void EnsureSafeAddonFile(string filePath) {
             string full = Path.GetFullPath(filePath).Replace('/', '\\');
-            if (full.IndexOf("\\Interface\\AddOns\\ForeverTicker\\", StringComparison.OrdinalIgnoreCase) < 0)
-                throw new InvalidOperationException("Blocked write outside the addon folder: " + full);
+            string dir = Path.GetFileName(Path.GetDirectoryName(full) ?? "") ?? "";
+            string parent = Path.GetDirectoryName(Path.GetDirectoryName(full) ?? "") ?? "";
+            bool ok = parent.EndsWith("\\Interface\\AddOns", StringComparison.OrdinalIgnoreCase)
+                && (dir.Equals("ForeverTicker", StringComparison.OrdinalIgnoreCase) || dir.Equals("ForeverTicker_Data", StringComparison.OrdinalIgnoreCase));
+            if (!ok) throw new InvalidOperationException("Blocked write outside the addon folders: " + full);
         }
     }
 
@@ -253,7 +257,7 @@ namespace ForeverTickerFloor {
     }
 
     class MainForm : Form {
-        public const string AppVersion = "2.0.0-beta.2";
+        public const string AppVersion = "2.3.0-beta.1";
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         static readonly Color BgDark = Color.FromArgb(11, 18, 32), CardBg = Color.FromArgb(18, 28, 48), InputBg = Color.FromArgb(13, 21, 37),
@@ -309,7 +313,7 @@ namespace ForeverTickerFloor {
             using (var g = CreateGraphics()) dpi = g.DpiX / 96f;
             Text = "ForeverTicker Floor";
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(520), S(640));
+            ClientSize = new Size(S(520), S(660));
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -425,7 +429,7 @@ namespace ForeverTickerFloor {
             Controls.Add(cmbInterval);
 
             y += S(46);
-            var pnlShare = new Panel { Location = new Point(pad, y), Size = new Size(w, S(70)), BackColor = CardBg };
+            var pnlShare = new Panel { Location = new Point(pad, y), Size = new Size(w, S(90)), BackColor = CardBg };
             pnlShare.Paint += (s, e) => {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 using (var path = RoundedButton.RoundPath(new Rectangle(0, 0, pnlShare.Width - 1, pnlShare.Height - 1), S(8)))
@@ -437,12 +441,12 @@ namespace ForeverTickerFloor {
             chkShare.CheckedChanged += (s, e) => { if (!loading) SaveConfig(); pnlShare.Invalidate(); };
             var lblShare = new Label {
                 Text = "Only when sharing is on in game too (/ft). Sends item, price, quantity and time with a random ID made by this app: never your names, account, gold or IP. Every field: foreverticker.com/legal",
-                Location = new Point(S(28), S(32)), Size = new Size(w - S(40), S(34)), ForeColor = TextMuted, BackColor = CardBg, Font = new Font("Segoe UI", 7.8f)
+                Location = new Point(S(28), S(32)), Size = new Size(w - S(40), S(54)), ForeColor = TextMuted, BackColor = CardBg, Font = new Font("Segoe UI", 7.8f)
             };
             pnlShare.Controls.AddRange(new Control[] { chkShare, lblShare });
             Controls.Add(pnlShare);
 
-            y += S(80);
+            y += S(100);
             chkStartup = Check("Start with Windows (runs quietly in the tray)", pad, y, w, TextPrimary, BgDark);
             chkStartup.CheckedChanged += (s, e) => {
                 if (loading) return;
@@ -743,10 +747,14 @@ namespace ForeverTickerFloor {
                         } catch (Exception ax) { Log("addon update skipped: " + ax.Message); }
                     }
 
-                    // 3. prices: download beside the old file, check it, then swap
+                    // 3. prices: into their own folder, ForeverTicker_Data, which addon updates (CurseForge,
+                    // Wago, a new zip) never replace. Download beside the old file, check it, then swap.
                     string url = Net.Api + "/api/addon/" + house + ".lua";
-                    string dataFile = Path.Combine(addonDir, "Data.lua");
-                    tmp = Path.Combine(addonDir, "Data.lua.tmp");
+                    string dataDir = Path.Combine(addonsRoot, "ForeverTicker_Data");
+                    Directory.CreateDirectory(dataDir);
+                    WriteDataToc(addonDir, dataDir);
+                    string dataFile = Path.Combine(dataDir, "Data.lua");
+                    tmp = Path.Combine(dataDir, "Data.lua.tmp");
                     Net.EnsureAllowed(url);
                     Net.EnsureSafeAddonFile(tmp);
                     using (var wc = Net.Client()) wc.DownloadFile(url, tmp);
@@ -756,6 +764,13 @@ namespace ForeverTickerFloor {
                         throw new InvalidDataException("the price file isn't in the expected format");
                     if (File.Exists(dataFile)) File.Delete(dataFile);
                     File.Move(tmp, dataFile);
+                    // Addon 2.0-2.2 still load ForeverTicker\Data.lua: keep it fresh for them
+                    string oldToc = Path.Combine(addonDir, "ForeverTicker.toc");
+                    if (File.Exists(oldToc) && Regex.IsMatch(File.ReadAllText(oldToc), @"^\s*Data\.lua\s*$", RegexOptions.Multiline)) {
+                        string legacy = Path.Combine(addonDir, "Data.lua");
+                        Net.EnsureSafeAddonFile(legacy);
+                        File.Copy(dataFile, legacy, true);
+                    }
                     long kb = new FileInfo(dataFile).Length / 1024;
                     SetStatus("Prices for " + houseName + " updated (" + kb + " KB)" + addonNote + shareNote, AccentGreen,
                         "Last sync " + DateTime.Now.ToString("h:mm tt") + "  -  type /reload in WoW to load new prices");
@@ -768,6 +783,21 @@ namespace ForeverTickerFloor {
                     try { BeginInvoke(new Action(() => { btnSync.Enabled = true; btnSync.Text = "Sync now"; btnSync.Invalidate(); })); } catch { }
                 }
             });
+        }
+
+        // ForeverTicker_Data\ForeverTicker_Data.toc, with the same Interface number as the addon
+        static void WriteDataToc(string addonDir, string dataDir) {
+            string iface = "16001";
+            try {
+                var m = Regex.Match(File.ReadAllText(Path.Combine(addonDir, "ForeverTicker.toc")), @"## Interface:\s*([0-9, ]+)");
+                if (m.Success) iface = m.Groups[1].Value.Trim();
+            } catch { }
+            string toc = "## Interface: " + iface + "\r\n## Title: ForeverTicker Data\r\n"
+                + "## Notes: Prices for ForeverTicker, written by the ForeverTicker app. Don't delete: the app keeps it fresh.\r\n"
+                + "## Author: ForeverTicker\r\n## Version: 1\r\n\r\nData.lua\r\n";
+            string path = Path.Combine(dataDir, "ForeverTicker_Data.toc");
+            Net.EnsureSafeAddonFile(path);
+            if (!File.Exists(path) || File.ReadAllText(path) != toc) File.WriteAllText(path, toc);
         }
 
         static string Short(string s) {

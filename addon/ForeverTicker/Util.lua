@@ -8,6 +8,8 @@ FT.DATA_FORMAT = 2         -- the Data.lua format this addon reads (web/addondat
 FT.FLOOR_FORMAT = 1        -- the upload row shapes the app forwards (web/floor.py on the server)
 FT.STALE_S = 6 * 3600      -- prices older than this get an "old prices" warning
 FT.AH_CUT = 0.05
+FT.NO_PRICES = "No prices yet. Get the free ForeverTicker app (Windows) at foreverticker.com, or download your realm's "
+  .. "price file there into Interface\\AddOns, then /reload."
 
 FT.DEFAULTS = {
   dbVersion = 3,
