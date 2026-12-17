@@ -206,7 +206,9 @@ def _craft_row(c: dict, sell_c: int | None, now: dict | None = None) -> dict:
         "break_even_c": c["break_even_c"], "deposit_c": c["mats"].get("deposit_24h_c"),
         "status": status, "missing_price": False, "cooldown": bool(c["mats"].get("cooldown")),
         "cooldown_h": c.get("cooldown_h"), "sell_confidence": c.get("out_conf"),
-        "expected_profit_c": None, "sold_per_day": None, "sale_rate": None,
+        "expected_profit_c": None,
+        "sold_per_day": float(c["out_sold"]) if c.get("out_sold") is not None else None,
+        "sale_rate": float(c["out_rate"]) if c.get("out_rate") is not None else None,
         "breakdown": breakdown,
         "farm": [{"item_id": b["item_id"], "name": b["name"], "qty": b["qty"]}
                  for b, m in zip(breakdown, c["mats"]["reagents"]) if m["how"] == "farm"],
@@ -217,7 +219,8 @@ def _craft_row(c: dict, sell_c: int | None, now: dict | None = None) -> dict:
 CRAFT_SQL = """
     SELECT c.recipe_id, c.cost_c, c.value_c, c.profit_c, c.break_even_c, c.mats,
            r.name AS recipe_name, r.category, r.output_item_id, r.cooldown_h, p.name AS profession,
-           o.icon AS out_icon, v.market_c AS out_market, v.confidence AS out_conf
+           o.icon AS out_icon, v.market_c AS out_market, v.confidence AS out_conf,
+           v.sold_per_day AS out_sold, v.sell_through AS out_rate
     FROM calc.craft c
     JOIN game.recipe r USING (recipe_id)
     JOIN game.profession p USING (profession_id)
@@ -952,7 +955,9 @@ def disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Query
 
 @app.get("/api/movers")
 def movers(house_id: int = 110, limit: int = Query(15, ge=1, le=25)):
-    """Biggest 24h price moves among items that trade in real volume.
+    """Biggest 24h price moves among goods that really trade: sold every day (5+ a day), not
+    gear (each listing is its own piece, so 'price moves' there are just different listings),
+    recipes, quest items or writs.
     Replaces v1's "trending", which counted visitor IPs; v2 keeps no visitor data."""
     check_house(house_id)
     with db() as conn:
@@ -963,10 +968,11 @@ def movers(house_id: int = 110, limit: int = Query(15, ge=1, le=25)):
                 JOIN calc.item_value v USING (house_id, item_id)
                 JOIN game.item i USING (item_id)
                 WHERE t.house_id = %s AND t.change_24h IS NOT NULL AND v.confidence >= 0.9
-                  AND coalesce(i.class_id, 0) NOT IN (9, 12)      -- no recipe patterns, no quest items
-                  AND i.name NOT LIKE 'Craftsman''s Writ%%'
+                  AND coalesce(i.class_id, 0) NOT IN (2, 4, 9, 12)   -- no gear, recipe patterns or quest items
+                  AND i.name NOT LIKE '%%Writ%%'
                   AND coalesce(i.meta->>'binding', '') <> 'ON_ACQUIRE'
                   AND (v.inputs->>'avg_qty_72h')::numeric >= 20 AND t.last_c >= 1000
+                  AND coalesce(v.sold_per_day, 0) >= 5
                 ORDER BY abs(t.change_24h) DESC LIMIT %s""", (house_id, limit))
         out = cached(("movers", house_id, limit), engine_version(conn), build)
     return {"items": [{"item_id": r["item_id"], "name": r["name"], "icon_url": icon_url(r["icon"]),

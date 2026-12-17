@@ -240,7 +240,8 @@ function FT.movers(limit)
     local row = d.items[id]
     local pd, m = row and row[FT.FIELD.perDay], row and row[FT.FIELD.market]
     local classID = FT.itemClass(id)
-    if pd and pd >= 3 and m and m >= 5000 and classID ~= 9 and classID ~= 12 and classID ~= 15 and FT.hasRealName(id) then
+    if pd and pd >= 5 and m and m >= 5000 and classID ~= 2 and classID ~= 4 and classID ~= 9 and classID ~= 12
+        and classID ~= 15 and FT.hasRealName(id) then
       local h = FT.history(id)
       if h and h.change and math.abs(h.change) >= 0.08 and h.change <= 1.5 and h.change >= -0.6 then
         local e = { id = id, change = h.change, hist = h }

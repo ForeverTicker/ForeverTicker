@@ -283,7 +283,7 @@ function renderChart() {
   };
   const defaultBar = () => {
     bar.innerHTML = legend(lastP.value * 10000, showMA && window._lastMaVal ? window._lastMaVal * 10000 : 0,
-                           showUSAvg ? usC : 0, showCraft ? (window._lastCraftVal || 0) * 10000 : 0, lastP.vol);
+                           showUSAvg ? usC : 0, showCraft ? craftC : 0, lastP.vol);   // today's typical craft cost; hover shows each point's
   };
   defaultBar();
   window._ftDefaultBar = defaultBar;
