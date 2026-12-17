@@ -823,12 +823,19 @@ namespace ForeverTickerFloor {
                     string url = Net.Api + "/api/addon/" + house + ".lua";
                     string dataDir = Path.Combine(addonsRoot, "ForeverTicker_Data");
                     Directory.CreateDirectory(dataDir);
-                    WriteDataToc(addonDir, dataDir);
                     try {
                         string sentFile = Path.Combine(dataDir, "Sent.lua");
                         Net.EnsureSafeAddonFile(sentFile);
                         File.WriteAllText(sentFile, FloorUpload.SentLua(marks, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
                     } catch (Exception sx) { Log("sent marker: " + sx.Message); }
+                    // Live.lua always exists, so WoW never warns about a listed file that isn't there;
+                    // the live timer fills it every 2 minutes
+                    try {
+                        string liveFile = Path.Combine(dataDir, "Live.lua");
+                        Net.EnsureSafeAddonFile(liveFile);
+                        if (!File.Exists(liveFile))
+                            File.WriteAllText(liveFile, "-- Live prices from the Floor appear here: the ForeverTicker app fetches them every 2 minutes.\r\n");
+                    } catch (Exception lx) { Log("live placeholder: " + lx.Message); }
                     string dataFile = Path.Combine(dataDir, "Data.lua");
                     tmp = Path.Combine(dataDir, "Data.lua.tmp");
                     Net.EnsureAllowed(url);
@@ -840,6 +847,7 @@ namespace ForeverTickerFloor {
                         throw new InvalidDataException("the price file isn't in the expected format");
                     if (File.Exists(dataFile)) File.Delete(dataFile);
                     File.Move(tmp, dataFile);
+                    WriteDataToc(addonDir, dataDir);       // after the files it lists exist
                     // Addon 2.0-2.2 still load ForeverTicker\Data.lua: keep it fresh for them
                     string oldToc = Path.Combine(addonDir, "ForeverTicker.toc");
                     if (File.Exists(oldToc) && Regex.IsMatch(File.ReadAllText(oldToc), @"^\s*Data\.lua\s*$", RegexOptions.Multiline)) {
@@ -870,7 +878,10 @@ namespace ForeverTickerFloor {
             } catch { }
             string toc = "## Interface: " + iface + "\r\n## Title: ForeverTicker Data\r\n"
                 + "## Notes: Prices for ForeverTicker, written by the ForeverTicker app. Don't delete: the app keeps it fresh.\r\n"
-                + "## Author: ForeverTicker\r\n## Version: 1\r\n\r\nData.lua\r\nSent.lua\r\nLive.lua\r\n";
+                + "## Author: ForeverTicker\r\n## Version: 1\r\n\r\nData.lua\r\n";
+            // only list files that are there: WoW warns about a listed file it can't load
+            foreach (string f in new[] { "Sent.lua", "Live.lua" })
+                if (File.Exists(Path.Combine(dataDir, f))) toc += f + "\r\n";
             string path = Path.Combine(dataDir, "ForeverTicker_Data.toc");
             Net.EnsureSafeAddonFile(path);
             if (!File.Exists(path) || File.ReadAllText(path) != toc) File.WriteAllText(path, toc);
