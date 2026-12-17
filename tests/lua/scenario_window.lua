@@ -189,4 +189,22 @@ assert(FT.live(13468) == nil, "another realm's live prices are ignored")
 ForeverTickerLive = { format = 1, house = house, base = 0, items = { [13468] = { 1, 2, 3, NOW - 100 * 60, 1 } } }
 assert(FT.live(13468) == nil, "over 90 minutes old: ignored")
 ForeverTickerLive = nil
+-- the AH tab: never named like Blizzard's tabs, never in their list, and anchored only to the
+-- AH frame (another addon's tab anchored to "the previous tab" must not loop back to ours)
+AuctionHouseFrame = CreateFrame("Frame", "AuctionHouseFrame")
+AuctionHouseFrame.GetLeft = function() return 100 end
+local function tabAt(right) local t = CreateFrame("Button"); t:Show(); t.GetRight = function() return right end; return t end
+AuctionHouseFrame.Tabs = { tabAt(180), tabAt(260), tabAt(340) }
+AuctionHouseFrame:Show()
+FT.attachAuctionHouse()
+local tab = _G.ForeverTickerAHTab
+assert(tab and _G.AuctionHouseFrameTab4 == nil, "own name, not AuctionHouseFrameTab4")
+for _, t in ipairs(AuctionHouseFrame.Tabs) do assert(t ~= tab, "not in Blizzard's tab list") end
+local anchors = {}
+tab.SetPoint = function(_, p, rel, rp, x, y) anchors[#anchors + 1] = { p, rel, rp, x, y } end
+AuctionHouseFrame._scripts.OnShow(AuctionHouseFrame); runTimers(); runTimers()
+assert(#anchors > 0, "positioned")
+for _, a in ipairs(anchors) do assert(a[2] == AuctionHouseFrame, "anchored to the AH frame only") end
+assert(anchors[#anchors][4] == 243, "after the last tab: " .. tostring(anchors[#anchors][4]))
+AuctionHouseFrame = nil
 io.write("WINDOW OK\n")

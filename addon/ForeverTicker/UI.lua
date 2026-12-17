@@ -256,18 +256,24 @@ function FT.toggleSettings(show)
 end
 
 -- Auction House: a tab on the modern AH, a button on the classic one --------------------
+-- Our tab has its own name and never joins AuctionHouseFrame.Tabs, and it is only ever anchored
+-- to the AH frame itself (placed after the last tab by measuring, not by anchoring to it). Other
+-- addons (Auctionator...) add tabs anchored to "the previous tab": anchoring ours to theirs
+-- made a loop WoW refuses ("Cannot anchor to a region dependent on it").
 local ahTab
 local function positionTab()
   if not ahTab or not AuctionHouseFrame then return end
-  local anchor
-  if type(AuctionHouseFrame.Tabs) == "table" then
+  local left = AuctionHouseFrame.GetLeft and AuctionHouseFrame:GetLeft()
+  local x = 15
+  if left and type(AuctionHouseFrame.Tabs) == "table" then
     for _, t in ipairs(AuctionHouseFrame.Tabs) do
-      if t and t ~= ahTab and t:IsShown() then anchor = t end
+      local r = t ~= ahTab and t.IsShown and t:IsShown() and t.GetRight and t:GetRight()
+      if r and r - left + 3 > x then x = r - left + 3 end
     end
   end
   ahTab:ClearAllPoints()
-  if anchor then ahTab:SetPoint("LEFT", anchor, "RIGHT", 3, 0)
-  else ahTab:SetPoint("TOPLEFT", AuctionHouseFrame, "BOTTOMLEFT", 15, 2) end
+  local ok = pcall(ahTab.SetPoint, ahTab, "TOPLEFT", AuctionHouseFrame, "BOTTOMLEFT", x, 2)
+  if not ok then pcall(ahTab.SetPoint, ahTab, "TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -34, -24) end
   if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, ahTab, 0) end
   if PanelTemplates_DeselectTab then pcall(PanelTemplates_DeselectTab, ahTab) end
   ahTab:Show()
@@ -275,13 +281,20 @@ end
 
 function FT.attachAuctionHouse()
   if AuctionHouseFrame and not ahTab then
-    local idx = (type(AuctionHouseFrame.Tabs) == "table" and (#AuctionHouseFrame.Tabs + 1)) or 5
-    local ok, tab = pcall(CreateFrame, "Button", "AuctionHouseFrameTab" .. idx, AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
-    if not ok or not tab then tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "UIPanelButtonTemplate"); tab:SetSize(110, 24) end
+    local ok, tab = pcall(CreateFrame, "Button", "ForeverTickerAHTab", AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
+    if not ok or not tab then
+      tab = CreateFrame("Button", "ForeverTickerAHTab", AuctionHouseFrame, "UIPanelButtonTemplate")
+      tab:SetSize(110, 24)
+    end
     tab:SetText("ForeverTicker")
     tab:SetScript("OnClick", function() FT.toggleWindow(); positionTab() end)
     ahTab = tab
-    AuctionHouseFrame:HookScript("OnShow", function() FT.ahOpen = true; C_Timer.After(0, positionTab) end)
+    -- after other addons have added their tabs (they do it on show, too)
+    AuctionHouseFrame:HookScript("OnShow", function()
+      FT.ahOpen = true
+      C_Timer.After(0, positionTab)
+      C_Timer.After(0.5, positionTab)
+    end)
     AuctionHouseFrame:HookScript("OnHide", function() FT.ahOpen = false; if ahTab then ahTab:Hide() end end)
     if AuctionHouseFrame:IsShown() then C_Timer.After(0, positionTab) end
   end
