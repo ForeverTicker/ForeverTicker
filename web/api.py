@@ -112,6 +112,8 @@ def favicon():
 
 
 @app.get("/transparency", include_in_schema=False)
+@app.get("/legal", include_in_schema=False)       # the address the app, the addon and the release notes give
+@app.get("/privacy", include_in_schema=False)
 def transparency():
     return FileResponse(os.path.join(STATIC_DIR, "legal.html"), headers={"Cache-Control": "no-cache"})
 
