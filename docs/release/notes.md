@@ -3,7 +3,7 @@
 Free, no ads, no account. Auction prices, craft costs and disenchant values for your WoW: Forever realm, worked out from Blizzard's own auction data every 10 minutes.
 
 **Install**
-1. **ForeverTickerFloor-Addon.zip**: unzip into `World of Warcraft\_forever_\Interface\AddOns` (or get it from CurseForge).
+1. **ForeverTickerFloor-Addon.zip**: unzip into `World of Warcraft\_forever_\Interface\AddOns`.
 2. **ForeverTickerFloor.exe** (Windows): keeps your realm's prices fresh every 10 minutes and can start with Windows. Windows may warn about a new app: More info > Run anyway.
 3. No app? Download your realm's prices from foreverticker.com (Get the Addon) and unzip them into the same folder.
 
@@ -17,3 +17,5 @@ Free, no ads, no account. Auction prices, craft costs and disenchant values for 
 **Privacy:** nothing leaves your PC unless you switch on sharing (the Floor). Every shared field and why: https://foreverticker.com/legal
 
 `SHA256SUMS.txt` is signed (`SHA256SUMS.txt.sig`); the app only installs updates that match it.
+
+`ForeverTicker.exe` is the same app under v1's old name, so v1's "Check for updates" moves you to v2. New installs: use `ForeverTickerFloor.exe`.
