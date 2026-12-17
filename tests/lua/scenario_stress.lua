@@ -136,6 +136,34 @@ for round = 1, 2 do
   runTimers(); runTimers()
 end
 
+-- the shared minimap library (LibDBIcon), as another addon would load it: our button
+-- registers there so button collectors can find it, and /ft minimap still hides and shows it
+if cond == "full" then
+  local reg, shown = {}, {}
+  local objs = {}
+  local ldb = { NewDataObject = function(_, name, o) objs[name] = o; return o end,
+                GetDataObjectByName = function(_, name) return objs[name] end }
+  local icon = { Register = function(_, name, o, store) reg[name] = { o = o, store = store }; shown[name] = not store.hide end,
+                 IsRegistered = function(_, name) return reg[name] ~= nil end,
+                 Show = function(_, name) shown[name] = true end, Hide = function(_, name) shown[name] = false end }
+  LibStub = function(name, silent) return (name == "LibDataBroker-1.1" and ldb) or (name == "LibDBIcon-1.0" and icon) or nil end
+  try("LibDBIcon register", function()
+    fire("PLAYER_LOGIN"); runTimers()
+    assert(reg.ForeverTicker and reg.ForeverTicker.o.type == "launcher" and reg.ForeverTicker.store == db.minimap, "registered")
+    assert(not ForeverTickerMinimapBtn:IsShown(), "own button hidden when the library shows ours")
+    SlashCmdList.FOREVERTICKER("minimap")
+    assert(shown.ForeverTicker == not db.minimap.hidden, "minimap toggle reaches the library")
+    SlashCmdList.FOREVERTICKER("minimap")
+    assert(shown.ForeverTicker == true and not ForeverTickerMinimapBtn:IsShown(), "shown again, still through the library")
+    reg.ForeverTicker.o.OnClick(nil, "LeftButton")
+    local tt = { lines = {}, AddLine = function(self, t) self.lines[#self.lines + 1] = t end,
+                 AddDoubleLine = function(self, a) self.lines[#self.lines + 1] = a end }
+    reg.ForeverTicker.o.OnTooltipShow(tt)
+    assert(#tt.lines >= 4, "tooltip lines")
+  end)
+  LibStub = nil
+end
+
 allPages("again")
 try("close window", function() if ForeverTickerWindow then ForeverTickerWindow:Hide() end end)
 ITEMS = savedItems

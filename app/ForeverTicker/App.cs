@@ -289,7 +289,7 @@ namespace ForeverTickerFloor {
         RoundedButton btnSync;
         Label lblStatus, lblSub;
         NotifyIcon tray;
-        System.Windows.Forms.Timer syncTimer, watcherDebounce;
+        System.Windows.Forms.Timer syncTimer, watcherDebounce, appUpdateTimer;
         FileSystemWatcher svWatcher;
         volatile bool syncing;
         bool forceExit, loading;
@@ -326,7 +326,14 @@ namespace ForeverTickerFloor {
             SetupTrayAndTimers();
             SetupWatcher();
             if (startInTray) { ShowInTaskbar = false; WindowState = FormWindowState.Minimized; }
-            Shown += (s, e) => { if (startInTray) Hide(); TriggerSync(); };
+            Shown += (s, e) => {
+                if (startInTray) Hide();
+                if (Program.JustUpdated) {
+                    SetStatus("Updated to v" + AppVersion + ".", AccentGreen);
+                    try { this.tray.ShowBalloonTip(5000, "ForeverTicker Floor", "Updated to v" + AppVersion + ".", ToolTipIcon.Info); } catch { }
+                }
+                TriggerSync();
+            };
         }
 
         protected override void OnHandleCreated(EventArgs e) {
@@ -460,7 +467,7 @@ namespace ForeverTickerFloor {
             chkCloseToTray.CheckedChanged += (s, e) => { if (!loading) SaveConfig(); };
             Controls.Add(chkCloseToTray);
             y += S(26);
-            chkAutoAddon = Check("Keep the addon itself up to date (official signed releases only)", pad, y, w, TextPrimary, BgDark);
+            chkAutoAddon = Check("Keep the app and addon up to date (official signed releases only)", pad, y, w, TextPrimary, BgDark);
             chkAutoAddon.Checked = true;
             chkAutoAddon.CheckedChanged += (s, e) => { if (!loading) SaveConfig(); };
             Controls.Add(chkAutoAddon);
@@ -513,7 +520,7 @@ namespace ForeverTickerFloor {
             } catch { }
         }
 
-        static bool TrySelfUpdate(out string msg) {
+        static bool TrySelfUpdate(out string msg, bool restartInTray = false) {
             try {
                 string exe = Application.ExecutablePath;
                 string localHash;
@@ -525,13 +532,15 @@ namespace ForeverTickerFloor {
                 var rel = ReleaseVerifier.FetchLatestVerified();
                 string remoteHash;
                 if (!rel.Sums.TryGetValue(ReleaseVerifier.AppAsset, out remoteHash)) { msg = "Release " + rel.Tag + " has no app build."; return false; }
-                if (string.Equals(localHash, remoteHash, StringComparison.OrdinalIgnoreCase)) { msg = "You have the latest version (" + rel.Tag + ")."; return false; }
+                if (string.Equals(localHash, remoteHash, StringComparison.OrdinalIgnoreCase) || !Versions.IsNewer(rel.Tag, AppVersion)) {
+                    msg = "You have the latest version (v" + AppVersion + ")."; return false;
+                }
                 string staged = exe + ".new";
                 File.WriteAllBytes(staged, ReleaseVerifier.DownloadVerified(rel, ReleaseVerifier.AppAsset));
-                string args = "/C ping 127.0.0.1 -n 3 > nul & move /Y \"" + staged + "\" \"" + exe + "\" & start \"\" \"" + exe + "\"";
+                string args = "/C ping 127.0.0.1 -n 3 > nul & move /Y \"" + staged + "\" \"" + exe + "\" & start \"\" \"" + exe + "\" --updated" + (restartInTray ? " --tray" : "");
                 Process.Start(new ProcessStartInfo("cmd.exe", args) { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
                 Log("self-update to " + rel.Tag);
-                msg = "Update verified; restarting...";
+                msg = "Updating to " + rel.Tag + ": restarting...";
                 return true;
             } catch (Exception ex) {
                 msg = "Update check: " + ex.Message;
@@ -560,6 +569,21 @@ namespace ForeverTickerFloor {
             // WoW rewrites the saved data on logout and /reload: upload shortly after
             watcherDebounce = new System.Windows.Forms.Timer { Interval = 4000 };
             watcherDebounce.Tick += (s, e) => { watcherDebounce.Stop(); if (chkShare.Checked) TriggerSync(); };
+            // The app keeps itself up to date too (same switch as the addon): a minute after it
+            // starts, then twice a day. Only official releases whose signed checksums verify.
+            appUpdateTimer = new System.Windows.Forms.Timer { Interval = 60 * 1000 };
+            appUpdateTimer.Tick += (s, e) => {
+                appUpdateTimer.Interval = 12 * 60 * 60 * 1000;
+                if (!chkAutoAddon.Checked || syncing) return;
+                ThreadPool.QueueUserWorkItem(_ => {
+                    string msg;
+                    bool hidden = true;
+                    try { Invoke(new Action(() => hidden = !Visible || WindowState == FormWindowState.Minimized)); } catch { }
+                    if (!TrySelfUpdate(out msg, hidden)) return;
+                    try { BeginInvoke(new Action(() => { forceExit = true; tray.Visible = false; Application.Exit(); })); } catch { }
+                });
+            };
+            appUpdateTimer.Start();
         }
 
         void ShowWindow() { ShowInTaskbar = true; Show(); WindowState = FormWindowState.Normal; Activate(); }
@@ -835,10 +859,17 @@ namespace ForeverTickerFloor {
     static class Program {
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr flag);
 
+        public static bool JustUpdated;
+
         [STAThread]
         static void Main(string[] args) {
             bool tray = Array.IndexOf(args, "--tray") >= 0;
+            JustUpdated = Array.IndexOf(args, "--updated") >= 0;
             using (var single = new Mutex(true, "ForeverTickerFloor-1", out bool first)) {
+                // right after a self-update the old copy may still be closing: wait for it
+                if (!first && JustUpdated) {
+                    try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
+                }
                 if (!first) {
                     if (!tray) MessageBox.Show("ForeverTicker Floor is already running. Look for its icon in the tray (by the clock).", "ForeverTicker Floor");
                     return;

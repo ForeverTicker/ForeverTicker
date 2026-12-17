@@ -69,8 +69,7 @@ SlashCmdList["FOREVERTICKER"] = function(msg)
     db.salvager = (arg == "on")
     FT.print("Arcane Salvager bonus " .. (db.salvager and "on" or "off") .. " in disenchant values.")
   elseif cmd == "minimap" then
-    db.minimap.hidden = not db.minimap.hidden
-    if ForeverTickerMinimapBtn then ForeverTickerMinimapBtn:SetShown(not db.minimap.hidden) end
+    FT.setMinimapShown(db.minimap.hidden)
     FT.print("Minimap button " .. (db.minimap.hidden and "hidden." or "shown."))
   elseif cmd == "help" or cmd == "?" then
     help()
@@ -100,6 +99,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     FT.attachAuctionHouse()
     FT.installGuard()
   elseif event == "PLAYER_LOGIN" then
+    -- every addon has loaded now: use the shared minimap library if one of them brought it
+    pcall(FT.buildMinimapButton)
     pcall(FT.readProfessions)
     C_Timer.After(4, function() pcall(FT.showSharingPrompt) end)
     if not ForeverTickerDB.ui.welcomed then

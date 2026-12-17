@@ -37,7 +37,7 @@ def test_saved_vars_to_upload(tmp_path):
     exe = tmp_path / "AppCheck.exe"
     refs = [f"-r:{REFS}/{d}" for d in ("mscorlib.dll", "System.dll", "System.Core.dll")]
     p = subprocess.run(["mcs", "-nostdlib", "-noconfig", "-sdk:4.5", "-target:exe", f"-out:{exe}", *refs,
-                        os.path.join(APP, "ForeverTicker", "SavedVars.cs"), os.path.join(APP, "ForeverTicker", "Floor.cs"),
+                        os.path.join(APP, "ForeverTicker", "SavedVars.cs"), os.path.join(APP, "ForeverTicker", "Floor.cs"), os.path.join(APP, "ForeverTicker", "Versions.cs"),
                         os.path.join(APP, "tests", "AppCheck.cs")], capture_output=True, text=True)
     assert p.returncode == 0, p.stdout + p.stderr
 
@@ -61,6 +61,7 @@ def test_saved_vars_to_upload(tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     assert "second=none" in p.stdout, p.stdout          # watermarks stop re-sending
     assert "edges=ok" in p.stdout and "off=none" in p.stdout, p.stdout
+    assert "versions=ok" in p.stdout, p.stdout                # self-update only ever moves forward
 
     # the app's Sent.lua tells the addon what's already uploaded: nothing waits, and sent rows are dropped
     sent = (tmp_path / "Sent.lua").read_text()

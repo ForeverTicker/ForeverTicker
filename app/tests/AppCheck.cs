@@ -23,6 +23,11 @@ static class AppCheck {
         Console.WriteLine("edges=" + (ok ? "ok" : "bad"));
         var off = SavedVars.Parse("ForeverTickerDB = { shareData = false, floor = { trades = { { 1, \"sell\", 2, 3, 4 } } } }", "ForeverTickerDB");
         Console.WriteLine("off=" + (FloorUpload.Build(off, 110, "x", "y", new Watermarks()).Json == null ? "none" : "sent"));
+        bool vok = Versions.IsNewer("v2.3.0", "2.3.0-beta.1") && Versions.IsNewer("v2.3.0-beta.2", "2.3.0-beta.1")
+                   && !Versions.IsNewer("v2.3.0-beta.1", "2.3.0-beta.1") && !Versions.IsNewer("v2.2.9", "2.3.0-beta.1")
+                   && Versions.IsNewer("v2.10.0", "2.9.5") && !Versions.IsNewer("v0.1.0-alpha.65", "2.3.0-beta.1")
+                   && !Versions.IsNewer("garbage", "2.3.0-beta.1");
+        Console.WriteLine("versions=" + (vok ? "ok" : "bad"));
         return 0;
     }
 }

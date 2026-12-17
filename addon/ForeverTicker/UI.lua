@@ -195,8 +195,7 @@ function FT.buildSettings(f)
   y = y - 22
   check(0, "I have the Arcane Salvager (+15% dust & essence)", function() return db.salvager end, function(v) db.salvager = v end)
   check(280, "Show the minimap button", function() return not db.minimap.hidden end, function(v)
-    db.minimap.hidden = not v
-    if ForeverTickerMinimapBtn then ForeverTickerMinimapBtn:SetShown(v) end
+    FT.setMinimapShown(v)
   end)
   y = y - 30
 
@@ -297,26 +296,93 @@ function FT.attachAuctionHouse()
 end
 
 -- Minimap button ------------------------------------------------------------------------
-function FT.buildMinimapButton()
-  if ForeverTickerMinimapBtn then return end
+local ICON = "Interface\\AddOns\\ForeverTicker\\icon.tga"
+
+local function minimapClick(_, button)
+  if button == "RightButton" then FT.startScan() else FT.toggleWindow() end
+end
+
+local function minimapTooltip(tt)
   local db = ForeverTickerDB
+  tt:AddLine("|cfff59e0bForever|r|cff38bdf8Ticker|r Floor")
+  local upd = FT.updated()
+  local old = upd <= 0 or time() - upd > FT.STALE_S
+  tt:AddDoubleLine("Prices:", upd > 0 and FT.fmtAge(upd) or "none yet", 0.75, 0.8, 0.85,
+    old and 1 or 0.3, old and 0.75 or 0.85, old and 0.2 or 1)
+  tt:AddDoubleLine("Your AH scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
+  tt:AddLine(" ")
+  tt:AddLine("|cff94a3b8Left-click: open ForeverTicker|r")
+  tt:AddLine("|cff94a3b8Right-click: scan the open AH|r")
+  tt:AddLine("|cff94a3b8Drag: move this button|r")
+end
+
+-- The standard minimap-button library, when any addon has loaded it: minimap button
+-- collectors and square-minimap skins know how to find and place its buttons.
+local function libIcon()
+  if not LibStub then return nil end
+  local ldb = LibStub("LibDataBroker-1.1", true)
+  local icon = LibStub("LibDBIcon-1.0", true)
+  if not (ldb and icon) then return nil end
+  return ldb, icon
+end
+
+function FT.setMinimapShown(show)
+  local db = ForeverTickerDB
+  db.minimap.hidden = not show
+  db.minimap.hide = not show                 -- LibDBIcon's own key, in the same table
+  local _, icon = libIcon()
+  if FT._ldbIcon and icon then
+    if show then icon:Show("ForeverTicker") else icon:Hide("ForeverTicker") end
+  end
+  if ForeverTickerMinimapBtn then ForeverTickerMinimapBtn:SetShown(show and not FT._ldbIcon) end
+end
+
+function FT.buildMinimapButton()
+  local db = ForeverTickerDB
+  db.minimap.hide = db.minimap.hidden and true or false
+  local ldb, icon = libIcon()
+  if ldb and icon and not FT._ldbIcon then
+    local ok = pcall(function()
+      local obj = ldb:GetDataObjectByName("ForeverTicker") or ldb:NewDataObject("ForeverTicker", {
+        type = "launcher", label = "ForeverTicker", icon = ICON,
+        OnClick = minimapClick, OnTooltipShow = minimapTooltip,
+      })
+      if not icon:IsRegistered("ForeverTicker") then icon:Register("ForeverTicker", obj, db.minimap) end
+    end)
+    if ok then
+      FT._ldbIcon = true
+      if ForeverTickerMinimapBtn then ForeverTickerMinimapBtn:Hide() end
+      return
+    end
+  end
+  if ForeverTickerMinimapBtn or FT._ldbIcon then return end
+
+  -- Our own button, on the minimap's edge whatever its size
   local btn = CreateFrame("Button", "ForeverTickerMinimapBtn", Minimap)
-  btn:SetSize(32, 32)
+  btn:SetSize(31, 31)
   btn:SetFrameStrata("MEDIUM")
+  btn:SetFrameLevel(8)
   btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   btn:RegisterForDrag("LeftButton")
-  local icon = btn:CreateTexture(nil, "ARTWORK")
-  icon:SetAllPoints()
-  icon:SetTexture("Interface\\AddOns\\ForeverTicker\\icon.tga")
+  local bg = btn:CreateTexture(nil, "BACKGROUND")
+  bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+  bg:SetSize(20, 20)
+  bg:SetPoint("TOPLEFT", 7, -5)
+  local ic = btn:CreateTexture(nil, "ARTWORK")
+  ic:SetTexture(ICON)
+  ic:SetSize(17, 17)
+  ic:SetPoint("TOPLEFT", 7, -6)
   local border = btn:CreateTexture(nil, "OVERLAY")
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-  border:SetSize(54, 54)
+  border:SetSize(53, 53)
   border:SetPoint("TOPLEFT")
+  btn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
   local function place()
     local a = math.rad(db.minimap.angle or 215)
+    local r = ((Minimap:GetWidth() or 140) / 2) + 10
     btn:ClearAllPoints()
-    btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+    btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
   end
   btn:SetScript("OnDragStart", function(self) self._drag = true end)
   btn:SetScript("OnDragStop", function(self) self._drag = false end)
@@ -326,26 +392,17 @@ function FT.buildMinimapButton()
     local cx, cy = GetCursorPosition()
     local s = Minimap:GetEffectiveScale()
     db.minimap.angle = math.deg(math.atan2(cy / s - my, cx / s - mx))
+    db.minimap.minimapPos = db.minimap.angle
     place()
   end)
-  btn:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then FT.startScan() else FT.toggleWindow() end
-  end)
+  btn:SetScript("OnClick", minimapClick)
   btn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:AddLine("|cfff59e0bForever|r|cff38bdf8Ticker|r Floor")
-    local upd = FT.updated()
-    local old = upd <= 0 or time() - upd > FT.STALE_S
-    GameTooltip:AddDoubleLine("Prices:", upd > 0 and FT.fmtAge(upd) or "none yet", 0.75, 0.8, 0.85,
-      old and 1 or 0.3, old and 0.75 or 0.85, old and 0.2 or 1)
-    GameTooltip:AddDoubleLine("Your AH scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("|cff94a3b8Left-click: open ForeverTicker|r")
-    GameTooltip:AddLine("|cff94a3b8Right-click: scan the open AH|r")
-    GameTooltip:AddLine("|cff94a3b8Drag: move this button|r")
+    minimapTooltip(GameTooltip)
     GameTooltip:Show()
   end)
   btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  Minimap:HookScript("OnSizeChanged", place)
   btn:SetShown(not db.minimap.hidden)
   place()
 end
