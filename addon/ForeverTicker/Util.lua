@@ -77,6 +77,24 @@ function FT.fmtGold(c)
   return neg and ("-" .. out) or out
 end
 
+-- Shorter gold for lists: 132g over 100g, 1g 14s over 1g, else silver and copper
+function FT.fmtShort(c)
+  c = tonumber(c) or 0
+  local neg = c < 0
+  if neg then c = -c end
+  c = math.floor(c + 0.5)
+  local out
+  if c >= 1000000 then
+    out = string.format("|cffffd100%dg|r", math.floor(c / 10000 + 0.5))
+  elseif c >= 10000 then
+    local g, s = math.floor(c / 10000), math.floor((c % 10000) / 100)
+    out = string.format("|cffffd100%dg|r", g) .. (s > 0 and string.format(" |cffc7d7e2%ds|r", s) or "")
+  else
+    return (neg and "-" or "") .. FT.fmtGold(c)
+  end
+  return (neg and "-" or "") .. out
+end
+
 function FT.fmtAge(ts)
   ts = tonumber(ts) or 0
   if ts <= 0 then return "never" end

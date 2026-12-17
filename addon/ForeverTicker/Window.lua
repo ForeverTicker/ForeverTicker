@@ -15,6 +15,7 @@ function FT.addPage(key, label, icon, build, refresh)
 end
 
 local function g(c) return FT.fmtGold(c) end
+local function gs(c) return FT.fmtShort(c) end      -- lists
 local function hx(role) return FT.hex(FT.theme()[role]) end
 
 local function header(parent, text, x, y)
@@ -309,7 +310,7 @@ FT.addPage("prices", "Prices", "Interface\\Icons\\INV_Misc_Spyglass_03", functio
     r.id = it.id
     r.fs:SetText(it.name)
     local p = FT.marketPrice(it.id)
-    r.pr:SetText(p and g(p) or "")
+    r.pr:SetText(p and gs(p) or "")
   end)
   L.scroll:SetPoint("TOPLEFT", 0, -54)
   L.scroll:SetPoint("BOTTOMLEFT", 0, 0)
@@ -355,23 +356,24 @@ FT.addPage("crafting", "Crafting", "Interface\\Icons\\Trade_BlackSmithing", func
   f.tabs = {}
   f.knownOnly = FT.ui.check(f, "Only recipes I know", function() return db.ui.knownOnly end,
     function(v) db.ui.knownOnly = v; FT.refreshWindow() end)
-  f.knownOnly:SetPoint("TOPLEFT", 0, -34)
+  f.knownOnly:SetPoint("TOPLEFT", 0, -58)
   f.noCd = FT.ui.check(f, "Hide cooldown recipes", function() return db.ui.hideCd end,
     function(v) db.ui.hideCd = v; FT.refreshWindow() end)
-  f.noCd:SetPoint("TOPLEFT", 190, -34)
-  f.note = para(f, "muted", CW - 20, 0, -62)
-  local cols = { { "Recipe", 6 }, { "Cost each", 300 }, { "Sells for", 390 }, { "Profit", 480 }, { "Sells/day", 565 } }
+  f.noCd:SetPoint("TOPLEFT", 200, -58)
+  f.note = para(f, "muted", CW - 20, 0, -86)
+  f.note:SetWordWrap(false)
+  local cols = { { "Recipe", 6 }, { "Cost each", 262 }, { "Sells for", 352 }, { "Profit", 442 }, { "Sold/day", 532 } }
   for _, c in ipairs(cols) do
     local h = FT.ui.text(f, "muted", "small")
-    h:SetPoint("TOPLEFT", c[2], -82)
+    h:SetPoint("TOPLEFT", c[2], -108)
     h:SetText(c[1])
   end
   local L = FT.ui.list(f, 22, function(r)
-    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(290)
-    r.c = FT.ui.text(r, "text", "small"); r.c:SetPoint("LEFT", 300, 0)
-    r.s = FT.ui.text(r, "text", "small"); r.s:SetPoint("LEFT", 390, 0)
-    r.p = FT.ui.text(r, "text", "small"); r.p:SetPoint("LEFT", 480, 0)
-    r.d = FT.ui.text(r, "muted", "small"); r.d:SetPoint("LEFT", 565, 0)
+    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(250); r.n:SetWordWrap(false)
+    r.c = FT.ui.text(r, "text", "small"); r.c:SetPoint("LEFT", 262, 0)
+    r.s = FT.ui.text(r, "text", "small"); r.s:SetPoint("LEFT", 352, 0)
+    r.p = FT.ui.text(r, "text", "small"); r.p:SetPoint("LEFT", 442, 0)
+    r.d = FT.ui.text(r, "muted", "small"); r.d:SetPoint("LEFT", 532, 0)
     r:SetScript("OnEnter", function(self)
       local it = self.it
       if not it then return end
@@ -395,14 +397,14 @@ FT.addPage("crafting", "Crafting", "Interface\\Icons\\Trade_BlackSmithing", func
     r.it = it
     local col = it.color and FT.SKILL_HEX[it.color] or ""
     r.n:SetText(col .. FT.recipeName(it.r) .. (col ~= "" and "|r" or ""))
-    r.c:SetText(g(it.per))
-    r.s:SetText(it.net and g(it.net) or "--")
-    r.p:SetText(it.profit and ((it.profit >= 0 and hx("good") .. "+" or hx("bad")) .. g(it.profit) .. "|r") or "--")
+    r.c:SetText(gs(it.per))
+    r.s:SetText(it.net and gs(it.net) or "--")
+    r.p:SetText(it.profit and ((it.profit >= 0 and hx("good") .. "+" or hx("bad")) .. gs(it.profit) .. "|r") or "--")
     local row = it.r.out and FT.row(it.r.out)
     local pd = row and FT.num(row, "perDay")
     r.d:SetText(pd and string.format(pd >= 10 and "%d" or "%.1f", pd) or "")
   end)
-  L.scroll:SetPoint("TOPLEFT", 0, -98)
+  L.scroll:SetPoint("TOPLEFT", 0, -124)
   L.scroll:SetPoint("BOTTOMRIGHT", -22, 0)
   f.list = L
 end, function(f)
@@ -415,16 +417,20 @@ end, function(f)
   end
   -- profession tabs: yours first, then the rest
   local mine, seen, profs = FT.myProfessions(), {}, {}
-  for _, p in ipairs(mine) do if not seen[p.name] then profs[#profs + 1] = p.name; seen[p.name] = true end end
-  for _, p in ipairs(d.profs) do if not seen[p] then profs[#profs + 1] = p; seen[p] = true end end
+  local listed = {}
+  for _, p in ipairs(d.profs) do listed[p] = not FT.GATHERING[p] end
+  for _, p in ipairs(mine) do if listed[p.name] and not seen[p.name] then profs[#profs + 1] = p.name; seen[p.name] = true end end
+  for _, p in ipairs(d.profs) do if listed[p] and not seen[p] then profs[#profs + 1] = p; seen[p] = true end end
   f.prof = (f.prof and seen[f.prof]) and f.prof or profs[1]
+  local perRow, tw = 5, 112
   for i, p in ipairs(profs) do
     local b = f.tabs[i]
     if not b then
-      b = FT.ui.button(f, "", 86, 22)
-      b:SetPoint("TOPLEFT", (i - 1) * 90, 0)
+      b = FT.ui.button(f, "", tw, 22)
       f.tabs[i] = b
     end
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", ((i - 1) % perRow) * (tw + 4), -math.floor((i - 1) / perRow) * 26)
     b:SetLabel(p)
     b:SetScript("OnClick", function() f.prof = p; FT.refreshWindow() end)
     b:Select(p == f.prof)
@@ -438,8 +444,8 @@ end, function(f)
   local list = FT.bestRecipes(f.prof, { known = only, skipCooldown = db.ui.hideCd })
   local rank = FT.char().profs[f.prof] and FT.char().profs[f.prof].rank
   f.note:SetText((rank and (f.prof .. " " .. rank .. "  -  ") or "")
-    .. (known > 0 and (known .. " recipes known") or (hx("gold") .. "Open your " .. f.prof .. " window once to mark the recipes you know.|r"))
-    .. "  -  names coloured by skill-up at your skill  -  typical 3-day costs, profit after the 5% AH cut")
+    .. (known > 0 and (known .. " recipes known  -  colour = skill-up at your skill, red = can't learn yet")
+      or (hx("gold") .. "Open your " .. f.prof .. " window once to mark the recipes you know|r")))
   f.list:SetItems(list, CW - 30)
 end)
 
@@ -484,13 +490,13 @@ FT.addPage("consumes", "Raid Consumes", "Interface\\Icons\\INV_Potion_97", funct
   local clear = FT.ui.button(f, "Clear", 70, 24, function() wipe(c.consumes); FT.refreshWindow() end)
   clear:SetPoint("TOPRIGHT", -10, -24)
   f.total = para(f, "text", CW - 20, 0, -58)
-  local cols = { { "Item", 6 }, { "Want", 270 }, { "Have", 330 }, { "Need", 385 }, { "Buy each", 440 }, { "Craft each", 525 }, { "", 610 } }
+  local cols = { { "Item", 6 }, { "Want", 236 }, { "Have", 290 }, { "Need", 338 }, { "Buy each", 390 }, { "Craft each", 472 } }
   for _, col in ipairs(cols) do
     local h = FT.ui.text(f, "muted", "small"); h:SetPoint("TOPLEFT", col[2], -100); h:SetText(col[1])
   end
   local L = FT.ui.list(f, 24, function(r)
-    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(255)
-    r.q = FT.ui.edit(r, 40, true); r.q:SetPoint("LEFT", 270, 0)
+    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(224); r.n:SetWordWrap(false)
+    r.q = FT.ui.edit(r, 40, true); r.q:SetPoint("LEFT", 236, 0)
     r.q:SetScript("OnEnterPressed", function(self)
       self:ClearFocus()
       local v = tonumber(self:GetText()) or 0
@@ -499,10 +505,10 @@ FT.addPage("consumes", "Raid Consumes", "Interface\\Icons\\INV_Potion_97", funct
       end
       FT.refreshWindow()
     end)
-    r.h = FT.ui.text(r, "muted", "small"); r.h:SetPoint("LEFT", 330, 0)
-    r.nd = FT.ui.text(r, "text", "small"); r.nd:SetPoint("LEFT", 385, 0)
-    r.b = FT.ui.text(r, "text", "small"); r.b:SetPoint("LEFT", 440, 0)
-    r.c = FT.ui.text(r, "text", "small"); r.c:SetPoint("LEFT", 525, 0)
+    r.h = FT.ui.text(r, "muted", "small"); r.h:SetPoint("LEFT", 290, 0)
+    r.nd = FT.ui.text(r, "text", "small"); r.nd:SetPoint("LEFT", 338, 0)
+    r.b = FT.ui.text(r, "text", "small"); r.b:SetPoint("LEFT", 390, 0)
+    r.c = FT.ui.text(r, "text", "small"); r.c:SetPoint("LEFT", 472, 0)
     r.x = FT.ui.button(r, "x", 20, 18, function()
       for i, e in ipairs(FT.char().consumes) do if e[1] == r.id then table.remove(FT.char().consumes, i) break end end
       FT.refreshWindow()
@@ -515,8 +521,8 @@ FT.addPage("consumes", "Raid Consumes", "Interface\\Icons\\INV_Potion_97", funct
     r.h:SetText(tostring(it.have))
     r.nd:SetText(it.need > 0 and (hx("gold") .. it.need .. "|r") or (hx("good") .. "done|r"))
     local cheaperCraft = it.craft and it.buy and it.craft < it.buy
-    r.b:SetText(it.buy and ((not cheaperCraft and it.craft) and (hx("good") .. g(it.buy) .. "|r") or g(it.buy)) or "--")
-    r.c:SetText(it.craft and (cheaperCraft and (hx("good") .. g(it.craft) .. "|r") or g(it.craft)) or "--")
+    r.b:SetText(it.buy and ((not cheaperCraft and it.craft) and (hx("good") .. "> |r" .. gs(it.buy)) or gs(it.buy)) or "--")
+    r.c:SetText(it.craft and (cheaperCraft and (hx("good") .. "> |r" .. gs(it.craft)) or gs(it.craft)) or "--")
   end)
   L.scroll:SetPoint("TOPLEFT", 0, -116)
   L.scroll:SetPoint("BOTTOMRIGHT", -22, 0)
@@ -537,7 +543,7 @@ end, function(f)
   else
     f.total:SetText("Still to get: buying it all " .. g(buyAll) .. "   -   cheapest mix (buy or craft each) "
       .. hx("good") .. g(best) .. "|r" .. (missing > 0 and ("   " .. hx("bad") .. missing .. " without an AH price|r") or "")
-      .. "\n" .. hx("muted") .. "Green = the cheaper way for that item. Have = bags + bank on this character.|r")
+      .. "\n" .. hx("muted") .. hx("good") .. ">|r" .. hx("muted") .. " marks the cheaper way for each item. Have = bags + bank on this character.|r")
   end
   f.list:SetItems(needs, CW - 30)
 end)
@@ -553,21 +559,21 @@ FT.addPage("disenchant", "Disenchant", "Interface\\Icons\\INV_Enchant_Disenchant
   sv:SetPoint("TOPLEFT", 0, -22)
   f.sv = sv
   f.total = para(f, "text", CW - 20, 0, -50)
-  local cols = { { "Item in your bags", 6 }, { "Disenchant", 300 }, { "AH (after cut)", 390 }, { "Vendor", 490 }, { "Best", 565 } }
+  local cols = { { "Item in your bags", 6 }, { "Disenchant", 262 }, { "AH (after cut)", 352 }, { "Vendor", 452 }, { "Best", 522 } }
   for _, c in ipairs(cols) do
     local h = FT.ui.text(f, "muted", "small"); h:SetPoint("TOPLEFT", c[2], -86); h:SetText(c[1])
   end
   local L = FT.ui.list(f, 22, function(r)
-    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(290)
-    r.d = FT.ui.text(r, "text", "small"); r.d:SetPoint("LEFT", 300, 0)
-    r.a = FT.ui.text(r, "text", "small"); r.a:SetPoint("LEFT", 390, 0)
-    r.v = FT.ui.text(r, "text", "small"); r.v:SetPoint("LEFT", 490, 0)
-    r.b = FT.ui.text(r, "text", "small"); r.b:SetPoint("LEFT", 565, 0)
+    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(250); r.n:SetWordWrap(false)
+    r.d = FT.ui.text(r, "text", "small"); r.d:SetPoint("LEFT", 262, 0)
+    r.a = FT.ui.text(r, "text", "small"); r.a:SetPoint("LEFT", 352, 0)
+    r.v = FT.ui.text(r, "text", "small"); r.v:SetPoint("LEFT", 452, 0)
+    r.b = FT.ui.text(r, "text", "small"); r.b:SetPoint("LEFT", 522, 0)
   end, function(r, it)
     r.n:SetText(FT.itemLabel(it.id))
-    r.d:SetText(it.de and g(it.de) or "--")
-    r.a:SetText(it.ah and g(it.ah) or "--")
-    r.v:SetText(it.vendor and g(it.vendor) or "--")
+    r.d:SetText(it.de and gs(it.de) or "--")
+    r.a:SetText(it.ah and gs(it.ah) or "--")
+    r.v:SetText(it.vendor and gs(it.vendor) or "--")
     local col = it.best == "Disenchant" and hx("accent") or (it.best == "Sell on AH" and hx("good") or hx("muted"))
     r.b:SetText(col .. it.best .. "|r")
   end)

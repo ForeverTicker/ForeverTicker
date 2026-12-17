@@ -17,6 +17,9 @@ local hp
 for _, r in ipairs(rs) do if r.id == 2337 then hp = r end end
 assert(hp.prof == "Alchemy" and hp.out == 4 and hp.mats[1][1] == 1 and hp.mats[1][2] == 2, "recipe decoded")
 assert(FT.skillColor(hp, 80) == "yellow" and FT.skillColor(hp, 60) == "orange" and FT.skillColor(hp, 120) == "gray")
+assert(FT.skillColor(hp, 40) == "red", "below the learn skill: can't learn yet")
+assert(clean(FT.fmtShort(1327066)) == "133g" and clean(FT.fmtShort(11483)) == "1g 14s" and clean(FT.fmtShort(-11483)) == "-1g 14s")
+assert(clean(FT.fmtShort(9921)) == "99s 21c")
 local per, net, profit = FT.recipeMath(hp)
 assert(per == 358 and net == 1900 and profit == 1542, "profit: " .. tostring(profit))
 
@@ -99,4 +102,9 @@ SlashCmdList.FOREVERTICKER("raid")
 assert(FT._pages.consumes.frame:IsShown(), "/ft raid")
 SlashCmdList.FOREVERTICKER("bar")
 assert(db.ui.bar == "hidden" and not ForeverTickerBar:IsShown(), "/ft bar hides it")
+-- gathering professions get no crafting tab
+FT.showPage("crafting")
+for _, b in ipairs(FT._pages.crafting.frame.tabs) do
+  if b:IsShown() then assert(not FT.GATHERING[b.label:GetText()], "no tab for " .. tostring(b.label:GetText())) end
+end
 io.write("WINDOW OK\n")

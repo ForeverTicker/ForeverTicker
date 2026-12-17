@@ -12,7 +12,7 @@ local bar, rows, ctx = nil, {}, nil
 local state = { ah = false, prof = nil, merchant = false, mail = false }
 
 local function hx(role) return FT.hex(FT.theme()[role]) end
-local function g(c) return FT.fmtGold(c) end
+local function g(c) return FT.fmtShort(c) end
 
 -- Search the open Auction House for an item (a click, so it's allowed)
 function FT.searchAH(id)

@@ -82,13 +82,16 @@ end
 
 -- Skill-up colour for a recipe at your skill: "orange", "yellow", "green", "gray", or nil when unknown
 function FT.skillColor(r, rank)
-  if not rank or (r.yellow or 0) <= 0 then return nil end
+  if not rank then return nil end
+  if (r.learn or 0) > 0 and rank < r.learn then return "red" end      -- can't learn it yet
+  if (r.yellow or 0) <= 0 then return nil end
   if rank >= (r.gray or 0) and r.gray > 0 then return "gray" end
   if rank >= (r.green or 0) and r.green > 0 then return "green" end
   if rank >= r.yellow then return "yellow" end
   return "orange"
 end
-FT.SKILL_HEX = { orange = "|cffff8040", yellow = "|cffffff00", green = "|cff40bf40", gray = "|cff808080" }
+FT.SKILL_HEX = { red = "|cffd05050", orange = "|cffff8040", yellow = "|cffffff00", green = "|cff40bf40", gray = "|cff808080" }
+FT.GATHERING = { Fishing = true, Herbalism = true, Skinning = true }     -- no crafts worth listing
 
 -- Recipes you know -----------------------------------------------------------------------
 -- Called from the profession window readers in Floor.lua (always, sharing or not).
