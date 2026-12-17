@@ -119,10 +119,19 @@ FT.openTicker(13468)
 assert(ForeverTickerTicker:IsShown(), "ticker opens")
 assert(clean(ForeverTickerTicker.change:GetText()):find("^%+1[23]%.%d%%"), clean(ForeverTickerTicker.change:GetText()))
 assert(clean(ForeverTickerTicker.range:GetText()):find("7%-day high 114g   low 100g"), clean(ForeverTickerTicker.range:GetText()))
--- Alt-click any item opens it
+-- Left Ctrl-click opens it by default; Alt is left to loot addons unless chosen
 ForeverTickerTicker:Hide()
 ALT = true; HandleModifiedItemClick("item:1"); ALT = false
-assert(ForeverTickerTicker:IsShown() and ForeverTickerTicker.id == 1, "alt-click opens the ticker")
+assert(not ForeverTickerTicker:IsShown(), "alt-click is free for other addons by default")
+LCTRL = true; HandleModifiedItemClick("item:1"); LCTRL = false
+assert(ForeverTickerTicker:IsShown() and ForeverTickerTicker.id == 1, "left ctrl-click opens the ticker")
+ForeverTickerTicker:Hide(); db.ui.chartKey = "alt"
+ALT = true; HandleModifiedItemClick("item:1"); ALT = false
+assert(ForeverTickerTicker:IsShown(), "alt when chosen in Settings")
+ForeverTickerTicker:Hide(); db.ui.chartKey = "off"
+LCTRL = true; HandleModifiedItemClick("item:1"); LCTRL = false
+assert(not ForeverTickerTicker:IsShown(), "off means off")
+db.ui.chartKey = "lctrl"
 -- watchlist feeds Home and the bar
 assert(FT.toggleWatch(13468) == true and FT.watching(13468))
 db.ui.bar = "always"; FT.updateBar()

@@ -1,6 +1,6 @@
 -- ForeverTicker: the 7-day ticker. A price-check window with the last week on a
 -- chart (from Data.lua hist: 28 points, 6 hours apart, plus units sold per day),
--- and your watchlist. Alt-click any item to open it.
+-- and your watchlist. Left Ctrl-click any item to open it (Settings can change the key).
 local _, FT = ...
 
 local function hx(role) return FT.hex(FT.theme()[role]) end
@@ -273,12 +273,37 @@ function FT.openTicker(id)
   FT.applyTheme()
 end
 
--- Alt-click any item (bags, links, the AH, loot) to open its ticker
+-- Left Ctrl-click any item (bags, links, the AH, loot) to open its ticker.
+-- Left Ctrl by default because Alt-click belongs to loot addons like Gargul; Settings can change it.
+FT.CHART_KEYS = {
+  { "lctrl", "Left Ctrl" },
+  { "alt", "Alt" },
+  { "off", "Off" },
+}
+function FT.chartKeyLabel()
+  local k = (ForeverTickerDB and ForeverTickerDB.ui.chartKey) or "lctrl"
+  for _, e in ipairs(FT.CHART_KEYS) do if e[1] == k then return e[2] end end
+  return "Left Ctrl"
+end
+function FT.chartClickDown()
+  local k = (ForeverTickerDB and ForeverTickerDB.ui.chartKey) or "lctrl"
+  local shift = IsShiftKeyDown and IsShiftKeyDown()
+  local alt = IsAltKeyDown and IsAltKeyDown()
+  local ctrl = IsControlKeyDown and IsControlKeyDown()
+  if k == "lctrl" then
+    local left = IsLeftControlKeyDown and IsLeftControlKeyDown()
+    if IsLeftControlKeyDown == nil then left = ctrl end
+    return left and not shift and not alt
+  elseif k == "alt" then
+    return alt and not shift and not ctrl
+  end
+  return false
+end
 function FT.installTickerClicks()
   if FT._tickerHooked or not hooksecurefunc then return end
   FT._tickerHooked = true
   pcall(hooksecurefunc, "HandleModifiedItemClick", function(link)
-    if IsAltKeyDown and IsAltKeyDown() and not (IsShiftKeyDown() or (IsControlKeyDown and IsControlKeyDown())) then
+    if FT.chartClickDown() then
       local id = FT.itemIdFromLink(link)
       if id then FT.openTicker(id) end
     end

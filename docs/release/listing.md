@@ -27,7 +27,7 @@ Prices for **your** WoW: Forever auction house, worked out every 10 minutes from
 - **Disenchant**: what in your bags to disenchant, sell or vendor
 
 ### The 7-day ticker
-**Alt-click** any item for a price-check window: the week on a chart, high and low, units sold per day, cheapest listing, sell speed, craft cost and disenchant value. Press **Watch** to follow it.
+**Left Ctrl-click** any item (or Alt, in Settings) for a price-check window: the week on a chart, high and low, units sold per day, cheapest listing, sell speed, craft cost and disenchant value. Press **Watch** to follow it.
 
 ### The bar
 Follows what you're doing: at the **Auction House** (your raid shopping list with Search buttons, what in your bags is worth posting), in a **profession window** (next skill-up and what you're missing, best profit), at a **vendor** (what they sell that you need) and at the **mailbox** (what sold, what came back).

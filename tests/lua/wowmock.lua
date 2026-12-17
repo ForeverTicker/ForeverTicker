@@ -118,6 +118,8 @@ end
 function GetCursorPosition() return 0, 0 end
 ALT = false
 function IsAltKeyDown() return ALT end
-function IsControlKeyDown() return false end
+LCTRL = false
+function IsControlKeyDown() return LCTRL end
+function IsLeftControlKeyDown() return LCTRL end
 function HandleModifiedItemClick(link) return false end
 date = os.date

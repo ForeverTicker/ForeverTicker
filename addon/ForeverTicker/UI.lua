@@ -148,6 +148,21 @@ function FT.buildSettings(f)
     b:SetPoint("TOPLEFT", 160 + (i - 1) * 106, y + 4)
     barBtns[#barBtns + 1] = b
   end
+  y = y - 30
+  note(4, 160, "Price chart on click:", 0)
+  local keyBtns = {}
+  for i, m in ipairs(FT.CHART_KEYS) do
+    local b = FT.ui.button(child, m[2], 100, 22, function()
+      db.ui.chartKey = m[1]
+      for _, x in ipairs(keyBtns) do x:Select(x.mode == db.ui.chartKey) end
+      if FT.refreshWindow then FT.refreshWindow() end
+    end)
+    b.mode = m[1]
+    b.tip = m[1] == "off" and "No click opens the chart; use the Prices page instead." or (m[2] .. "-click any item to open its 7-day chart.")
+    b:Select((db.ui.chartKey or "lctrl") == m[1])
+    b:SetPoint("TOPLEFT", 160 + (i - 1) * 106, y + 4)
+    keyBtns[#keyBtns + 1] = b
+  end
   y = y - 26
   local resetPos = FT.ui.button(child, "Reset window positions", 180, 22, function()
     db.ui.winPos, db.ui.barPos = nil, nil

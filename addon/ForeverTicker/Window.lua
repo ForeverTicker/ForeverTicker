@@ -240,7 +240,7 @@ function FT.movers(limit)
     local row = d.items[id]
     local pd, m = row and row[FT.FIELD.perDay], row and row[FT.FIELD.market]
     local classID = FT.itemClass(id)
-    if pd and pd >= 3 and m and m >= 5000 and classID ~= 9 and FT.hasRealName(id) then
+    if pd and pd >= 3 and m and m >= 5000 and classID ~= 9 and classID ~= 12 and classID ~= 15 and FT.hasRealName(id) then
       local h = FT.history(id)
       if h and h.change and math.abs(h.change) >= 0.08 and h.change <= 1.5 and h.change >= -0.6 then
         local e = { id = id, change = h.change, hist = h }
@@ -351,10 +351,11 @@ FT.addPage("home", "Home", "Interface\\Icons\\INV_Misc_Coin_01", function(f)
   f.movers = tile(f, "Movers this week", w2 + 8, -250, w2, 128)
   tileRows(f.movers, 5, true)
   f.tips = para(f, "muted", CW - 20, 0, -388)
-  f.tips:SetText("Click any item here, or Alt-click one anywhere, for its 7-day chart.  -  Hover a tile for what it means.")
+  f.tips:SetText("Click any item here, or " .. FT.chartKeyLabel() .. "-click one anywhere, for its 7-day chart.  -  Hover a tile for what it means.")
 end, function(f)
   local db = ForeverTickerDB
   local th = FT.theme()
+  f.tips:SetText("Click any item here, or " .. FT.chartKeyLabel() .. "-click one anywhere, for its 7-day chart.  -  Hover a tile for what it means.")
   -- bags
   local total, n = 0, 0
   for _, it in ipairs(FT.bagItems()) do
@@ -362,13 +363,13 @@ end, function(f)
     if p then total = total + p * (it.count or 1) * (1 - FT.AH_CUT); n = n + 1 end
   end
   f.bags.big:SetText(FT.fmtShort(total))
-  f.bags.body:SetText(hx("muted") .. n .. " items you could sell on the AH,\nafter the 5% cut|r")
+  f.bags.body:SetText(hx("muted") .. n .. " items you could sell on the AH, after the 5% cut|r")
   -- realm prices
   local d, upd = FT.data(), FT.updated()
   if d then
     local old = time() - upd > FT.STALE_S
     f.prices.big:SetText((old and hx("bad") or hx("good")) .. FT.fmtAge(upd) .. "|r")
-    f.prices.body:SetText(hx("muted") .. (old and "Old: is the ForeverTicker app running?" or "From Blizzard every 10 min. Craft costs,\nprofits and charts use these.") .. "|r")
+    f.prices.body:SetText(hx("muted") .. (old and "Old: is the ForeverTicker app running?" or "From Blizzard. Craft costs, profits and charts use these.") .. "|r")
   else
     f.prices.big:SetText(hx("bad") .. "None yet|r")
     f.prices.body:SetText(hx("muted") .. "Free app or price file:\nforeverticker.com|r")
@@ -379,7 +380,7 @@ end, function(f)
   for _, k in ipairs({ "trades", "disenchants", "skills", "recipes", "trainers", "vendors", "vendorSales" }) do q = q + #((db.floor or {})[k] or {}) end
   f.scan.big:SetText((ls.ts or 0) > 0 and FT.fmtAge(ls.ts) or (hx("muted") .. "Not yet|r"))
   f.scan.body:SetText(hx("muted") .. "Live prices in your tooltips. " .. (FT.sharing()
-    and (hx("good") .. "Shared|r" .. hx("muted") .. " with the Floor" .. (q > 0 and (" (" .. q .. " waiting for the app)") or "") .. ".")
+    and (hx("good") .. "Shared|r" .. hx("muted") .. " with the Floor" .. (q > 0 and (", " .. q .. " to upload") or "") .. ".")
     or "Sharing off.") .. "|r")
   -- watchlist (suggestions while it's empty)
   local w = {}
@@ -387,7 +388,7 @@ end, function(f)
   local sug = #w == 0
   if sug then w = suggestions(5) end
   f.watch.title:SetText(sug and "Suggested for you" or "Your watchlist")
-  f.watch.body:SetText(#w == 0 and (hx("muted") .. "Alt-click any item and press Watch to follow its price here.|r") or "")
+  f.watch.body:SetText(#w == 0 and (hx("muted") .. FT.chartKeyLabel() .. "-click any item and press Watch to follow its price here.|r") or "")
   fillRows(f.watch, w, function(r, it)
     local h = FT.history(it.id)
     local now = FT.marketPrice(it.id)

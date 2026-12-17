@@ -24,7 +24,7 @@ FT.DEFAULTS = {
   floor = { scanAt = 0, trades = {}, disenchants = {}, skills = {}, trainers = {}, vendors = {}, vendorSales = {}, recipes = {} },
   gdSeen = {},
   -- the ForeverTicker window and bar (addon 2.1)
-  ui = { theme = "midnight", bar = "useful", welcomed = false, hideCd = false, barCollapsed = false, watch = {} },
+  ui = { theme = "midnight", bar = "useful", welcomed = false, hideCd = false, barCollapsed = false, watch = {}, chartKey = "lctrl" },
   chars = {},              -- per character: professions, recipes known, raid kit (stays on your PC)
 }
 
