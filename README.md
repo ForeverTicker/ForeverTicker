@@ -35,6 +35,16 @@ ForeverTicker does that math for you, from the latest scan, down to the copper.
 
 Everything here is free, with no ads, no tracking and no account, on the web at **[foreverticker.com](https://foreverticker.com)** and right in your WoW item tooltips.
 
+### Get Started
+
+1. **Install the addon:** download `ForeverTickerFloor-Addon.zip` from the [latest release](https://github.com/ForeverTicker/ForeverTicker/releases/latest) and unzip it into `World of Warcraft\_forever_\Interface\AddOns`.
+2. **Get prices for your realm**, either way:
+   - **Windows:** run `ForeverTickerFloor.exe` from the same release. It keeps prices fresh every 10 minutes from the tray and keeps itself and the addon up to date. The first time, Windows may say it's from an unknown publisher: *More info → Run anyway*.
+   - **Mac, or no app:** download your realm's price file at [foreverticker.com](https://foreverticker.com) (*Get the Addon*) and unzip it into the same AddOns folder.
+3. In game: `/reload`, then `/ft` for the ForeverTicker window. **Left Ctrl-click** any item for its 7-day price chart.
+
+Coming from v1? Open the old app and press *Check for updates*; it moves you to v2 and keeps your realm and folder.
+
 ---
 
 ### Data Sources & The Vision for a Live Market Feed
@@ -55,7 +65,9 @@ Transparency includes being upfront about where our numbers come from today—an
 3. **The Optional Windows Companion (`ForeverTickerFloor.exe`)**
    A lightweight system-tray utility that keeps your realm's prices fresh in `Interface\AddOns\ForeverTicker_Data` every 10 minutes, and keeps itself and the addon up to date from signed releases. If—and only if—you explicitly opt in via `/ft`, it also contributes anonymized AH scan and trade prices back to the community data pool.
 
----
+**Under the hood:** a dedicated Linux server pulls every WoW: Forever auction house from Blizzard's API every 10 minutes into **PostgreSQL 18 with TimescaleDB** (a time-series extension, built for prices over time). A pricing engine works out market values, trends and every recipe's craft cost after each pull, and the site reads from it with a read-only database account. The site sits behind a Cloudflare Tunnel, so the server has no open ports for the website, and the database is backed up nightly, encrypted, off-site.
+
+**What changed from v1:** v1 ran on my home server with a single SQLite file. v2 is a full rebuild on a dedicated server: a real time-series database, every price and craft cost recalculated from Blizzard's own data (no outside price feeds), the addon rebuilt around the `/ft` window, and the companion app rebuilt with signed self-updates.
 
 ---
 
@@ -73,21 +85,29 @@ I've also only ever built things on my own, never with a team. I'd love a few pe
 
 ForeverTicker is in **public beta**, built in the open. We believe in being upfront about what is already working, what is actively being stress-tested for bugs, and where the platform is heading next.
 
+#### Shipped in the Beta
+- **In every tooltip:** market value, 7-day average, sales per day, craft cost (typical, and right now from the cheapest listings) and disenchant value.
+- **The `/ft` window:** bag value, watchlist, your professions ranked by profit with the next skill-up, items listed well under their usual price, and the week's real movers.
+- **7-day price chart** for any item (Left Ctrl-click), with high/low, sales per day and a watchlist.
+- **Raid Consumes:** pick a role kit, see what you already have in bags and bank, and whether to buy or craft the rest. On the site, the whole list costed off the Auction House right now.
+- **Disenchant values:** what each item is worth to break down, and what in your bags to disenchant, sell or vendor.
+- **Sales speed:** how many sell per day, worked out from listings disappearing between Blizzard snapshots.
+- **Recipe changes from hotfixes** reach the site when they go live in game, confirmed by Blizzard's data or by players' own profession windows.
+- **Loss Guard:** stops you posting below vendor price or craft cost by mistake.
+
 #### In Active Testing (Feedback & Bug Reports Welcome)
-- **Live-Priced Profession Leveling:** The backend solver and groundwork are complete—calculating the cheapest real-time leveling path using live Auction House material prices rather than static, outdated guide lists. We are currently testing edge cases across professions to catch recipe-rank, vendor-item, and skill-up bracket bugs before calling it done.
-- **Crowd Scan & Trade Aggregation:** Opt-in upload and backend median/outlier filtering are live and currently being tuned as more realm snapshots come in.
-- **Multi-Yield Crafting & Tooltip Loss-Guard:** Live in both the web terminal and standalone addon, with ongoing refinements to sub-component craft-vs-buy trees.
+- **Live-Priced Profession Leveling:** the cheapest route to max skill from current Auction House prices rather than a fixed guide. Still hunting recipe-rank, vendor-item and skill-up bracket edge cases.
+- **The Floor (opt-in sharing):** uploads are collected and checked on the server. They don't feed prices yet; that's the next big step below.
+- **Craft-vs-buy trees** for multi-step recipes, in the web terminal and the addon.
 
 #### Planned Roadmap (Built Around What WoW Players Actually Ask For)
-1. **Near-Live Crowdsourced Market Ticker:** As more players opt in to sharing anonymized AH scans and realized buy/sold trades, shift from periodic Blizzard API intervals to a continuous, community-powered live feed.
-2. **Real Sales Velocity & Liquidity Ratings:** Use opt-in realized trade data to show how fast an item actually sells per day—so you know whether a "500% profit" craft is a genuine gold-maker or a dead item that will expire ten times in your mailbox.
-3. **One-Click Raid Consumable & Gear Prep Calculator:** Select your class/role or paste a raid prep list to see the exact gold cost for a full raid night—automatically comparing raw material craft cost vs. finished AH buyouts.
-4. **Disenchanting, Milling & Prospecting Shuffle EV:** Real-time expected value math for breaking down raw ore, herbs, and crafted greens/blues into enchanting materials or gems.
-5. **Personal Gold & Trade Ledger (In-Game + Web):** Track your own realized profit, AH cuts, deposits, and per-item margins across alts—stored locally by default, with optional sync to your personal terminal view.
-6. **Smart Watchlists & Deal Alerts:** Flag abnormal market dips, vendor-floor arbitrage, and raid-night price spikes without needing complex addon setup.
-7. **Better Mobile, Then an App:** Keep smoothing the phone experience, then make the site installable to your home screen (a web app with no app store needed), and eventually, as a stretch goal, native Android and iPhone apps.
-8. **Multi-Version & Multi-Realm Expansion:** Expand the same zero-config, ad-free quantitative terminal across Classic, Burning Crusade, and Retail realms as the crowdsourced pipeline matures.
-9. **Stretch Goal: Dungeon & Raid Drop Rates, Our Way:** Opt-in loot logging from dungeon and raid bosses, built only from WoW: Forever drops. Every rate shows how many kills it's based on and how certain it is, and ties straight into the market: what a run is likely worth in gold, at today's prices.
+1. **Near-Live Prices from the Floor:** use shared Auction House scans to show prices fresher than Blizzard's hourly snapshot, with trust checks so one bad scan can't move a price, and a public accuracy report.
+2. **Real Sales from Shared Trades:** what actually sold and for how much, from players' own buys and sales, alongside today's estimate from disappearing listings.
+3. **Personal Gold & Trade Ledger (In-Game + Web):** your own realized profit, AH cuts, deposits and margins across alts, stored locally by default.
+4. **Deal Alerts:** a heads-up in game when something on your watchlist dips well under its usual price.
+5. **Better Mobile, Then an App:** keep smoothing the phone experience, then make the site installable to your home screen (a web app with no app store needed), and eventually, as a stretch goal, native Android and iPhone apps.
+6. **Multi-Version & Multi-Realm Expansion:** the same zero-config, ad-free terminal for other WoW versions as the pipeline matures.
+7. **Stretch Goal: Dungeon & Raid Drop Rates, Our Way:** opt-in loot logging from dungeon and raid bosses, built only from WoW: Forever drops. Every rate shows how many kills it's based on and how certain it is, and ties straight into the market: what a run is likely worth in gold, at today's prices.
 
 ### Radical Transparency: How & Why This Was Built
 
@@ -96,7 +116,7 @@ I am building ForeverTicker as an independent hobby project with a single goal: 
 Because trust is earned—especially when asking players to run a Windows companion executable—here is the unfiltered truth about how this project is made:
 
 #### 1. Full Disclosure on AI Usage (And Why I Used It)
-ForeverTicker spans **roughly 14,000 lines of code across four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
+ForeverTicker spans **roughly 14,000 lines of code across four completely different tech stacks**: a Python/FastAPI backend and economic solver on PostgreSQL + TimescaleDB, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
 
 In real-world software engineering, a solo developer working an 8-hour day averages roughly 55–100 tested, production-ready lines of code per day once you factor in architecture, API research, debugging, and switching between four languages. Building a multi-stack platform of this size entirely by hand would take roughly **145 to 265 full 8-hour workdays (about 7 to 12 months of full-time coding)**—or well over a year working nights and weekends around a day job.
 

@@ -11,4 +11,4 @@
 - It only reads `SavedVariables\ForeverTicker.lua` and writes inside `Interface\AddOns\ForeverTicker` and `Interface\AddOns\ForeverTicker_Data` (plus its own directory during verified updates).
 
 ## Reporting a Security Issue
-Please report security bugs privately via GitHub Security Advisories (`Security` tab -> `Report a vulnerability`) or email `security@foreverticker.com`.
+Please report security bugs privately via GitHub: the repository's `Security` tab -> `Report a vulnerability`. Please don't open a public issue for security problems.
