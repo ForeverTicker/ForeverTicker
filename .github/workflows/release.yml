@@ -1,12 +1,18 @@
 name: ForeverTicker Floor release
-# Push a tag like v2.3.0-beta.1 on the v2 branch. This tests everything, builds the addon zip and the
-# Windows app, signs SHA256SUMS.txt with the update key, and makes a DRAFT release. Nothing is public
+# Push a tag like v2.3.0-beta.1 on the v2 branch, or press "Run workflow" (Actions tab) on v2 with the
+# version filled in. This tests everything, builds the addon zip and the Windows app, signs
+# SHA256SUMS.txt with the update key, and makes a DRAFT release (its tag is made when it's published). Nothing is public
 # until someone presses Publish on GitHub (which also sends the addon to CurseForge, see curseforge.yml).
 on:
   push:
     tags:
       - 'v2.*'
-  workflow_dispatch:          # build and test only, no release
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 2.3.0-beta.1 (empty: build and test only, no release)"
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -28,6 +34,30 @@ jobs:
           sudo apt-get install -y -qq lua5.1 mono-devel zip
           python3 -m pip install -q pytest fastapi "psycopg[binary]" httpx requests
 
+      # A release started from the Actions tab: only from v2, only a plain version number.
+      # A tag push for a release that already exists (publishing a draft makes its tag) changes nothing.
+      - name: What to release
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+          TAG: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [[ "$IS_TAG" == "true" ]]; then
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::notice::Release $TAG already exists; building and testing only"; echo "release=false" >> "$GITHUB_OUTPUT"
+            else echo "release=true" >> "$GITHUB_OUTPUT"; fi
+          elif [[ -n "$INPUT_VERSION" ]]; then
+            if [[ "$BRANCH" != "v2" ]]; then echo "::error::Run releases from the v2 branch (this run is on $BRANCH)"; exit 1; fi
+            if ! [[ "$INPUT_VERSION" =~ ^2\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then echo "::error::Version must look like 2.3.0 or 2.3.0-beta.1"; exit 1; fi
+            if gh release view "v$INPUT_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$INPUT_VERSION already exists"; exit 1; fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Tests
         env:
           FT_REQUIRE_LUA: "1"
@@ -38,7 +68,8 @@ jobs:
       - name: Stamp version and update-signing public key
         env:
           UPDATE_PUBLIC_MODULUS: ${{ vars.UPDATE_PUBLIC_MODULUS }}
-          REF_NAME: ${{ github.ref_name }}
+          REF_NAME: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
+          RELEASING: ${{ steps.what.outputs.release }}
         run: |
           if [[ "$REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+.*)$ ]]; then
             ver="${BASH_REMATCH[1]}"
@@ -48,7 +79,7 @@ jobs:
           mod="$(echo "$UPDATE_PUBLIC_MODULUS" | tr -d '[:space:]' | sed 's/^Modulus=//' | tr 'A-F' 'a-f')"
           if [[ "$mod" =~ ^[0-9a-f]{512,}$ ]]; then
             sed -i "s/__UPDATE_PUBLIC_MODULUS__/$mod/" app/ForeverTicker/App.cs
-          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+          elif [[ "$RELEASING" == "true" ]]; then
             echo "::error::UPDATE_PUBLIC_MODULUS (repository variable) is missing: a release without it can't update itself"; exit 1
           fi
 
@@ -64,7 +95,7 @@ jobs:
           (cd dist && sha256sum ForeverTickerFloor.exe ForeverTicker.exe ForeverTickerFloor-Addon.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Sign SHA256SUMS.txt
-        if: github.ref_type == 'tag'
+        if: steps.what.outputs.release == 'true'
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           UPDATE_PUBLIC_MODULUS: ${{ vars.UPDATE_PUBLIC_MODULUS }}
@@ -88,11 +119,13 @@ jobs:
             dist/ForeverTicker.exe
             dist/ForeverTickerFloor-Addon.zip
 
-      - if: github.ref_type == 'tag'
+      - if: steps.what.outputs.release == 'true'
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           draft: true
-          name: ForeverTicker Floor ${{ github.ref_name }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
+          target_commitish: ${{ github.sha }}
+          name: ForeverTicker Floor ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
           body_path: docs/release/notes.md
           files: |
             dist/ForeverTickerFloor.exe
