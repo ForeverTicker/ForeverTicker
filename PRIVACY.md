@@ -16,7 +16,7 @@ ForeverTicker collects as little data as possible. There are no ads, no third-pa
 
 > The v2 addon is being rebuilt. This section describes how sharing works in the current addon; it will be updated, field by field, before the v2 addon ships.
 
-Sharing is **off by default**. There is one switch, shown once in a first-time prompt and always in `/ft` (`shareData` in SavedVariables). Nothing leaves your PC unless it is on **and** the companion app (`ForeverTicker.exe`) is running.
+Sharing is **off by default**. There is one switch, shown once in a first-time prompt and always in `/ft` (`shareData` in SavedVariables). Nothing leaves your PC unless it is on **and** the companion app (`ForeverTickerFloor.exe`) is running.
 
 When it is on, the companion uploads these, and only these:
 

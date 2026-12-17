@@ -51,9 +51,9 @@ Transparency includes being upfront about where our numbers come from today—an
 1. **The Market Terminal ([foreverticker.com](https://foreverticker.com))**
    A fast, dark-mode financial terminal for Azeroth. Look up price history, market depth, crafting margins, and arbitrage opportunities without account walls, banner ads, or tracking scripts.
 2. **The Standalone WoW AddOn (`ForeverTicker`)**
-   Injects clean, readable market data directly into your item tooltips—displaying market values, exact batch-yield craft costs, `Shift`-key reagent breakdowns, and an Auction House listing loss-guard so you never accidentally post below vendor or material cost. **Works 100% standalone** using your own local AH scans even if you never install the companion app.
-3. **The Optional Windows Companion (`ForeverTicker.exe`)**
-   A lightweight system-tray utility that automatically syncs fresh `Data.lua` market snapshots into your `Interface\AddOns\ForeverTicker` folder. If—and only if—you explicitly opt in via `/ft`, it also contributes anonymized AH scan and trade prices back to the community data pool.
+   Injects clean, readable market data directly into your item tooltips—displaying market values, exact batch-yield craft costs, `Shift`-key reagent breakdowns, and an Auction House listing loss-guard so you never accidentally post below vendor or material cost. Works without the companion app too: download your realm's price file from the site, and your own AH scans show live prices in your tooltips.
+3. **The Optional Windows Companion (`ForeverTickerFloor.exe`)**
+   A lightweight system-tray utility that keeps your realm's prices fresh in `Interface\AddOns\ForeverTicker_Data` every 10 minutes, and keeps itself and the addon up to date from signed releases. If—and only if—you explicitly opt in via `/ft`, it also contributes anonymized AH scan and trade prices back to the community data pool.
 
 ---
 
@@ -71,7 +71,7 @@ I've also only ever built things on my own, never with a team. I'd love a few pe
 
 ### Current Status & Public Roadmap
 
-ForeverTicker is in active **alpha development**. We believe in being upfront about what is already working, what is actively being stress-tested for bugs, and where the platform is heading next.
+ForeverTicker is in **public beta**, built in the open. We believe in being upfront about what is already working, what is actively being stress-tested for bugs, and where the platform is heading next.
 
 #### In Active Testing (Feedback & Bug Reports Welcome)
 - **Live-Priced Profession Leveling:** The backend solver and groundwork are complete—calculating the cheapest real-time leveling path using live Auction House material prices rather than static, outdated guide lists. We are currently testing edge cases across professions to catch recipe-rank, vendor-item, and skill-up bracket bugs before calling it done.
@@ -96,7 +96,7 @@ I am building ForeverTicker as an independent hobby project with a single goal: 
 Because trust is earned—especially when asking players to run a Windows companion executable—here is the unfiltered truth about how this project is made:
 
 #### 1. Full Disclosure on AI Usage (And Why I Used It)
-ForeverTicker spans **roughly 14,500 lines of code across four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
+ForeverTicker spans **roughly 14,000 lines of code across four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
 
 In real-world software engineering, a solo developer working an 8-hour day averages roughly 55–100 tested, production-ready lines of code per day once you factor in architecture, API research, debugging, and switching between four languages. Building a multi-stack platform of this size entirely by hand would take roughly **145 to 265 full 8-hour workdays (about 7 to 12 months of full-time coding)**—or well over a year working nights and weekends around a day job.
 
@@ -104,32 +104,32 @@ Using AI coding tools as an engineering co-pilot is what made it possible for on
 
 There is a lot of understandable skepticism toward AI-assisted projects in the gaming community—nobody wants buggy, unmaintained "vibe-coded" abandonware or black-box executables. Here is where ForeverTicker draws the line:
 - **Human Architecture & Ownership:** I design the economic models, data pipelines, and features, test every single build on my own characters in-game, maintain the server infrastructure myself, and take 100% personal responsibility for every bug and update.
-- **Inspectable Client Code:** Every line of code that runs on your computer (`addon/Core.lua` and `addon/ForeverTickerApp.cs`) is published openly in this repository.
-- **Zero-Trust Binary Builds:** `ForeverTicker.exe` is never compiled on my personal machine or my server. Every official release is built from scratch on GitHub's public `windows-latest` runners directly from this repository's source code, complete with SHA-256 checksums, a signed checksum file, and cryptographic Sigstore build provenance attestations. The website's download button and the companion's self-updater both pull from GitHub Releases, and the updater refuses any file that isn't in the signed checksum list.
+- **Inspectable Client Code:** Every line of code that runs on your computer (the addon in `addon/ForeverTicker/` and the app in `app/ForeverTicker/`) is published openly in this repository.
+- **Zero-Trust Binary Builds:** `ForeverTickerFloor.exe` is never compiled on my personal machine or my server. Every official release is built from scratch on GitHub's public runners directly from this repository's source code, after the full test suite passes, complete with SHA-256 checksums, a signed checksum file, and cryptographic Sigstore build provenance attestations. The website's download button and the companion's self-updater both pull from GitHub Releases, and the updater refuses any file that isn't in the signed checksum list.
 
 #### 2. Strict Blizzard UI Add-On Policy Compliance
 ForeverTicker is engineered to be 100% compliant with Blizzard's UI Add-On Development Policy:
 - **Forever Free:** No paid tiers, no locked "pro" features, no ads, no registration walls, and zero in-game donation or Patreon prompts.
 - **Unobfuscated Code:** Clean, human-readable Lua source.
-- **Zero Memory or Input Touching:** `ForeverTicker.exe` **never** reads WoW process memory, injects DLLs, hooks DirectX/graphics, or automates in-game actions. It strictly reads `SavedVariables\ForeverTicker.lua` and writes plain `.lua` data files inside `Interface\AddOns\ForeverTicker`.
+- **Zero Memory or Input Touching:** `ForeverTickerFloor.exe` **never** reads WoW process memory, injects DLLs, hooks DirectX/graphics, or automates in-game actions. It strictly reads `SavedVariables\ForeverTicker.lua` and writes plain `.lua` files only inside `Interface\AddOns\ForeverTicker` and `Interface\AddOns\ForeverTicker_Data`.
 
 #### 3. Zero Tracking & Opt-In Data Sharing
-- **No Third-Party Analytics or Trackers:** No Google Analytics, no Meta pixels, no third-party ad networks. The server keeps its own request logs with salted, daily-rotating IP hashes for 30 days (see [PRIVACY.md](PRIVACY.md)).
+- **No Third-Party Analytics or Trackers:** No Google Analytics, no Meta pixels, no third-party ad networks. The server keeps no request logs and no IP addresses, raw or hashed (see [PRIVACY.md](PRIVACY.md)).
 - **Off by Default, One Switch:** All community sharing (AH scans, your AH buys/sales, vendor sales, disenchant results, recipe colors, trainer and vendor lists) sits behind one switch (`shareData`), off by default. Nothing leaves your PC unless you deliberately turn it on. Every field, and why it's collected, is listed in [PRIVACY.md](PRIVACY.md) and at foreverticker.com/transparency.
 - **Zero Personal Data:** BattleTags, character names, account names, guild rosters, gold balances, and local Windows folder paths are never collected or transmitted.
 
 ---
 
-### Verify `ForeverTicker.exe` Before Running
+### Verify `ForeverTickerFloor.exe` Before Running
 
-Never trust—always verify. Before running any release of `ForeverTicker.exe`, you can mathematically prove that the binary matches the exact public source code in this repository:
+Never trust—always verify. Before running any release of `ForeverTickerFloor.exe`, you can mathematically prove that the binary matches the exact public source code in this repository:
 
 ~~powershell
 # 1. Verify the SHA-256 checksum against SHA256SUMS.txt on the Releases page
-Get-FileHash .\ForeverTicker.exe -Algorithm SHA256
+Get-FileHash .\ForeverTickerFloor.exe -Algorithm SHA256
 
 # 2. Verify the cryptographic GitHub Build Provenance Attestation (requires GitHub CLI)
-gh attestation verify .\ForeverTicker.exe -R ForeverTicker/ForeverTicker
+gh attestation verify .\ForeverTickerFloor.exe -R ForeverTicker/ForeverTicker
 ~~
 
 ---
