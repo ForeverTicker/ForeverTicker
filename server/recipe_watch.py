@@ -43,10 +43,10 @@ sys.path.insert(0, HERE)
 import recipechange as R  # noqa: E402
 
 DSN = os.environ.get("FT_DSN", "dbname=forever")
-UA = "ForeverTicker/2 recipe watch (+https://v2.foreverticker.com)"
+UA = "ForeverTicker/2 recipe watch (+https://foreverticker.com)"
 API_EVERY_MIN = 60
 PENDING_DAYS = 3
-SITE = "https://v2.foreverticker.com"
+SITE = "https://foreverticker.com"
 
 
 def log(msg: str) -> None:

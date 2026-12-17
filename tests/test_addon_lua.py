@@ -147,3 +147,23 @@ def test_stress_every_page_event_and_button(tmp_path, condition):
         globals()["LUA_DIR"] = orig
     assert p.returncode == 0, p.stdout + p.stderr
     assert "STRESS OK " + condition in p.stdout, p.stdout + p.stderr
+
+
+def test_v1_app_gets_an_update_notice(tmp_path):
+    """v1's app still downloads Data.lua into the v1 addon: its copy also says how to update,
+    once, after login; v2's app and browsers get the plain file."""
+    assert addondata.is_v1_app("ForeverTicker/0.1.0-alpha.65")
+    assert not addondata.is_v1_app("ForeverTicker-Floor/2.3.0-beta.1") and not addondata.is_v1_app(None)
+    assert not addondata.is_v1_app("Mozilla/5.0")
+    data = tmp_path / "Data.lua"
+    fixture(data)
+    script = tmp_path / "v1.lua"
+    script.write_text(open(os.path.join(LUA_DIR, "wowmock.lua")).read() + "\n"
+                      + "SAID = {}\nDEFAULT_CHAT_FRAME = { AddMessage = function(_, m) SAID[#SAID + 1] = m end }\n"
+                      + data.read_text() + addondata.V1_NOTICE + data.read_text() + addondata.V1_NOTICE
+                      + '\nfire("PLAYER_ENTERING_WORLD"); runTimers(); fire("PLAYER_ENTERING_WORLD"); runTimers()\n'
+                      + 'assert(ForeverTickerData.format == 2)\n'
+                      + 'assert(#SAID == 1 and SAID[1]:find("Check for updates"), "said once: " .. #SAID)\n'
+                      + 'io.write("V1 OK")\n')
+    p = subprocess.run([LUA, str(script)], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0 and "V1 OK" in p.stdout, p.stdout + p.stderr

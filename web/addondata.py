@@ -211,3 +211,33 @@ def data_zip(lua_text: str) -> bytes:
         z.writestr("ForeverTicker_Data/ForeverTicker_Data.toc", toc)
         z.writestr("ForeverTicker_Data/Data.lua", lua_text)
     return buf.getvalue()
+
+
+# v1's app (User-Agent "ForeverTicker/0.x") still downloads this file into the v1 addon,
+# which loads it as Lua. The v1 addon can't read format 2, so the file also says, once per
+# login, how to move to v2. v2 addons never load this copy (their .toc has no Data.lua).
+V1_NOTICE = """
+-- For ForeverTicker v1 (the old addon): it can't read these prices. Say how to update.
+if not FOREVERTICKER_V1_NOTICE then
+  FOREVERTICKER_V1_NOTICE = true
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_ENTERING_WORLD")
+  local done = false
+  f:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    if done then return end
+    done = true
+    local function say()
+      DEFAULT_CHAT_FRAME:AddMessage("|cfff59e0bForever|r|cff38bdf8Ticker|r has a new version. Open the ForeverTicker app "
+        .. "and press |cff38bdf8Check for updates|r, or get it at |cff38bdf8foreverticker.com|r.")
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(8, say) else say() end
+  end)
+end
+"""
+
+
+def is_v1_app(user_agent: str | None) -> bool:
+    """v1's companion app: 'ForeverTicker/0.1.0-alpha.65'. v2's is 'ForeverTicker-Floor/2.x'."""
+    return bool(user_agent) and user_agent.startswith("ForeverTicker/0.")
+

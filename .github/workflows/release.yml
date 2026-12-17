@@ -58,7 +58,10 @@ jobs:
           app/build.sh "$PWD/dist"
           cp addon/ForeverTicker/*.lua addon/ForeverTicker/*.toc addon/ForeverTicker/*.tga dist/stage/ForeverTicker/
           (cd dist/stage && zip -q -r ../ForeverTickerFloor-Addon.zip ForeverTicker)
-          (cd dist && sha256sum ForeverTickerFloor.exe ForeverTickerFloor-Addon.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          # v1's app updates itself from "ForeverTicker.exe": the same v2 app under that name moves
+          # v1 users to v2 when they press Check for updates (same signing key, same signed list)
+          cp dist/ForeverTickerFloor.exe dist/ForeverTicker.exe
+          (cd dist && sha256sum ForeverTickerFloor.exe ForeverTicker.exe ForeverTickerFloor-Addon.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Sign SHA256SUMS.txt
         if: github.ref_type == 'tag'
@@ -82,6 +85,7 @@ jobs:
         with:
           subject-path: |
             dist/ForeverTickerFloor.exe
+            dist/ForeverTicker.exe
             dist/ForeverTickerFloor-Addon.zip
 
       - if: github.ref_type == 'tag'
@@ -92,6 +96,7 @@ jobs:
           body_path: docs/release/notes.md
           files: |
             dist/ForeverTickerFloor.exe
+            dist/ForeverTicker.exe
             dist/ForeverTickerFloor-Addon.zip
             dist/SHA256SUMS.txt
             dist/SHA256SUMS.txt.sig

@@ -719,7 +719,7 @@ def _addon_history(conn, house_id: int, items: dict) -> tuple[dict, int]:
 
 
 @app.get("/api/addon/{house_id}.lua", include_in_schema=False)
-def addon_data(house_id: int):
+def addon_data(house_id: int, request: Request):
     """Data.lua for one realm (web/addondata.py), rebuilt once per engine run."""
     check_house(house_id)
     with db() as conn:
@@ -752,6 +752,9 @@ def addon_data(house_id: int):
             return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json(),
                                    names=names, recipes=recipes, hist=hist, hist_start=hist_start)
         text = cached(("addon", house_id), engine_version(conn), build)
+    if addondata.is_v1_app(request.headers.get("user-agent")):
+        return Response(text + addondata.V1_NOTICE, media_type="text/plain; charset=utf-8",
+                        headers={"Cache-Control": "no-store"})
     return Response(text, media_type="text/plain; charset=utf-8",
                     headers={"Cache-Control": "public, max-age=300"})
 

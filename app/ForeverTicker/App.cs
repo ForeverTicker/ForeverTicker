@@ -33,7 +33,7 @@ namespace ForeverTickerFloor {
     }
 
     static class Net {
-        public const string Api = "https://v2.foreverticker.com";
+        public const string Api = "https://foreverticker.com";
         static readonly string[] AllowedHosts = {
             "v2.foreverticker.com", "foreverticker.com", "www.foreverticker.com",
             "github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"
