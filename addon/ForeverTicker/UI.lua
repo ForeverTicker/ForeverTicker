@@ -299,16 +299,18 @@ end
 local ICON = "Interface\\AddOns\\ForeverTicker\\icon.tga"
 
 local function minimapClick(_, button)
-  if button == "RightButton" then FT.startScan() else FT.toggleWindow() end
+  if button == "RightButton" then FT.startScan()
+  elseif IsShiftKeyDown and IsShiftKeyDown() and FT.freshness().reload then FT.reloadForPrices()
+  else FT.toggleWindow() end
 end
 
 local function minimapTooltip(tt)
   local db = ForeverTickerDB
   tt:AddLine("|cfff59e0bForever|r|cff38bdf8Ticker|r Floor")
-  local upd = FT.updated()
-  local old = upd <= 0 or time() - upd > FT.STALE_S
-  tt:AddDoubleLine("Prices:", upd > 0 and FT.fmtAge(upd) or "none yet", 0.75, 0.8, 0.85,
-    old and 1 or 0.3, old and 0.75 or 0.85, old and 0.2 or 1)
+  local fr = FT.freshness()
+  local c = FT.theme()[fr.colour]
+  tt:AddDoubleLine("Prices:", fr.text, 0.75, 0.8, 0.85, c[1], c[2], c[3])
+  if fr.reload then tt:AddLine("Newer prices are ready: Shift-click or /reload", 0.96, 0.62, 0.04, true) end
   tt:AddDoubleLine("Your AH scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
   tt:AddLine(" ")
   tt:AddLine("|cff94a3b8Left-click: open ForeverTicker|r")

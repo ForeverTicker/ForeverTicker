@@ -143,4 +143,28 @@ assert(FT.toggleWatch(13468) == false and not FT.watching(13468))
 assert(#FT.belowUsual(5) == 0, "nothing far enough under its usual price")
 local up = FT.movers(3)
 assert(up[1] and up[1].id == 13468, "Black Lotus is this week's mover")
+-- prices freshness: the fixture is 30 minutes old (fresh); with the app running and the game
+-- loaded 13 minutes ago, newer prices are on disk: the header offers a Reload
+ForeverTickerSent = nil
+FT.loadedAt = NOW
+local fr = FT.freshness()
+assert(fr.colour == "good" and not fr.reload and fr.hint:find("price file"), "no app: " .. fr.hint)
+ForeverTickerSent = { at = NOW - 120 }
+FT.loadedAt = NOW - 13 * 60
+fr = FT.freshness()
+assert(fr.reload and fr.hint:find("/reload"), "app running, loaded 13m ago: reload")
+FT.openWindow("home"); FT.updateHeader()
+assert(ForeverTickerWindow.reload:IsShown(), "Reload button in the header")
+COMBAT = true; ForeverTickerWindow.reload._scripts.OnClick(ForeverTickerWindow.reload)
+assert(RELOADED == 0 and printed("After combat"), "no reload in combat")
+COMBAT = false; ForeverTickerWindow.reload._scripts.OnClick(ForeverTickerWindow.reload)
+assert(RELOADED == 1, "reloads")
+FT.loadedAt = NOW - 5 * 60
+FT.updateHeader()
+assert(not ForeverTickerWindow.reload:IsShown(), "just loaded: nothing newer yet")
+ForeverTickerSent = { at = NOW - 3 * 3600 }    -- the app stopped hours before this load
+FT.loadedAt = NOW - 20 * 60
+fr = FT.freshness()
+assert(not fr.reload and fr.hint:find("app running"), "app stopped: " .. fr.hint)
+ForeverTickerSent = nil
 io.write("WINDOW OK\n")

@@ -18,6 +18,50 @@ function FT.updated()
   return d and tonumber(d.updated) or 0
 end
 
+-- WoW reads the price file only when it loads (login or /reload). The app rewrites it every
+-- 10 minutes, so a while after loading, newer prices are usually sitting on disk.
+FT.loadedAt = time()
+FT.FRESH_S = 75 * 60        -- Blizzard publishes hourly: under this, prices are as new as they get
+FT.RELOAD_AFTER_S = 12 * 60 -- the app syncs every 10 minutes: after this long, a reload brings newer ones
+
+-- The app was running when the game last loaded: its Sent.lua (ForeverTicker_Data) is fresh
+function FT.appRunning()
+  local s = FT.floorSent and FT.floorSent()
+  return s ~= nil and (FT.loadedAt - s.at) < 30 * 60
+end
+
+-- How fresh the prices are, in one place for the header, Home and the minimap tooltip:
+-- age text, its colour key, whether a /reload would bring newer prices, and a short hint
+function FT.freshness()
+  local d, upd = FT.data(), FT.updated()
+  if not d or upd <= 0 then
+    return { none = true, colour = "bad", text = "none yet", hint = "Free app or price file: foreverticker.com" }
+  end
+  local now = time()
+  local age = now - upd
+  local f = { age = age, text = FT.fmtAge(upd) }
+  f.colour = (age < FT.FRESH_S and "good") or (age < FT.STALE_S and "gold") or "bad"
+  f.reload = FT.appRunning() and (now - FT.loadedAt) >= FT.RELOAD_AFTER_S
+  if f.reload then
+    f.hint = "Newer prices are ready: /reload"
+  elseif FT.appRunning() then
+    f.hint = age < FT.FRESH_S and "Kept fresh by the ForeverTicker app" or "Blizzard's data is late; the app will catch up"
+  elseif FT.floorSent and FT.floorSent() then
+    f.hint = "Is the ForeverTicker app running?"
+  else
+    f.hint = age < FT.FRESH_S and "From your price file" or "Get a newer price file at foreverticker.com"
+  end
+  return f
+end
+
+function FT.reloadForPrices()
+  if InCombatLockdown and InCombatLockdown() then
+    FT.print("After combat: type /reload for the newer prices.", "fbbf24")
+    return
+  end
+  ReloadUI()
+end
+
 function FT.row(id)
   local d = FT.data()
   return d and d.items[tonumber(id)]
