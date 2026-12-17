@@ -65,7 +65,9 @@ Transparency includes being upfront about where our numbers come from today—an
 3. **The Optional Windows Companion (`ForeverTickerFloor.exe`)**
    A lightweight system-tray utility that keeps your realm's prices fresh in `Interface\AddOns\ForeverTicker_Data` every 10 minutes, and keeps itself and the addon up to date from signed releases. If—and only if—you explicitly opt in via `/ft`, it also contributes anonymized AH scan and trade prices back to the community data pool.
 
----
+**Under the hood:** a dedicated Linux server pulls every WoW: Forever auction house from Blizzard's API every 10 minutes into **PostgreSQL 18 with TimescaleDB** (a time-series extension, built for prices over time). A pricing engine works out market values, trends and every recipe's craft cost after each pull, and the site reads from it with a read-only database account. The site sits behind a Cloudflare Tunnel, so the server has no open ports for the website, and the database is backed up nightly, encrypted, off-site.
+
+**What changed from v1:** v1 ran on my home server with a single SQLite file. v2 is a full rebuild on a dedicated server: a real time-series database, every price and craft cost recalculated from Blizzard's own data (no outside price feeds), the addon rebuilt around the `/ft` window, and the companion app rebuilt with signed self-updates.
 
 ---
 
@@ -114,7 +116,7 @@ I am building ForeverTicker as an independent hobby project with a single goal: 
 Because trust is earned—especially when asking players to run a Windows companion executable—here is the unfiltered truth about how this project is made:
 
 #### 1. Full Disclosure on AI Usage (And Why I Used It)
-ForeverTicker spans **roughly 14,000 lines of code across four completely different tech stacks**: a Python/FastAPI backend and economic solver, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
+ForeverTicker spans **roughly 14,000 lines of code across four completely different tech stacks**: a Python/FastAPI backend and economic solver on PostgreSQL + TimescaleDB, a JavaScript market-terminal frontend, a sandboxed WoW Lua addon, and a C#/.NET Windows system-tray companion app.
 
 In real-world software engineering, a solo developer working an 8-hour day averages roughly 55–100 tested, production-ready lines of code per day once you factor in architecture, API research, debugging, and switching between four languages. Building a multi-stack platform of this size entirely by hand would take roughly **145 to 265 full 8-hour workdays (about 7 to 12 months of full-time coding)**—or well over a year working nights and weekends around a day job.
 
