@@ -229,6 +229,7 @@ def _craft_row(c: dict, sell_c: int | None, now: dict | None = None) -> dict:
 CRAFT_SQL = """
     SELECT c.recipe_id, c.cost_c, c.value_c, c.profit_c, c.break_even_c, c.mats,
            r.name AS recipe_name, r.category, r.output_item_id, r.cooldown_h, p.name AS profession,
+           r.skill_learn, r.skill_yellow,
            o.icon AS out_icon, v.market_c AS out_market, v.confidence AS out_conf,
            v.sold_per_day AS out_sold, v.sell_through AS out_rate
     FROM calc.craft c
@@ -236,7 +237,7 @@ CRAFT_SQL = """
     JOIN game.profession p USING (profession_id)
     LEFT JOIN game.item o ON o.item_id = r.output_item_id
     LEFT JOIN calc.item_value v ON v.house_id = c.house_id AND v.item_id = r.output_item_id
-    WHERE c.house_id = %s {extra}
+    WHERE c.house_id = %s AND r.in_forever {extra}
 """
 
 
@@ -346,7 +347,8 @@ def enchants(house_id: int, raw: bool = False):
             out = []
             for c in cs:
                 e = _craft_row(c, None)
-                out.append({"name": c["recipe_name"], "slot": _enchant_slot(c["recipe_name"]), "skill": None,
+                out.append({"name": c["recipe_name"], "slot": _enchant_slot(c["recipe_name"]),
+                            "skill": c.get("skill_learn") or c.get("skill_yellow"),
                             "note": None, "total_cost_c": c["cost_c"], "missing_price": False,
                             "now_cost_c": (now.get(c["recipe_id"]) or {}).get("cost"),
                             "now_complete": bool((now.get(c["recipe_id"]) or {}).get("complete")),
@@ -785,6 +787,26 @@ def _addon_history(conn, house_id: int, items: dict) -> tuple[dict, int]:
     return addondata.hist_rows(points, volumes), start
 
 
+ROUTE_SKIP = {"Fishing", "Herbalism", "Skinning", "Mining"}     # gathering: nothing to craft
+
+
+def _addon_routes(conn, house_id: int, recipes: list[dict]) -> dict[str, list[dict]]:
+    """The cheapest 1-300 route per crafting profession, for the addon's Leveling page.
+    A profession that fails to plan is left out; the rest of the file still ships."""
+    out = {}
+    for prof in sorted({r["profession"] for r in recipes} - ROUTE_SKIP):
+        try:
+            data = leveling.load(conn, house_id, prof)
+            if data is None:
+                continue
+            plan = leveling.plan(data, 1, 300, mode="flat")
+            if plan.get("brackets"):
+                out[prof] = plan["brackets"]
+        except Exception as e:                      # never let one route break the price file
+            print(f"addon route {house_id} {prof}: {type(e).__name__}: {e}", flush=True)
+    return out
+
+
 def addon_text(house_id: int) -> str:
     """Data.lua for one realm (web/addondata.py), rebuilt once per engine run."""
     check_house(house_id)
@@ -819,7 +841,7 @@ def addon_text(house_id: int) -> str:
                                     (house_id,)).fetchone()[0]
             return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json(),
                                    names=names, recipes=recipes, hist=hist, hist_start=hist_start,
-                                   snapshot=snapshot)
+                                   snapshot=snapshot, routes=_addon_routes(conn, house_id, recipes))
         return cached(("addon", house_id), engine_version(conn), build)
 
 

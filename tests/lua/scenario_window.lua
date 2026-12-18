@@ -43,11 +43,36 @@ fire("TRADE_SKILL_CLOSE"); runTimers()
 local best = FT.bestRecipes("Alchemy", { known = true })
 assert(#best == 1 and best[1].profit == 1542, "best known recipe")
 
+-- leveling route (Data.lua routes): cut at your skill, crafts scaled to what's left of a step
+local route = FT.route("Alchemy")
+assert(route and #route == 2 and route[1].from == 1 and route[2].rid == 2337, "route decoded in skill order")
+assert(FT.stepName(route[1]) == "Minor Healing Potion", "a recipe not in recipes keeps its shipped name")
+assert(FT.route("Tailoring") == nil and FT.routeProfessions()[1] == "Alchemy", "only professions with a route")
+local steps = FT.nextSteps("Alchemy", 80, 25)
+assert(#steps == 1 and steps[1].from == 80 and steps[1].to == 100 and steps[1].left == 25,
+  "halfway through 60-100: 25 of 50 crafts left, got " .. tostring(steps[1] and steps[1].left))
+assert(#FT.nextSteps("Alchemy", 1, 100) == 2 and #FT.nextSteps("Alchemy", 30, 1) == 1, "span")
+assert(#FT.nextSteps("Alchemy", 100, 25) == 0, "past the end of the route")
+-- Healing Potion is known (opened above): no pattern; Linen Cloth is cheaper from the vendor (80c < AH)
+local shop, total, unpriced = FT.levelShopping("Alchemy", steps)
+assert(#shop == 1 and shop[1].id == 1 and shop[1].need == 50 and shop[1].vendor and shop[1].each == 80, "shopping")
+assert(total == 4000 and unpriced == 0, "total " .. tostring(total))
+COUNTS[1] = 20
+shop, total = FT.levelShopping("Alchemy", steps)
+assert(shop[1].buy == 30 and total == 2400, "what you have is taken off")
+COUNTS[1] = nil
+-- a pattern you don't know yet is on the list (once)
+local fresh = FT.nextSteps("Alchemy", 1, 100)
+FT.char().known.Alchemy[2337] = nil
+shop = FT.levelShopping("Alchemy", fresh)
+assert(shop[1].id == 9002 and shop[1].kind == "Vendor" and shop[1].need == 1, "pattern first")
+FT.char().known.Alchemy[2337] = true
+
 -- the window: every page builds and refreshes
 FT.openWindow()
 assert(ForeverTickerWindow:IsShown(), "window open")
 assert(FT._pages.welcome.frame and FT._pages.welcome.frame:IsShown(), "first open shows the welcome page")
-for _, k in ipairs({ "home", "prices", "crafting", "consumes", "disenchant", "floor", "settings" }) do
+for _, k in ipairs({ "home", "prices", "crafting", "leveling", "consumes", "disenchant", "floor", "settings" }) do
   FT.showPage(k)
   assert(FT._pages[k].frame:IsShown(), k .. " shown")
   assert(not FT._pages.welcome.frame:IsShown(), "welcome hidden on " .. k)

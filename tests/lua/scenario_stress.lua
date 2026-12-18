@@ -46,7 +46,7 @@ try("PLAYER_ENTERING_WORLD", fire, "PLAYER_ENTERING_WORLD")
 local db = ForeverTickerDB
 if cond == "odd" then db.ui.watch = { 99999, 13468, 123456789 } end
 
-local pages = { "welcome", "home", "prices", "crafting", "consumes", "disenchant", "floor", "settings" }
+local pages = { "welcome", "home", "prices", "crafting", "leveling", "consumes", "disenchant", "floor", "settings" }
 local function allPages(tag)
   for _, p in ipairs(pages) do
     try(tag .. " page " .. p, function() FT.openWindow(p); FT.showPage(p); FT.refreshWindow() end)
@@ -60,7 +60,7 @@ end
 db.ui.theme = "midnight"
 
 for _, cmd in ipairs({ "", "help", "?", "scan", "share on", "share off", "salvager on", "salvager off", "minimap",
-    "minimap", "bar", "bar", "crafting", "prices", "raid", "de", "floor", "settings", "home", "nonsense words" }) do
+    "minimap", "bar", "bar", "crafting", "leveling", "lvl", "prices", "raid", "de", "floor", "settings", "home", "nonsense words" }) do
   try("/ft " .. cmd, SlashCmdList.FOREVERTICKER, cmd)
 end
 

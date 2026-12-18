@@ -674,6 +674,151 @@ end, function(f)
 end)
 
 -- ---------------------------------------------------------------------------
+-- Leveling: the next steps of the cheapest route from your skill, and what to buy for them.
+-- The full route (every step, costs, skipping recipes) is on the website.
+-- ---------------------------------------------------------------------------
+local LEVEL_SPAN = 25
+FT.addPage("leveling", "Leveling", "Interface\\Icons\\INV_Misc_Book_09", function(f)
+  f.tabs = {}
+  f.note = para(f, "text", CW - 20, 0, -58)
+  f.note:SetWordWrap(false)
+  local scols = { { "Skill", 6 }, { "Craft", 70 }, { "Crafts", 362 }, { "Learn from", 430 } }
+  for _, c in ipairs(scols) do
+    local h = FT.ui.text(f, "muted", "small"); h:SetPoint("TOPLEFT", c[2], -80); h:SetText(c[1])
+  end
+  local S = FT.ui.list(f, 22, function(r)
+    r.k = FT.ui.text(r, "muted", "small"); r.k:SetPoint("LEFT", 6, 0)
+    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 70, 0); r.n:SetWidth(284); r.n:SetWordWrap(false)
+    r.c = FT.ui.text(r, "text", "small"); r.c:SetPoint("LEFT", 362, 0)
+    r.l = FT.ui.text(r, "muted", "small"); r.l:SetPoint("LEFT", 430, 0)
+    r:SetScript("OnEnter", function(self)
+      local st = self.st
+      if not st then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(FT.stepName(st.s), 1, 0.82, 0)
+      GameTooltip:AddLine("Skill " .. st.from .. " to " .. st.to .. ": about " .. st.left .. " crafts", 0.9, 0.9, 0.9)
+      if st.s.r then
+        for _, m in ipairs(st.s.r.mats) do
+          GameTooltip:AddDoubleLine((m[2] * st.left) .. " x " .. (FT.itemName(m[1]) or ("item " .. m[1])),
+            "have " .. FT.have(m[1]), 0.9, 0.9, 0.9, 0.7, 0.7, 0.7)
+        end
+      end
+      GameTooltip:AddLine("Includes a few extra crafts for unlucky skill-ups.", 0.6, 0.65, 0.7)
+      if st.s.r and st.s.r.out then GameTooltip:AddLine("Click: 7-day chart", 0.6, 0.65, 0.7) end
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnClick", function(self) if self.st and self.st.s.r and self.st.s.r.out then FT.openTicker(self.st.s.r.out) end end)
+  end, function(r, st)
+    r.st = st
+    local rank = f.rank
+    local col = st.s.r and FT.SKILL_HEX[FT.skillColor(st.s.r, rank) or ""] or ""
+    local icon = st.s.r and st.s.r.out and FT.itemIcon(st.s.r.out)
+    r.k:SetText(st.from .. "-" .. st.to)
+    r.n:SetText((icon and ("|T" .. icon .. ":14:14:0:0|t ") or "") .. col .. FT.stepName(st.s) .. (col ~= "" and "|r" or ""))
+    r.c:SetText(tostring(st.left))
+    local known = FT.knows(f.prof, st.s.rid)
+    local src = st.s.src == "Trainer?" and "Trainer" or st.s.src
+    r.l:SetText(known and (hx("good") .. "known|r") or (src ~= "" and src or "--"))
+  end)
+  S.scroll:SetPoint("TOPLEFT", 0, -96)
+  S.scroll:SetSize(CW - 22, 22 * 6)
+  f.steps = S
+
+  f.shopTitle = header(f, "To buy for these steps", 0, -238)
+  f.total = FT.ui.text(f, "text", "small")
+  f.total:SetPoint("TOPRIGHT", -24, -240)
+  local bcols = { { "Item", 6 }, { "Need", 300 }, { "Have", 350 }, { "Buy", 400 }, { "Each", 446 }, { "Total", 516 } }
+  for _, c in ipairs(bcols) do
+    local h = FT.ui.text(f, "muted", "small"); h:SetPoint("TOPLEFT", c[2], -260); h:SetText(c[1])
+  end
+  local B = FT.ui.list(f, 22, function(r)
+    r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(288); r.n:SetWordWrap(false)
+    r.nd = FT.ui.text(r, "muted", "small"); r.nd:SetPoint("LEFT", 300, 0)
+    r.h = FT.ui.text(r, "muted", "small"); r.h:SetPoint("LEFT", 350, 0)
+    r.b = FT.ui.text(r, "text", "small"); r.b:SetPoint("LEFT", 400, 0)
+    r.ea = FT.ui.text(r, "text", "small"); r.ea:SetPoint("LEFT", 446, 0)
+    r.t = FT.ui.text(r, "text", "small"); r.t:SetPoint("LEFT", 516, 0)
+    r:SetScript("OnEnter", function(self)
+      local e = self.item
+      if not e then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(FT.itemName(e.id) or ("item " .. e.id), 1, 0.82, 0)
+      if e.kind ~= "mat" then GameTooltip:AddLine("Pattern for a step above, from the " .. (e.kind == "AH" and "auction house" or "vendor"), 0.9, 0.9, 0.9) end
+      if e.vendor then GameTooltip:AddLine("Cheapest from a vendor", 0.9, 0.9, 0.9) end
+      if e.craftable then GameTooltip:AddLine("You can also craft this yourself", 0.6, 0.85, 0.6) end
+      GameTooltip:AddLine("Have = bags + bank on this character. Click: 7-day chart", 0.6, 0.65, 0.7)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnClick", function(self) if self.item then FT.openTicker(self.item.id) end end)
+  end, function(r, e)
+    r.item = e
+    local tag = e.kind ~= "mat" and (hx("gold") .. " (pattern)|r") or (e.vendor and (hx("muted") .. " (vendor)|r") or "")
+    r.n:SetText(FT.itemLabel(e.id) .. tag)
+    r.nd:SetText(tostring(e.need))
+    r.h:SetText(tostring(e.have))
+    r.b:SetText(e.buy > 0 and (hx("gold") .. e.buy .. "|r") or (hx("good") .. "done|r"))
+    r.ea:SetText(e.each and gs(e.each) or (e.craftable and "craft" or "--"))
+    r.t:SetText((e.buy > 0 and e.each) and gs(e.each * e.buy) or "")
+  end)
+  B.scroll:SetPoint("TOPLEFT", 0, -276)
+  B.scroll:SetPoint("BOTTOMRIGHT", -22, 22)
+  f.shop = B
+  f.foot = para(f, "muted", CW - 20, 0, 0)
+  f.foot:ClearAllPoints()
+  f.foot:SetPoint("BOTTOMLEFT", 0, 2)
+  f.foot:SetText("The full route, with costs and recipes you can skip: foreverticker.com, Leveling tab.")
+end, function(f)
+  local profs = FT.routeProfessions()
+  if #profs == 0 then
+    f.note:SetText(hx("bad") .. "No leveling routes in your price file yet.|r Let the ForeverTicker app sync, then /reload.")
+    f.steps:SetItems({}); f.shop:SetItems({}); f.total:SetText("")
+    for _, b in ipairs(f.tabs) do b:Hide() end
+    return
+  end
+  -- profession tabs: yours first, then the rest
+  local has, seen, list = {}, {}, {}
+  for _, p in ipairs(profs) do has[p] = true end
+  for _, p in ipairs(FT.myProfessions()) do if has[p.name] and not seen[p.name] then list[#list + 1] = p.name; seen[p.name] = true end end
+  for _, p in ipairs(profs) do if not seen[p] then list[#list + 1] = p; seen[p] = true end end
+  f.prof = (f.prof and seen[f.prof]) and f.prof or list[1]
+  local perRow, tw = 5, 112
+  for i, p in ipairs(list) do
+    local b = f.tabs[i]
+    if not b then b = FT.ui.button(f, "", tw, 22); f.tabs[i] = b end
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", ((i - 1) % perRow) * (tw + 4), -math.floor((i - 1) / perRow) * 26)
+    b:SetLabel(p)
+    b:SetScript("OnClick", function() f.prof = p; FT.refreshWindow() end)
+    b:Select(p == f.prof)
+    b:Show()
+  end
+  for i = #list + 1, #f.tabs do f.tabs[i]:Hide() end
+
+  local mine = FT.char().profs[f.prof]
+  f.rank = mine and mine.rank or nil
+  local rank = f.rank or 1
+  local steps = FT.nextSteps(f.prof, rank, LEVEL_SPAN) or {}
+  if #steps == 0 then
+    f.note:SetText(hx("good") .. f.prof .. " " .. rank .. ": you're past the end of the route.|r")
+    f.steps:SetItems({}); f.shop:SetItems({}); f.total:SetText("")
+    return
+  end
+  local upto = steps[#steps].to
+  if mine then
+    f.note:SetText(f.prof .. " " .. rank .. (mine.max and mine.max > 0 and ("/" .. mine.max) or "")
+      .. "  -  cheapest route to " .. upto .. hx("muted") .. "  (colour = skill-up at your skill)|r")
+  else
+    f.note:SetText(hx("gold") .. "You don't have " .. f.prof .. " on this character.|r Showing the route from skill 1 to " .. upto .. ".")
+  end
+  f.steps:SetItems(steps, CW - 30)
+  local shop, total, unpriced = FT.levelShopping(f.prof, steps)
+  f.total:SetText("Total " .. hx("gold") .. g(total) .. "|r" .. (unpriced > 0 and ("  " .. hx("bad") .. unpriced .. " without a price|r") or ""))
+  f.shop:SetItems(shop, CW - 30)
+end)
+
+-- ---------------------------------------------------------------------------
 -- Raid Consumes: your kit, what you still need, buy or craft
 -- ---------------------------------------------------------------------------
 FT.KITS = {

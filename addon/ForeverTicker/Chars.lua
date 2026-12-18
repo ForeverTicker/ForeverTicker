@@ -200,3 +200,105 @@ function FT.bagItems()
   end
   return out
 end
+
+-- Leveling route ------------------------------------------------------------------------
+-- Data.lua routes[prof] = { {from, to, recipeId, crafts, "source", patternItem, "name"}, ... }: the cheapest
+-- 1-300 route the site plans (web/leveling.py), cut here at your skill. The full route, skips and costs
+-- stay on the website.
+local byId, byIdFor
+local function recipeById(rid)
+  if byIdFor ~= FT.data() then
+    byId, byIdFor = {}, FT.data()
+    for _, r in ipairs(FT.recipes()) do byId[r.id] = r end
+  end
+  return byId[rid]
+end
+
+function FT.route(prof)
+  local d = FT.data()
+  local raw = d and type(d.routes) == "table" and d.routes[prof]
+  if type(raw) ~= "table" then return nil end
+  local out = {}
+  for _, s in ipairs(raw) do
+    if type(s) == "table" and s[1] and s[2] and s[3] then
+      out[#out + 1] = { from = s[1], to = s[2], rid = s[3], crafts = s[4] or 1, src = s[5] or "",
+        pattern = s[6], name = s[7], r = recipeById(s[3]) }
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+function FT.routeProfessions()
+  local d = FT.data()
+  local out = {}
+  if d and type(d.routes) == "table" then
+    for p in pairs(d.routes) do out[#out + 1] = p end
+  end
+  table.sort(out)
+  return out
+end
+
+function FT.stepName(s)
+  return (s.r and FT.recipeName(s.r)) or s.name or ("recipe " .. tostring(s.rid))
+end
+
+-- The steps that take you from rank over the next `span` points (at least one step).
+-- left = crafts still to do in that step, scaled down when you're partway through it.
+function FT.nextSteps(prof, rank, span)
+  local route = FT.route(prof)
+  if not route then return nil end
+  rank, span = math.max(1, rank or 1), span or 25
+  local out, stop = {}, rank + span
+  for _, s in ipairs(route) do
+    if s.to > rank and (s.from < stop or #out == 0) then
+      local left = s.crafts
+      if rank > s.from then
+        left = math.max(1, math.ceil(s.crafts * (s.to - rank) / math.max(1, s.to - s.from)))
+      end
+      out[#out + 1] = { s = s, left = left, from = math.max(s.from, rank), to = s.to }
+    end
+  end
+  return out
+end
+
+-- What to buy for those steps: materials (minus what you have) and patterns you don't know yet.
+-- Returns list, total copper, count without a price. An item this profession can craft is marked.
+function FT.levelShopping(prof, steps)
+  local need, order, pats = {}, {}, {}
+  local function add(id, n, kind)
+    if not need[id] then need[id] = { id = id, need = 0, kind = kind }; order[#order + 1] = need[id] end
+    need[id].need = need[id].need + n
+  end
+  for _, st in ipairs(steps or {}) do
+    local s = st.s
+    if s.r then
+      for _, m in ipairs(s.r.mats) do add(m[1], m[2] * st.left, "mat") end
+    end
+    if s.pattern and (s.src == "AH" or s.src == "Vendor") and not FT.knows(prof, s.rid) and not pats[s.pattern] then
+      pats[s.pattern] = true
+      add(s.pattern, 1, s.src)
+    end
+  end
+  local makes = {}
+  for _, r in ipairs(FT.recipes()) do if r.prof == prof and r.out and not r.cooldown then makes[r.out] = true end end
+  local d = FT.data()
+  local vend = d and type(d.routeVendor) == "table" and d.routeVendor or {}
+  local total, unpriced, list = 0, 0, {}
+  for _, e in ipairs(order) do
+    e.have = FT.have(e.id)
+    e.buy = math.max(0, e.need - e.have)
+    e.vendor = vend[e.id] ~= nil and (not FT.marketPrice(e.id) or vend[e.id] < FT.marketPrice(e.id))
+    e.each = e.vendor and vend[e.id] or FT.marketPrice(e.id)
+    e.craftable = makes[e.id] == true
+    if e.buy > 0 then
+      if e.each then total = total + e.each * e.buy elseif not e.craftable then unpriced = unpriced + 1 end
+    end
+    list[#list + 1] = e
+  end
+  table.sort(list, function(a, b)
+    if (a.kind ~= "mat") ~= (b.kind ~= "mat") then return a.kind ~= "mat" end
+    if (a.buy > 0) ~= (b.buy > 0) then return a.buy > 0 end
+    return (a.each or 0) * a.buy > (b.each or 0) * b.buy
+  end)
+  return list, total, unpriced
+end

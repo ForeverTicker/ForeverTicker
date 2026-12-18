@@ -133,6 +133,13 @@ local function profLines(prof)
         short > 0 and (hx("gold") .. "need " .. short .. "|r") or (hx("good") .. "have|r"), id = m[1] }
     end
   end
+  local steps = p and FT.nextSteps(prof, p.rank, 1)
+  local st = steps and steps[1]
+  if st and not (nxt and nxt.r.id == st.s.rid) then
+    lines[#lines + 1] = { hx("accent") .. "Cheapest route|r  " .. FT.stepName(st.s) .. " x" .. st.left
+      .. (FT.knows(prof, st.s.rid) and "" or (hx("muted") .. " (learn it)|r")), nil,
+      button = { "Route", function() FT.openWindow("leveling") end } }
+  end
   local best = FT.bestRecipes(prof, { known = FT.knownCount(prof) > 0, limit = 5, skipCooldown = true })
   local shown = 0
   for _, b in ipairs(best) do

@@ -19,6 +19,10 @@ Format 2 (the addon checks `format` and ignores files it doesn't understand):
       -- added in addon 2.2: the 7-day ticker
       histStart = <unix>, histStep = 21600,         -- 28 points, 6 hours apart, oldest first
       hist = { [itemId] = { base, p1, ..., p28, v1, ..., v7 }, ... },
+      -- added in addon 2.4: the cheapest 1-300 leveling route per profession (web/leveling.py)
+      routes = { ["Tailoring"] = { { from, to, recipeId, crafts, "Trainer|Vendor|AH|Trainer?", patternItem|nil,
+                                     "name" (only when the recipe isn't in `recipes`) }, ... }, ... },
+      routeVendor = { [itemId] = copper, ... },     -- vendor goods those routes buy (thread, vials), each
     }
 
 hist: the typical listing price (5th percentile) per 6 hours as per-mille of base
@@ -127,6 +131,30 @@ def recipes_block(recipes: list[dict], profs: list[str]) -> list[str]:
     return lines
 
 
+def routes_block(routes: dict[str, list[dict]], recipe_ids: set[int]) -> list[str]:
+    """{profession: leveling.plan() brackets} -> Lua lines. One row per step, in skill order."""
+    lines = ["  routes = {"]
+    for prof in sorted(routes):
+        rows = []
+        for b in sorted(routes[prof], key=lambda x: x["from_skill"]):
+            vals = [str(int(b["from_skill"])), str(int(b["to_skill"])), str(int(b["recipe_id"])),
+                    str(max(1, math.ceil(float(b["est_crafts"]) - 1e-9))), lua_str(b.get("pattern_source") or ""),
+                    lua_num(b.get("pattern_item_id"))]
+            if int(b["recipe_id"]) not in recipe_ids:
+                vals.append(lua_str(b.get("name") or ""))
+            while vals[-1] == "nil":
+                vals.pop()
+            rows.append("{" + ",".join(vals) + "}")
+        if rows:
+            lines.append(f"    [{lua_str(prof)}]={{{','.join(rows)}}},")
+    lines.append("  },")
+    vendor = {int(m["item_id"]): int(m["unit_live_c"]) for bs in routes.values() for b in bs
+              for m in b.get("mats") or [] if m.get("source") == "Vendor" and m.get("unit_live_c")}
+    if vendor:
+        lines.append("  routeVendor = {" + ",".join(f"[{i}]={c}" for i, c in sorted(vendor.items())) + "},")
+    return lines
+
+
 def hist_rows(points: dict[int, list], volumes: dict[int, list]) -> dict[int, str]:
     """points {item: [28 prices or None]}, volumes {item: [7 units]} -> {item: Lua row}.
     base = the latest known price; each point as per-mille of it."""
@@ -147,7 +175,7 @@ def hist_rows(points: dict[int, list], volumes: dict[int, list]) -> dict[int, st
 def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[int, dict], de_table: dict,
           names: dict[int, str] | None = None, recipes: list[dict] | None = None,
           hist: dict[int, str] | None = None, hist_start: int | None = None,
-          snapshot: dt.datetime | None = None) -> str:
+          snapshot: dt.datetime | None = None, routes: dict[str, list[dict]] | None = None) -> str:
     """The whole Data.lua text. `items`: {item_id: row dict with the item_row() keys}."""
     ts = int(updated.timestamp()) if updated else 0
     stamp = updated.strftime("%Y-%m-%d %H:%M UTC") if updated else "never"
@@ -174,6 +202,8 @@ def build(house_id: int, realm: str, updated: dt.datetime | None, items: dict[in
     if recipes:
         profs = sorted({r["profession"] for r in recipes})
         lines += recipes_block(recipes, profs)
+    if routes:
+        lines += routes_block(routes, {int(r["recipe_id"]) for r in recipes or []})
     if hist and hist_start:
         lines.append(f"  histStart = {int(hist_start)}, histStep = {HIST_STEP_S},")
         lines.append("  hist = {")

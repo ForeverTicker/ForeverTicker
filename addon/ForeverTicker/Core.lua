@@ -44,7 +44,7 @@ end
 local function help()
   FT.print("commands:")
   print("  |cff38bdf8/ft|r  open ForeverTicker")
-  print("  |cff38bdf8/ft crafting|r, |cff38bdf8prices|r, |cff38bdf8raid|r, |cff38bdf8de|r, |cff38bdf8settings|r  open a section")
+  print("  |cff38bdf8/ft crafting|r, |cff38bdf8leveling|r, |cff38bdf8prices|r, |cff38bdf8raid|r, |cff38bdf8de|r, |cff38bdf8settings|r  open a section")
   print("  |cff38bdf8/ft bar|r  show or hide the ForeverTicker bar")
   print("  |cff38bdf8" .. FT.chartKeyLabel() .. "-click|r any item: its 7-day price chart")
   print("  |cff38bdf8/ft scan|r  scan the open Auction House")
@@ -78,7 +78,7 @@ SlashCmdList["FOREVERTICKER"] = function(msg)
     FT.updateBar()
     FT.print("Bar " .. (db.ui.bar == "hidden" and "hidden." or "on (shows when useful)."))
   else
-    local pagesBy = { crafting = "crafting", craft = "crafting", prices = "prices", price = "prices", raid = "consumes",
+    local pagesBy = { crafting = "crafting", craft = "crafting", leveling = "leveling", level = "leveling", lvl = "leveling", prices = "prices", price = "prices", raid = "consumes",
       consumes = "consumes", de = "disenchant", disenchant = "disenchant", floor = "floor", settings = "settings",
       config = "settings", home = "home" }
     if cmd ~= "" and not pagesBy[cmd] then FT.print("Unknown command \"" .. cmd .. "\". Type /ft help.", "fbbf24") end

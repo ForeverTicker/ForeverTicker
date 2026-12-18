@@ -66,7 +66,20 @@ def fixture(path):
                                {13468: [40, 41, 42, 43, 44, 45, 46], 1: [500] * 7})
     with open(path, "w") as f:
         f.write(addondata.build(110, "US PvP • Alliance", updated, items, disenchant.table_json(),
-                                names=names, recipes=recipes, hist=hist, hist_start=NOW - 27 * 21600))
+                                names=names, recipes=recipes, hist=hist, hist_start=NOW - 27 * 21600,
+                                routes=ROUTES))
+
+
+# Alchemy, as web/leveling.py plan() returns it (only the fields the addon file uses).
+# 1-60 uses a recipe that isn't in `recipes`, so it ships its name; 60-100 needs a vendor pattern.
+ROUTES = {"Alchemy": [
+    {"from_skill": 60, "to_skill": 100, "recipe_id": 2337, "est_crafts": 49.2, "pattern_source": "Vendor",
+     "pattern_item_id": 9002, "name": "Healing Potion",
+     "mats": [{"item_id": 1, "qty": 98, "source": "Vendor", "unit_live_c": 80}]},
+    {"from_skill": 1, "to_skill": 60, "recipe_id": 2330, "est_crafts": 60, "pattern_source": "Trainer",
+     "pattern_item_id": None, "name": "Minor Healing Potion",
+     "mats": [{"item_id": 1, "qty": 60, "source": "Vendor", "unit_live_c": 80}]},
+]}
 
 
 def run(scenario, tmp_path, with_data=True):

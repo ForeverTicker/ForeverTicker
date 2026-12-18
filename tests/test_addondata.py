@@ -68,6 +68,22 @@ def test_names_and_recipes_blocks():
     assert "recipes" not in A.build(110, "US", None, {}, D.table_json())
 
 
+def test_routes_block():
+    routes = {"Alchemy": [
+        {"from_skill": 60, "to_skill": 100, "recipe_id": 2337, "est_crafts": 49.2, "pattern_source": "Vendor",
+         "pattern_item_id": 9002, "name": "Healing Potion",
+         "mats": [{"item_id": 3371, "qty": 49, "source": "Vendor", "unit_live_c": 4},
+                  {"item_id": 2447, "qty": 49, "source": "AH", "unit_live_c": 30}]},
+        {"from_skill": 1, "to_skill": 60, "recipe_id": 2330, "est_crafts": 60, "pattern_source": "Trainer",
+         "pattern_item_id": None, "name": 'Minor "Healing"', "mats": []}]}
+    lines = "\n".join(A.routes_block(routes, {2337}))
+    # skill order; crafts rounded up; the name only for a recipe the file doesn't carry
+    assert '["Alchemy"]={{1,60,2330,60,"Trainer",nil,"Minor \\"Healing\\""},{60,100,2337,50,"Vendor",9002}},' in lines
+    assert "routeVendor = {[3371]=4}," in lines            # only vendor-bought materials
+    assert "routes" in A.build(110, "US", None, {}, D.table_json(), routes=routes)
+    assert "routes" not in A.build(110, "US", None, {}, D.table_json(), routes={})
+
+
 def test_hist_rows():
     pts = [None] * 23 + [90, 100, 110, None, 100]
     rows = A.hist_rows({5: pts, 6: [None] * 27 + [50]}, {5: [1, 2, 3, 4, 5, 6, 7]})

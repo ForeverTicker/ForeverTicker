@@ -215,10 +215,28 @@ def fetch_item(api: Bnet, iid: int):
     }
 
 
+# Season of Discovery recipes still in Blizzard's Forever data (and in the Forever client's
+# tables) that are NOT in the game. The client can't tell them apart from the SoD recipes
+# Forever kept (Greater Spellpower, Spellblasting, Cloak - Agility), so each one here was
+# confirmed by hand: missing from a complete in-game list of Forever's 170 enchanting
+# recipes, and checked by a max-level Forever enchanter (Dec 17, 2026).
+# (name, a reagent that marks the SoD version when a real Forever recipe shares the name, or 0)
+NOT_IN_FOREVER = [
+    ("Enchant Bracer - Spell Power", 0),
+    ("Enchant Bracer - Agility", 20725),        # the SoD one takes Nexus Crystals; Forever's takes 1 Vision Dust
+    ("Enchant Weapon - Dismantle", 0),
+    ("Enchant Weapon - Grand Crusader", 0),
+    ("Enchant Weapon - Grand Sorcerer", 0),
+    ("Enchant 2H Weapon - Grand Arcanist", 0),
+    ("Enchant 2H Weapon - Grand Inquisitor", 0),
+    ("Enchant Chest - Retricutioner", 0),
+    ("Enchant Shield - Law of Nature", 0),
+]
+
 # An item is known to be in WoW: Forever if Blizzard's Forever item list has it,
 # or it has ever been listed on a Forever auction house. A recipe whose output or
 # any reagent is neither is hidden (in_forever = false): these are mostly Season
-# of Discovery leftovers in Forever's profession tree.
+# of Discovery leftovers in Forever's profession tree. So is everything in NOT_IN_FOREVER.
 MARK_SQL = """
 WITH seen AS (
     SELECT DISTINCT item_id FROM market.price_daily
@@ -229,11 +247,18 @@ known AS (
     WHERE coalesce(i.meta->>'source', 'forever') = 'forever' AND NOT coalesce((i.meta->>'missing')::boolean, false)
     UNION SELECT item_id FROM seen
 ),
+listed AS (
+    SELECT * FROM unnest(%(names)s::text[], %(marks)s::int[]) AS x(name, mark)
+),
 bad AS (
     SELECT r.recipe_id FROM game.recipe r
     WHERE (r.output_item_id IS NOT NULL AND r.output_item_id NOT IN (SELECT item_id FROM known))
        OR EXISTS (SELECT 1 FROM game.recipe_reagent g
                   WHERE g.recipe_id = r.recipe_id AND g.item_id NOT IN (SELECT item_id FROM known))
+    UNION
+    SELECT r.recipe_id FROM game.recipe r JOIN listed x ON x.name = r.name
+    WHERE x.mark = 0 OR EXISTS (SELECT 1 FROM game.recipe_reagent g
+                                WHERE g.recipe_id = r.recipe_id AND g.item_id = x.mark)
 )
 UPDATE game.recipe r SET in_forever = NOT (r.recipe_id IN (SELECT recipe_id FROM bad))
 WHERE r.in_forever IS DISTINCT FROM NOT (r.recipe_id IN (SELECT recipe_id FROM bad))
@@ -241,7 +266,7 @@ WHERE r.in_forever IS DISTINCT FROM NOT (r.recipe_id IN (SELECT recipe_id FROM b
 
 
 def mark_forever_recipes(conn) -> int:
-    conn.execute(MARK_SQL)
+    conn.execute(MARK_SQL, {"names": [n for n, _ in NOT_IN_FOREVER], "marks": [m for _, m in NOT_IN_FOREVER]})
     return conn.execute("SELECT count(*) FROM game.recipe WHERE NOT in_forever").fetchone()[0]
 
 

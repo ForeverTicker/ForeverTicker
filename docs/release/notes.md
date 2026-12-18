@@ -9,7 +9,7 @@ Free, no ads, no account. Auction prices, craft costs and disenchant values for 
 
 **In game**
 - Prices, 7-day average, craft cost, disenchant value and sell speed in every tooltip (Shift for stack prices).
-- `/ft` opens the ForeverTicker window: Home dashboard, price search, your professions' best crafts coloured by skill-up, raid kit (what you have vs need, buy or craft), what in your bags to disenchant, sell or vendor.
+- `/ft` opens the ForeverTicker window: Home dashboard, price search, your professions' best crafts coloured by skill-up, the next steps of the cheapest leveling route from your skill with what to buy, raid kit (what you have vs need, buy or craft), what in your bags to disenchant, sell or vendor.
 - Left Ctrl-click any item (or Alt, in Settings) for its 7-day price chart. Watch items to follow them on Home and the bar.
 - The bar follows you: the AH (shopping list, what to post), profession windows (next skill-up, best profit), vendors, the mailbox.
 - Loss Guard stops you posting below vendor or craft cost (hold Shift to post anyway).
