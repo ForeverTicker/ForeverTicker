@@ -96,77 +96,82 @@ render = function(tooltip, id, override)
     local stale = (upd > 0 and time() - upd > FT.STALE_S) and (" |cfffbbf24(prices " .. FT.fmtAge(upd) .. ")|r") or ""
     tooltip:AddLine("|cfff59e0bForeverTicker|r" .. (showStack and (" |cff94a3b8(x" .. n .. " stack)|r") or "") .. stale)
   end
-  local function line(key, text, labelOverride)
-    if not text then return end
+  -- Every line: label and any detail on the left, the number alone on the right, so the
+  -- prices line up in one column. A detail is grey text: "7-day avg (now 44% below)  55c".
+  local function line(key, value, note, unit)
+    if not value then return end
     local cfg = FT.lineCfg(key)
     if not cfg.enabled then return end
     if SHIFT_ONLY[key] and short then return end
     header()
-    local label = labelOverride or cfg.label or key
-    if showStack and labelOverride == nil and key ~= "sellRate" and key ~= "qty" then label = label .. " x" .. n end
-    tooltip:AddDoubleLine("|cff38bdf8" .. label .. "|r", text, 0.9, 0.95, 1.0)
+    local label = cfg.label or key
+    local each = showStack and unit and (FT.fmtGold(unit) .. " each") or nil
+    if showStack and key ~= "sellRate" and key ~= "qty" then label = label .. " x" .. n end
+    local extra = note and each and (note .. ", " .. each) or note or each
+    tooltip:AddDoubleLine("|cff38bdf8" .. label .. "|r" .. (extra and (" |cff94a3b8(" .. extra .. ")|r") or ""), value, 0.9, 0.95, 1.0)
   end
   local function money(unit)
     if not unit then return nil end
-    local s = FT.fmtGold(unit * mult)
-    if showStack then s = s .. " |cff94a3b8(" .. FT.fmtGold(unit) .. " each)|r" end
-    return s
+    return FT.fmtGold(unit * mult)
   end
 
   local row = FT.row(id)
   local market = FT.marketPrice(id)
   local now = FT.currentPrice(id)
 
-  line("market", money(market))
+  line("market", money(market), nil, market)
   local lv = FT.live(id)
   if lv then
-    line("live", money(lv.p5) .. " |cff94a3b8[" .. FT.fmtAge(lv.at) .. (lv.installs > 1 and (", " .. lv.installs .. " players") or "") .. "]|r")
+    line("live", money(lv.p5), FT.fmtAge(lv.at) .. (lv.installs > 1 and (", " .. lv.installs .. " players") or ""), lv.p5)
   end
 
   local avg7 = FT.num(row, "avg7")
   if avg7 then
-    local cmp = ""
+    local cmp
     if now then
       local pct = math.floor((now - avg7) / avg7 * 100 + 0.5)
-      if pct >= 1 then cmp = string.format(" |cff94a3b8(now %d%% above)|r", pct)
-      elseif pct <= -1 then cmp = string.format(" |cff94a3b8(now %d%% below)|r", -pct)
-      else cmp = " |cff94a3b8(now about the same)|r" end
+      if pct >= 1 then cmp = string.format("now %d%% above", pct)
+      elseif pct <= -1 then cmp = string.format("now %d%% below", -pct)
+      else cmp = "now about the same" end
     end
-    line("avg7", money(avg7) .. cmp)
+    line("avg7", money(avg7), cmp, avg7)
   end
 
   local craft = FT.num(row, "craft")
   if craft then
-    local farm = (row[FT.FIELD.farm] == 1) and " |cfffbbf24+ farm mats|r" or ""
-    line("craft", money(craft) .. farm)
+    line("craft", money(craft), (row[FT.FIELD.farm] == 1) and "|cfffbbf24+ farm mats|cff94a3b8" or nil, craft)
   end
 
   local de = FT.deValue(id)
   if de then
-    local vs = ""
+    local vs
     if now then
       local diff = de - now
-      vs = diff >= 0 and (" |cff4ade80(" .. FT.fmtGold(diff) .. " more than buying it)|r")
-        or (" |cff94a3b8(" .. FT.fmtGold(-diff) .. " less than buying it)|r")
+      vs = diff >= 0 and ("|cff4ade80" .. FT.fmtGold(diff) .. " more than buying it|cff94a3b8")
+        or (FT.fmtGold(-diff) .. " less than buying it")
     end
-    line("de", "~" .. money(de) .. vs)
+    line("de", "~" .. money(de), vs, de)
   end
 
-  line("sellRate", FT.sellRateText(id))
-  line("vendor", money(FT.vendorPrice(id)))
+  local speed, speedNote = FT.sellRateParts(id)
+  line("sellRate", speed, speedNote)
+  local vend = FT.vendorPrice(id)
+  line("vendor", money(vend), nil, vend)
 
   -- Shift: the rest
   local scanP, scanTs, scanQty = FT.scanPrice(id)
-  if scanP then line("scan", money(scanP) .. " |cff94a3b8[" .. FT.fmtAge(scanTs) .. ", " .. scanQty .. " listed]|r") end
-  line("min", money(FT.num(row, "min")))
+  if scanP then line("scan", money(scanP), FT.fmtAge(scanTs) .. ", " .. scanQty .. " listed", scanP) end
+  local minP = FT.num(row, "min")
+  line("min", money(minP), nil, minP)
   local qty = FT.num(row, "qty")
   if qty then line("qty", "|cffe2e8f0" .. qty .. "|r") end
-  line("region", money(FT.num(row, "region")))
-  if market then line("net", money(market * (1 - FT.AH_CUT))) end
+  local region = FT.num(row, "region")
+  line("region", money(region), nil, region)
+  if market then line("net", money(market * (1 - FT.AH_CUT)), nil, market * (1 - FT.AH_CUT)) end
   if market and craft then line("profit", signed((market * (1 - FT.AH_CUT) - craft) * mult)) end
   if db.guard and db.guard.on then
     local fl, why = FT.floorPrice(id)
-    if fl then line("floor", money(fl) .. " |cff94a3b8(" .. why .. ")|r") end
+    if fl then line("floor", money(fl), why, fl) end
   end
 
   if added and short then

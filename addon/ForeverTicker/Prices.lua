@@ -199,6 +199,22 @@ function FT.sellRateText(id)
   return string.format("%s |cffe2e8f0%s/day|r%s", speed, perDayTxt, rateTxt)
 end
 
+-- For the tooltip: the speed word on the right, the numbers beside the label.
+-- -> "|cff4ade80Fast|r", "43/day, 31% of listings sell"
+function FT.sellRateParts(id)
+  local row = FT.row(id)
+  local perDay, rate = num(row, "perDay"), num(row, "sellThrough")
+  if not perDay and not rate then return nil end
+  perDay, rate = perDay or 0, rate or 0
+  local speed
+  if perDay >= 5 and rate >= 0.25 then speed = "|cff4ade80Fast|r"
+  elseif perDay < 0.5 or (rate > 0 and rate < 0.08) then speed = "|cfff87171Slow|r"
+  else speed = "|cfffbbf24Steady|r" end
+  local note = (perDay >= 10 and tostring(math.floor(perDay + 0.5)) or string.format("%.1f", perDay)) .. "/day"
+  if rate > 0 then note = note .. string.format(", %d%% of listings sell", math.floor(rate * 100 + 0.5)) end
+  return speed, note
+end
+
 -- Short sell-speed tag for lists: "Fast 84/d"
 function FT.speedTag(id)
   local row = FT.row(id)

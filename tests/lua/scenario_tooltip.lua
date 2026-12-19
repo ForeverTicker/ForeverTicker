@@ -14,7 +14,7 @@ local function render(id, shift, n)
 end
 local function labels(lines)
   local t = {}
-  for _, l in ipairs(lines) do local lab = l:match("^(.-)  ==>") if lab then t[#t + 1] = lab end end
+  for _, l in ipairs(lines) do local lab = l:match("^(.-)  ==>") if lab then t[#t + 1] = (lab:gsub(" %(([^%(]*)%)$", function(x) if x ~= "Blizzard" then return "" end end)) end end
   return table.concat(t, " | ")
 end
 local function find(lines, pat) for _, l in ipairs(lines) do if l:find(pat) then return l end end return nil end
@@ -23,16 +23,21 @@ local lotus = render(13468, false)
 assert(lotus[2] == "ForeverTicker", "header: " .. tostring(lotus[2]))
 assert(labels(lotus) == "Market (Blizzard) | 7-day avg | Sells | Vendor", labels(lotus))
 assert(find(lotus, "^Market %(Blizzard%)  ==>  115g$"), table.concat(lotus, "\n"))
-assert(find(lotus, "now 3%% below"), "7-day comparison uses your newer scan")
-assert(find(lotus, "Fast 43/day %- 31%% of listings sell"), table.concat(lotus, "\n"))
+assert(find(lotus, "^7%-day avg %(now 3%% below%)  ==>  [%d gsc]+$"), "7-day comparison beside the label, price alone: " .. table.concat(lotus, "\n"))
+assert(find(lotus, "^Sells %(43/day, 31%% of listings sell%)  ==>  Fast$"), table.concat(lotus, "\n"))
 assert(find(lotus, "^Vendor  ==>  10s$"), "vendor price from the game")
 assert(lotus[#lotus] == "Shift: more", lotus[#lotus])
 
 local stack = render(13468, true, 5)
 assert(stack[2] == "ForeverTicker (x5 stack)", stack[2])
-assert(find(stack, "^Market %(Blizzard%) x5  ==>  575g %(115g each%)$"), table.concat(stack, "\n"))
-assert(find(stack, "^Vendor x5  ==>  50s %(10s each%)$"), "vendor stack")
-assert(find(stack, "^Your AH scan x5"), "shift shows your scan")
+assert(find(stack, "^Market %(Blizzard%) x5 %(115g each%)  ==>  575g$"), table.concat(stack, "\n"))
+assert(find(stack, "^Vendor x5 %(10s each%)  ==>  50s$"), "vendor stack")
+assert(find(stack, "^Your AH scan x5 %(.- ago, 95 listed, .- each%)  ==>  [%d gsc]+$"), table.concat(stack, "\n"))
+-- the right column is only ever a number (or a speed word): details never push prices sideways
+for _, l in ipairs(stack) do
+  local right = l:match("  ==>  (.*)$")
+  if right then assert(not right:find("[%(%[]"), "detail on the right: " .. l) end
+end
 assert(find(stack, "^Listed now  ==>  112$"), "qty not multiplied")
 assert(not find(stack, "Shift:"), "no hint while Shift is held")
 local single = render(13468, false, 5)
@@ -47,10 +52,10 @@ assert(#farm == 0, "unknown item, no lines")
 
 local bracers = render(9001, false)
 assert(labels(bracers) == "Market (Blizzard) | Disenchant | Vendor", labels(bracers))
-assert(find(bracers, "Disenchant  ==>  ~94s 41c %(59c less than buying it%)"), table.concat(bracers, "\n"))
+assert(find(bracers, "^Disenchant %(59c less than buying it%)  ==>  ~94s 41c$"), table.concat(bracers, "\n"))
 ForeverTickerDB.salvager = true
 bracers = render(9001, false)
-assert(find(bracers, "Disenchant  ==>  ~1g 6s 43c %(11s 43c more than buying it%)"), table.concat(bracers, "\n"))
+assert(find(bracers, "^Disenchant %(11s 43c more than buying it%)  ==>  ~1g 6s 43c$"), table.concat(bracers, "\n"))
 ForeverTickerDB.salvager = false
 
 local shirt = render(9002, false)
