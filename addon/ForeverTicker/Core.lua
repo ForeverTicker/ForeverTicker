@@ -119,8 +119,10 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     FT.installGuard()
     FT.attachAuctionHouse()
     if FT.RefreshUI then FT.RefreshUI() end
+    C_Timer.After(1.5, function() pcall(FT.askScan) end)   -- let the AH finish opening first
   elseif event == "AUCTION_HOUSE_CLOSED" then
     FT.ahOpen = false
+    if FT.hideScanAsk then FT.hideScanAsk() end
     if FT.RefreshUI then FT.RefreshUI() end
   elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
     FT.onReplicateUpdate()

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to Install — ForeverTicker</title>
+  <link rel="stylesheet" href="/static/legal.css" />
+  <link rel="stylesheet" href="/static/install.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <a href="/" class="brand">ForeverTicker</a>
+        <div class="muted">Install guide for the in-game addon and the Windows app</div>
+      </div>
+      <a href="/" class="back">&larr; Back to Market Terminal</a>
+    </div>
+
+    <h1>How to install ForeverTicker</h1>
+    <p class="lead">Pick the one that fits you. Both are free, with no account and no ads. It takes about 3 minutes.</p>
+
+    <div class="choose">
+      <a class="choice" href="#windows"><b>I'm on Windows</b><span>Easiest. One download: the app installs the addon for you and keeps prices fresh.</span></a>
+      <a class="choice" href="#manual"><b>I'm on a Mac, or I don't want the app</b><span>Install the addon by hand and download prices yourself.</span></a>
+    </div>
+
+    <section id="windows">
+      <h2>On Windows (recommended)</h2>
+      <ol class="steps">
+        <li>
+          <h3>Download the app</h3>
+          <p><a class="big-btn" href="https://github.com/ForeverTicker/ForeverTicker/releases/latest/download/ForeverTickerFloor.exe">Download ForeverTicker for Windows</a></p>
+          <p>It's one file called <code>ForeverTickerFloor.exe</code>. Your browser puts it in your <b>Downloads</b> folder.</p>
+          <p class="tip">If your browser says the file <i>"isn't commonly downloaded"</i>: click the <b>&middot;&middot;&middot;</b> next to it, choose <b>Keep</b>, then <b>Show more</b> and <b>Keep anyway</b>.</p>
+        </li>
+        <li>
+          <h3>Open it</h3>
+          <p>Double-click <code>ForeverTickerFloor.exe</code> in your Downloads folder.</p>
+          <p>Windows will show a blue box that says <b>"Windows protected your PC"</b>. That's normal for small free apps: it means the app isn't paid-for "signed", not that something is wrong. Click <b>More info</b>, then <b>Run anyway</b>. You only do this once.</p>
+          <p class="tip">The code is public on <a href="https://github.com/ForeverTicker/ForeverTicker" target="_blank" rel="noopener">GitHub</a>, and the app only ever updates itself from official, signed ForeverTicker releases.</p>
+        </li>
+        <li>
+          <h3>Pick your realm</h3>
+          <p>At the top of the app, under <b>YOUR REALM'S AUCTION HOUSE</b>, choose your region, realm type and faction, for example <b>US PvP - Horde</b>. Prices are different on every realm and faction, so pick the one your character trades on.</p>
+        </li>
+        <li>
+          <h3>Check the AddOns folder</h3>
+          <p>The next box shows where WoW: Forever keeps addons. It must end in <code>_forever_\Interface\AddOns</code>. Most people don't need to change it.</p>
+          <p>If it's wrong, or the app later says <b>"AddOns folder not found"</b>: click <b>Browse...</b> and open <b>World of Warcraft</b> &rarr; <b>_forever_</b> &rarr; <b>Interface</b> &rarr; <b>AddOns</b>, then click <b>OK</b>.</p>
+          <p class="warn">Pick <b>_forever_</b>. Not <code>_retail_</code>, <code>_classic_</code> or <code>_classic_era_</code>: those are other versions of WoW.</p>
+          <p class="tip">Can't find it? Open the <b>Battle.net</b> app, select <b>WoW: Forever</b>, click the gear next to <b>Play</b> and choose <b>Show in Explorer</b>. No <code>Interface</code> folder inside <code>_forever_</code>? Start the game once and log in, then try again.</p>
+        </li>
+        <li>
+          <h3>Click "Sync now"</h3>
+          <p>The app downloads the addon and your realm's prices into that folder. After a few seconds the status line turns green and says <b>"Prices for US PvP - Horde updated"</b> (with your realm). You never have to unzip anything.</p>
+        </li>
+        <li>
+          <h3>Turn it on in game</h3>
+          <p>Start WoW: Forever. At the character screen, click <b>AddOns</b> (bottom left) and make sure <b>ForeverTicker</b> is ticked. Then log in and type <b>/ft</b> in chat.</p>
+          <p class="tip">Was the game already running? Type <b>/reload</b> in chat first.</p>
+        </li>
+        <li>
+          <h3>Leave it running</h3>
+          <p>Tick <b>Start with Windows</b> in the app. It then sits quietly by the clock (bottom right) and refreshes prices every 10 minutes, and keeps the addon up to date. Closing the window doesn't stop it; to quit, right-click its icon by the clock and choose <b>Exit</b>.</p>
+        </li>
+      </ol>
+      <p class="done">That's it. Hover over any item for prices, and type <b>/ft</b> for the full window.</p>
+    </section>
+
+    <section id="manual">
+      <h2>On a Mac, or without the app</h2>
+      <ol class="steps">
+        <li>
+          <h3>Download the addon</h3>
+          <p><a class="big-btn" href="https://github.com/ForeverTicker/ForeverTicker/releases/latest/download/ForeverTickerFloor-Addon.zip">Download the ForeverTicker addon (.zip)</a></p>
+        </li>
+        <li>
+          <h3>Open your AddOns folder</h3>
+          <p><b>Windows:</b> usually <code>C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns</code></p>
+          <p><b>Mac:</b> <b>Applications</b> &rarr; <b>World of Warcraft</b> &rarr; <b>_forever_</b> &rarr; <b>Interface</b> &rarr; <b>AddOns</b></p>
+          <p class="tip">Easiest way there: in the <b>Battle.net</b> app, select <b>WoW: Forever</b>, click the gear next to <b>Play</b>, choose <b>Show in Explorer</b> (Windows) or <b>Show in Finder</b> (Mac), then open <b>Interface</b> &rarr; <b>AddOns</b>. No <code>Interface</code> folder? Start the game once and log in.</p>
+        </li>
+        <li>
+          <h3>Unzip it into that folder</h3>
+          <p><b>Windows:</b> right-click the zip in Downloads &rarr; <b>Extract All...</b> &rarr; <b>Browse...</b> &rarr; pick the AddOns folder &rarr; <b>Extract</b>.</p>
+          <p><b>Mac:</b> double-click the zip, then drag the <b>ForeverTicker</b> folder it makes into the AddOns folder.</p>
+        </li>
+        <li>
+          <h3>Check it landed right</h3>
+          <p>Inside <b>AddOns</b> there should be a folder called exactly <b>ForeverTicker</b>, and right inside that, a file called <code>ForeverTicker.toc</code>.</p>
+          <p class="warn">Not <code>ForeverTicker\ForeverTicker\...</code> (a folder inside a folder) and not <code>ForeverTickerFloor-Addon</code>: the game won't see it. Move the inner <b>ForeverTicker</b> folder up into AddOns.</p>
+        </li>
+        <li>
+          <h3>Add your realm's prices</h3>
+          <p>Click your realm and faction below, then unzip that file into the <b>same AddOns folder</b> the same way. It makes a folder called <b>ForeverTicker_Data</b>.</p>
+          <div class="realms">
+        <div class="realm-group"><div class="realm-region">Americas (US)</div><a href="/api/addon/113.zip" download>US PvP - Horde</a><a href="/api/addon/110.zip" download>US PvP - Alliance</a><a href="/api/addon/114.zip" download>US PvE - Horde</a><a href="/api/addon/111.zip" download>US PvE - Alliance</a><a href="/api/addon/124.zip" download>US RP-PvP - Horde</a><a href="/api/addon/123.zip" download>US RP-PvP - Alliance</a><a href="/api/addon/120.zip" download>US RP - Horde</a><a href="/api/addon/119.zip" download>US RP - Alliance</a></div>
+        <div class="realm-group"><div class="realm-region">Europe (EU)</div><a href="/api/addon/10113.zip" download>EU PvP - Horde</a><a href="/api/addon/10110.zip" download>EU PvP - Alliance</a><a href="/api/addon/10114.zip" download>EU PvE - Horde</a><a href="/api/addon/10111.zip" download>EU PvE - Alliance</a><a href="/api/addon/10124.zip" download>EU RP-PvP - Horde</a><a href="/api/addon/10123.zip" download>EU RP-PvP - Alliance</a><a href="/api/addon/10120.zip" download>EU RP - Horde</a><a href="/api/addon/10119.zip" download>EU RP - Alliance</a></div>
+        <div class="realm-group"><div class="realm-region">Korea (KR)</div><a href="/api/addon/20113.zip" download>KR PvP - Horde</a><a href="/api/addon/20110.zip" download>KR PvP - Alliance</a><a href="/api/addon/20114.zip" download>KR PvE - Horde</a><a href="/api/addon/20111.zip" download>KR PvE - Alliance</a></div>
+        <div class="realm-group"><div class="realm-region">Taiwan (TW)</div><a href="/api/addon/30113.zip" download>TW PvP - Horde</a><a href="/api/addon/30110.zip" download>TW PvP - Alliance</a><a href="/api/addon/30114.zip" download>TW PvE - Horde</a><a href="/api/addon/30111.zip" download>TW PvE - Alliance</a></div>
+          </div>
+          <p class="tip">These are today's prices. Download and unzip again whenever you want newer ones (it replaces the old file).</p>
+        </li>
+        <li>
+          <h3>Turn it on in game</h3>
+          <p>At the character screen, click <b>AddOns</b>, make sure <b>ForeverTicker</b> is ticked, log in, and type <b>/ft</b>. Already in game? Type <b>/reload</b>.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="help">
+      <h2>Something's not working?</h2>
+      <details><summary>ForeverTicker isn't in the AddOns list</summary>
+        <p>It's in the wrong folder. Check it's in <code>_forever_\Interface\AddOns</code> (not <code>_retail_</code> or <code>_classic_</code>), and that the folder is called <b>ForeverTicker</b> with <code>ForeverTicker.toc</code> directly inside it. Then restart the game.</p></details>
+      <details><summary>It says "Out of date" in the AddOns list</summary>
+        <p>Tick <b>Load out of date AddOns</b> at the top of the AddOns list. It just means a game patch came out; a new ForeverTicker version follows soon, and the app installs it for you.</p></details>
+      <details><summary>Windows says "Windows protected your PC" or my antivirus complains</summary>
+        <p>Click <b>More info</b> &rarr; <b>Run anyway</b>. Small free apps without a paid code-signing certificate get this warning. If your antivirus moved the file to quarantine, you can restore it there, or skip the app and use the <a href="#manual">no-app install</a>.</p></details>
+      <details><summary>The app says "AddOns folder not found"</summary>
+        <p>Click <b>Browse...</b> and choose <b>World of Warcraft</b> &rarr; <b>_forever_</b> &rarr; <b>Interface</b> &rarr; <b>AddOns</b>. If <code>Interface</code> or <code>AddOns</code> doesn't exist yet, start WoW: Forever once and log in, then try again.</p></details>
+      <details><summary>No prices in my tooltips</summary>
+        <p>Make sure your realm is picked (in the app, or the right price file downloaded), then type <b>/reload</b> in game. Hover over something that sells on the auction house, like a herb or cloth: soulbound items have no price.</p></details>
+      <details><summary>The addon says my prices are old</summary>
+        <p>With the app: check it's running (its icon by the clock), click <b>Sync now</b>, then click <b>Reload</b> in the addon window or type <b>/reload</b>. Without the app: download your realm's prices again (above).</p></details>
+      <details><summary>Still stuck?</summary>
+        <p>Open an issue on <a href="https://github.com/ForeverTicker/ForeverTicker/issues" target="_blank" rel="noopener">GitHub</a>, with a screenshot of the app or the error.</p></details>
+    </section>
+  </div>
+</body>
+</html>

@@ -116,6 +116,38 @@ assert(ForeverTickerBar:IsShown(), "bar at the AH")
 assert(clean(ForeverTickerBar.title:GetText()) == "Auction House", clean(ForeverTickerBar.title:GetText() or ""))
 fire("AUCTION_HOUSE_CLOSED"); runTimers()
 assert(not ForeverTickerBar:IsShown(), "bar hides after the AH")
+
+-- "Scan the AH now?": asked when the AH opens and your scan is over an hour old, never forced
+local replicated = 0
+C_AuctionHouse = C_AuctionHouse or {}
+local oldRep = C_AuctionHouse.ReplicateItems
+C_AuctionHouse.ReplicateItems = function() replicated = replicated + 1 end
+local keepScan, keepNow = db.localScan, NOW
+assert(not FT.scanAskDue(), "the bar test's AH visit just asked: not again within 15 minutes")
+NOW = NOW + 1000
+db.localScan = { ts = NOW - 7200, items = {} }
+fire("AUCTION_HOUSE_SHOW"); runTimers()
+assert(ForeverTickerScanAsk and ForeverTickerScanAsk:IsShown(), "asks when the last scan is 2 hours old")
+assert(clean(ForeverTickerScanAsk.body:GetText()):find("Your last scan: 2"), clean(ForeverTickerScanAsk.body:GetText()))
+assert(replicated == 0, "nothing scans before you click")
+ForeverTickerScanAsk.yes._scripts.OnClick(ForeverTickerScanAsk.yes)
+assert(replicated == 1 and FT.scanRunning() and not ForeverTickerScanAsk:IsShown(), "Scan now starts the scan")
+fire("AUCTION_HOUSE_CLOSED"); runTimers()
+fire("AUCTION_HOUSE_SHOW"); runTimers()
+assert(not ForeverTickerScanAsk:IsShown(), "not while a scan runs, and not twice within 15 minutes")
+fire("AUCTION_HOUSE_CLOSED"); runTimers()
+-- a fresh scan: no question; "don't ask again" turns it off for good
+db.localScan = { ts = NOW - 2000, items = {} }
+assert(not FT.scanAskDue(NOW + 1000), "a 50-minute-old scan is fresh enough")
+assert(FT.scanAskDue(NOW + 2000), "a 67-minute-old one is asked about")
+db.localScan = { ts = 0, items = {} }
+FT.SCAN_ASK_AFTER_S = 3600
+ForeverTickerScanAsk.never:SetChecked(true)
+ForeverTickerScanAsk.no._scripts.OnClick(ForeverTickerScanAsk.no)
+assert(db.askScan == false and not FT.scanAskDue(NOW + 99999), "Don't ask me again")
+db.askScan = true
+db.localScan, NOW = keepScan, keepNow
+C_AuctionHouse.ReplicateItems = oldRep
 -- profession window
 fire("TRADE_SKILL_SHOW"); runTimers(); runTimers()
 assert(ForeverTickerBar:IsShown() and clean(ForeverTickerBar.title:GetText()) == "Alchemy", "bar in the profession window")

@@ -119,6 +119,12 @@ def favicon():
     return FileResponse(os.path.join(STATIC_DIR, "icon.svg"), media_type="image/svg+xml")
 
 
+@app.get("/install", include_in_schema=False)     # step-by-step install guide (link it from Discord)
+@app.get("/setup", include_in_schema=False)
+def install_page():
+    return FileResponse(os.path.join(STATIC_DIR, "install.html"), headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/transparency", include_in_schema=False)
 @app.get("/legal", include_in_schema=False)       # the address the app, the addon and the release notes give
 @app.get("/privacy", include_in_schema=False)

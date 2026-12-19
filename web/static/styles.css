@@ -533,3 +533,7 @@
 .ft-steps{margin:0 0 16px;padding-left:20px;color:#c8d6e8;font-size:13.5px;line-height:1.6}
 .ft-steps li{margin-bottom:8px}
 .ft-steps code{background:#0a121d;border:1px solid #1d2d44;border-radius:4px;padding:1px 5px;font-size:12px}
+.ft-m-guide{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px;border:1px solid #1d4a6b;border-radius:8px;background:#0b1a2a}
+.ft-m-guide span{color:#9bb0c9;font-size:13px;flex:1;min-width:200px}
+.ft-m-guide-btn{background:#38bdf8;color:#0b1120;font-weight:800;text-decoration:none;padding:9px 14px;border-radius:7px;font-size:14px;white-space:nowrap}
+.ft-m-guide-btn:hover{filter:brightness(1.1)}

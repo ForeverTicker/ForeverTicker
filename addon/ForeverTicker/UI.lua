@@ -72,6 +72,81 @@ function FT.showSharingPrompt()
   -- Closing with X or Escape decides nothing; it asks again next login.
 end
 
+-- "Scan the AH now?" when you open the Auction House -----------------------------------
+-- Asked when your last scan is over an hour old (or you never scanned), at most once per AH
+-- visit and never twice within 15 minutes. "Not now" waits for the next visit; the box in it,
+-- or the setting in /ft, turns the question off for good. Nothing scans without your click.
+FT.SCAN_ASK_AFTER_S = 3600
+local askedAt = 0
+local scanAsk
+
+function FT.scanAskDue(now)
+  local db = ForeverTickerDB
+  if not db or db.askScan == false or FT.scanRunning() then return false end
+  now = now or time()
+  if now - askedAt < 900 then return false end
+  local last = db.localScan and db.localScan.ts or 0
+  if now - last < FT.SCAN_ASK_AFTER_S then return false end
+  if not (C_AuctionHouse and C_AuctionHouse.ReplicateItems) and CanSendAuctionQuery then
+    local ok, _, canAll = pcall(CanSendAuctionQuery, "list", true)
+    if ok and not canAll then return false end          -- Blizzard's 15-minute full-scan cooldown
+  end
+  return true
+end
+
+function FT.askScan()
+  if not FT.scanAskDue() or not FT.isAuctionHouseOpen() then return end
+  askedAt = time()
+  local db = ForeverTickerDB
+  if not scanAsk then
+    local f = CreateFrame("Frame", "ForeverTickerScanAsk", UIParent, "BackdropTemplate")
+    f:SetFrameStrata("DIALOG")
+    darkFrame(f, 380, 150, "Auction House")
+    f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.body:SetPoint("TOPLEFT", 14, -40)
+    f.body:SetWidth(352)
+    f.body:SetJustifyH("LEFT")
+    f.never = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    f.never:SetSize(20, 20)
+    f.never:SetPoint("BOTTOMLEFT", 12, 44)
+    local nl = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    nl:SetPoint("LEFT", f.never, "RIGHT", 2, 0)
+    nl:SetText("Don't ask me again (scan from /ft or the minimap button)")
+    f.yes = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    f.yes:SetSize(170, 24)
+    f.yes:SetPoint("BOTTOMLEFT", 14, 12)
+    f.yes:SetText("Scan now")
+    f.no = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    f.no:SetSize(170, 24)
+    f.no:SetPoint("BOTTOMRIGHT", -14, 12)
+    f.no:SetText("Not now")
+    local function done(scan)
+      if f.never:GetChecked() then
+        ForeverTickerDB.askScan = false
+        FT.print("ForeverTicker won't ask to scan again. Turn it back on in /ft settings.", "94a3b8")
+      end
+      f:Hide()
+      if scan then FT.startScan() end
+    end
+    f.yes:SetScript("OnClick", function() done(true) end)
+    f.no:SetScript("OnClick", function() done(false) end)
+    tinsert(UISpecialFrames, "ForeverTickerScanAsk")
+    scanAsk = f
+  end
+  local last = db.localScan and db.localScan.ts or 0
+  scanAsk.body:SetText("Scan the Auction House now?\n"
+    .. "|cff94a3b8Your last scan: " .. (last > 0 and FT.fmtAge(last) or "never") .. ". It takes up to a minute and you can "
+    .. "keep using the AH. You get prices from right now in your tooltips"
+    .. (FT.sharing() and ", and they're shared anonymously with the Floor.|r" or ". They stay on your PC.|r"))
+  scanAsk.never:SetChecked(false)
+  scanAsk:ClearAllPoints()
+  local ah = AuctionHouseFrame or AuctionFrame
+  if ah and ah.IsShown and ah:IsShown() then scanAsk:SetPoint("TOP", ah, "TOP", 0, -60) else scanAsk:SetPoint("CENTER") end
+  scanAsk:Show()
+end
+
+function FT.hideScanAsk() if scanAsk then scanAsk:Hide() end end
+
 -- Settings: a page of the ForeverTicker window (Window.lua) --------------------------------
 local settings
 function FT.buildSettings(f)
@@ -197,6 +272,9 @@ function FT.buildSettings(f)
   check(280, "Show the minimap button", function() return not db.minimap.hidden end, function(v)
     FT.setMinimapShown(v)
   end)
+  y = y - 22
+  check(0, "Ask to scan the AH when I open it (if my scan is over an hour old)", function() return db.askScan ~= false end,
+    function(v) db.askScan = v end)
   y = y - 30
 
   section("Tooltip lines (tick to show)")
