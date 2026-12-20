@@ -269,7 +269,14 @@ function FT.installTooltips()
       if tt and tt:IsShown() then
         tt._ftSig = nil
         local owner = tt.GetOwner and tt:GetOwner()
-        if tt == GameTooltip and owner and owner.GetScript and owner:GetScript("OnEnter") then
+        -- Re-running a button's OnEnter from addon code taints it: on secure buttons (action bars,
+        -- unit frames) that blocks their protected calls in combat (ADDON_ACTION_BLOCKED). So only
+        -- plain frames are redrawn that way, never in combat; elsewhere Shift applies on the next hover.
+        local secure = owner and ((owner.IsProtected and owner:IsProtected())
+          or (owner.IsForbidden and owner:IsForbidden()) or (owner.GetAttribute and owner:GetAttribute("type")))
+        if InCombatLockdown() or secure then
+          -- leave it
+        elseif tt == GameTooltip and owner and owner.GetScript and owner:GetScript("OnEnter") then
           pcall(owner:GetScript("OnEnter"), owner)
         elseif tt.GetItem then
           local _, link = tt:GetItem()

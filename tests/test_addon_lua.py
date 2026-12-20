@@ -190,3 +190,8 @@ def test_v1_app_gets_an_update_notice(tmp_path):
                       + 'io.write("V1 OK")\n')
     p = subprocess.run([LUA, str(script)], capture_output=True, text=True, timeout=30)
     assert p.returncode == 0 and "V1 OK" in p.stdout, p.stdout + p.stderr
+
+
+def test_shift_never_reenters_secure_buttons_or_in_combat(tmp_path):
+    p, _ = run("scenario_shiftsecure.lua", tmp_path)
+    assert p.returncode == 0, p.stderr + p.stdout
