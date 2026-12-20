@@ -530,7 +530,7 @@ local function minimapTooltip(tt)
   local c = FT.theme()[fr.colour]
   tt:AddDoubleLine("Prices:", fr.text, 0.75, 0.8, 0.85, c[1], c[2], c[3])
   if fr.reload then tt:AddLine("Newer prices are ready: Shift-click or /reload", 0.96, 0.62, 0.04, true) end
-  tt:AddDoubleLine("Your AH scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
+  tt:AddDoubleLine("Your scan:", FT.fmtAge(db.localScan and db.localScan.ts), 0.75, 0.8, 0.85, 0.3, 0.9, 0.5)
   tt:AddLine(" ")
   tt:AddLine("|cff94a3b8Left-click: open ForeverTicker|r")
   tt:AddLine("|cff94a3b8Right-click: scan the open AH|r")

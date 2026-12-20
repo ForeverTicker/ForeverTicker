@@ -39,7 +39,9 @@ let usAvgSeries = null;
 let showCraft = true;
 let craftCostSeries = null;
 let useP5 = true;
-let useDecimal = false;
+// Decimal prices by default ("113.40g", like the addon); the button switches to "113g 40s", remembered per browser
+let useDecimal = true;
+try { if (localStorage.getItem("ft_fmt_v1") === "gsc") useDecimal = false; } catch {}
 let lastData = null;
 let allCrafts = [];
 let selectedProf = "All";
@@ -89,7 +91,11 @@ function fmtGold(c) {
   if (c == null) return "--";
   const neg = c < 0 ? "-" : "";
   const a = Math.abs(Math.round(c));
-  if (useDecimal) return `${neg}${(a / 10000).toFixed(2)}g`;
+  if (useDecimal) {
+    if (a >= 10000) return `${neg}${Math.floor(a / 10000).toLocaleString("en-US")}.${String(Math.floor((a % 10000) / 100)).padStart(2, "0")}g`;
+    if (a >= 100) return `${neg}${Math.floor(a / 100)}.${String(a % 100).padStart(2, "0")}s`;
+    return `${neg}${a}c`;
+  }
   const g = Math.floor(a / 10000);
   const s = Math.floor((a % 10000) / 100);
   const cop = a % 100;
@@ -138,6 +144,7 @@ function fmtGoldAxis(g) {
   if (!isFinite(c) || c <= 0) return "0c";
   const go = Math.floor(c / 10000), si = Math.floor((c % 10000) / 100), co = c % 100;
   if (go >= 100) return `${go.toLocaleString()}g`;
+  if (useDecimal) return fmtGold(c);
   if (go > 0) return si > 0 ? `${go}g ${si}s` : `${go}g`;
   if (si > 0) return co > 0 ? `${si}s ${co}c` : `${si}s`;
   return `${co}c`;
@@ -427,6 +434,8 @@ async function loadTicker() {
     document.getElementById("priceChg").textContent = "—";
     document.getElementById("priceChg").className = "chg-pill";
     document.getElementById("scanSub").textContent = "";
+    document.getElementById("srcBlizAge").textContent = "";
+    document.getElementById("liveSub").textContent = "";
     // Clear the previous item's chart so it isn't shown under this item's name
     [mainSeries, maSeries, volSeries, usAvgSeries, craftCostSeries].forEach(sr => { try { sr?.setData?.([]); } catch {} });
     document.querySelectorAll(".axis-pill").forEach(el => { el.textContent = ""; });
@@ -459,16 +468,20 @@ async function loadTicker() {
   // When Blizzard published the snapshot (its Last-Modified), not the hour the price is filed under
   const snapTs = d.snapshot_ts || d.latest.ts;
   const late = (Date.now() / 1000 - snapTs) > 75 * 60;
-  document.getElementById("scanSub").textContent = `● Blizzard's auction data • ${fmtAsOf(snapTs)}` +
-    (late ? " • Blizzard hasn't published a newer one yet; checked every 10 minutes" : " • Blizzard updates about hourly");
-  // The Floor: players' scans newer than Blizzard's snapshot (right-now prices only)
+  // Blizzard API: the hourly snapshot behind the big price and the chart
+  document.getElementById("srcBlizAge").textContent = "(" + fmtAsOf(snapTs) + ")";
+  document.getElementById("scanSub").innerHTML = esc(`Market ${fmtGold(d.latest.p5_copper)} · cheapest ${fmtGold(d.latest.min_copper)}` +
+      (d.avg_7d_copper ? ` · 7-day avg ${fmtGold(d.avg_7d_copper)}` : "")) +
+    `<br><span class="src-dim">${late ? "Blizzard hasn't published a newer one yet (checked every 10 minutes)" : "Blizzard updates about once an hour"}</span>`;
+  // ForeverTicker: players' shared scans newer than Blizzard's snapshot (right-now prices only)
   const liveEl = document.getElementById("liveSub");
   const lv = d.live;
   if (liveEl) {
-    liveEl.classList.toggle("hidden", !lv);
-    if (lv) liveEl.innerHTML = esc(`● Newer, from player scans ${lv.age_min < 1 ? "just now" : lv.age_min + "m ago"}: ` +
-      `typical ${fmtGold(lv.p5_c)} • cheapest ${fmtGold(lv.min_c)} • ${Number(lv.qty).toLocaleString()} listed` +
-      (lv.installs > 1 ? ` • ${lv.installs} players` : "")) + ` <a href="/legal#prices" class="how-link">How prices work</a>`;
+    liveEl.innerHTML = lv
+      ? esc(`Shared ${fmtGold(lv.p5_c)} · cheapest ${fmtGold(lv.min_c)} · ${Number(lv.qty).toLocaleString()} listed`) +
+        `<br><span class="src-dim">${esc(`${lv.age_min < 1 ? "just now" : lv.age_min + "m ago"} · ${lv.installs} ${lv.installs === 1 ? "player" : "players"}`)} · <a href="/legal#prices">How prices work</a></span>`
+      : `<span class="src-dim">No shared scans newer than Blizzard's yet.</span><br>` +
+        `<span class="src-dim">Players who share keep prices live between Blizzard's hourly updates. <a href="/install">Join the Floor</a></span>`;
   }
 
   // Range cards
@@ -1070,8 +1083,10 @@ document.getElementById("btnRaw").addEventListener("click", () => {
   window._ftRenderWatchlist?.(currentItemId, "", false);
   loadTicker();
 });
+document.getElementById("btnFmt").textContent = useDecimal ? "10.21g" : "10g 21s";
 document.getElementById("btnFmt").addEventListener("click", () => {
   useDecimal = !useDecimal;
+  try { localStorage.setItem("ft_fmt_v1", useDecimal ? "dec" : "gsc"); } catch {}
   document.getElementById("btnFmt").textContent = useDecimal ? "10.21g" : "10g 21s";
   
   window._ftRenderWatchlist?.(currentItemId, "", false);

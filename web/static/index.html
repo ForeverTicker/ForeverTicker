@@ -87,7 +87,7 @@
       </select>
       </label>
       <div class="ctl-btns">
-      <button id="btnFmt" title="Show prices as 10g 21s or as 10.21g">10g 21s</button>
+      <button id="btnFmt" title="Show prices as 10.21g or as 10g 21s">10.21g</button>
       <button id="btnAddon" title="Download WoW: Forever In-Game Addon" class="ft-s-8">Get the Addon</button>
       <button id="btnTheme" title="Toggle Dark/Light">☀ Light</button>
       </div>
@@ -113,8 +113,16 @@
           <span class="price-big" id="priceBig">--</span>
           <span class="chg-pill up" id="priceChg">--</span>
         </div>
-        <div class="scan-sub" id="scanSub">--</div>
-        <div class="live-sub hidden" id="liveSub" title="What players saw at the Auction House since Blizzard's last snapshot, shared through the Floor. Shown until Blizzard's next snapshot replaces it."></div>
+        <div class="src-strip">
+          <div class="src-card src-bliz" title="Blizzard's own auction data for this realm, published about once an hour. The big price above and the chart come from it.">
+            <div class="src-h">Blizzard API <span id="srcBlizAge"></span></div>
+            <div class="src-v" id="scanSub">--</div>
+          </div>
+          <div class="src-card src-floor" title="ForeverTicker: players who share their Auction House scans through the ForeverTicker app. Newer than Blizzard's last update; replaced when Blizzard publishes a newer one.">
+            <div class="src-h">ForeverTicker <span class="src-live">shared by players, live</span></div>
+            <div class="src-v" id="liveSub">--</div>
+          </div>
+        </div>
       </div>
     </div>
 

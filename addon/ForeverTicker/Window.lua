@@ -342,11 +342,11 @@ FT.addPage("home", "Home", "Interface\\Icons\\INV_Misc_Coin_01", function(f)
   local w3 = math.floor((CW - 24) / 3)
   f.bags = statTile(f, "Your bags", 0, 0, w3, 84)
   f.prices = statTile(f, "Realm prices", w3 + 8, 0, w3, 84)
-  f.scan = statTile(f, "Your AH scan", (w3 + 8) * 2, 0, w3, 84)
+  f.scan = statTile(f, "Your scan", (w3 + 8) * 2, 0, w3, 84)
   f.scan:EnableMouse(true)
   f.scan:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Your AH scan", 1, 0.82, 0)
+    GameTooltip:AddLine("Your scan", 1, 0.82, 0)
     GameTooltip:AddLine("Scanning at the Auction House gives you live prices in your own tooltips.", 1, 1, 1, true)
     GameTooltip:AddLine("Craft costs, profits, charts and this page use ForeverTicker's realm prices, which the app "
       .. "brings in every 10 minutes from Blizzard's auction data.", 0.8, 0.8, 0.8, true)
@@ -385,7 +385,7 @@ end, function(f)
     f.prices.big:SetText(hx(fr.colour) .. fr.text .. "|r")
     local nl = FT.liveCount()
     f.prices.body:SetText((fr.reload and hx("gold") or hx("muted")) .. fr.hint .. "|r" .. hx("muted")
-      .. (nl > 0 and (". " .. hx("accent") .. "+" .. nl .. "|r" .. hx("muted") .. " newer from player scans") or "")
+      .. (nl > 0 and (". " .. hx("accent") .. "+" .. nl .. "|r" .. hx("muted") .. " newer from ForeverTicker players") or "")
       .. ".\nCraft costs, profits and charts use these.|r")
   else
     f.prices.big:SetText(hx("bad") .. "None yet|r")
@@ -466,25 +466,42 @@ local function priceDetail(id)
   if mk and mn and mn <= mk * 0.85 then
     lines[#lines + 1] = hx("good") .. "Cheapest listing is " .. math.floor((1 - mn / mk) * 100 + 0.5) .. "% under its usual price|r"
   end
-  local function add(label, val) if val then lines[#lines + 1] = hx("muted") .. label .. "|r  " .. val end end
-  add("Market (Blizzard)", n(row, "market") and g(n(row, "market")))
+  -- grouped by where the numbers come from, like the tooltip
+  local pending
+  local function section(title, detail) pending = hx("gold") .. title .. "|r" .. (detail and (hx("muted") .. "  " .. detail .. "|r") or "") end
+  local function add(label, val)
+    if not val then return end
+    if pending then if #lines > 2 then lines[#lines + 1] = "" end; lines[#lines + 1] = pending; pending = nil end
+    lines[#lines + 1] = hx("muted") .. label .. "|r  " .. val
+  end
+  local d = FT.data()
+  local snap = (d and tonumber(d.snapshot)) or FT.updated()
   local lv = FT.live(id)
-  add("Player scans", lv and (g(lv.p5) .. hx("muted") .. "  cheapest " .. g(lv.min) .. ", " .. FT.fmtAge(lv.at)
-    .. (lv.installs > 1 and (", " .. lv.installs .. " players") or "") .. "|r"))
+  section("Blizzard API", snap > 0 and ("as of " .. FT.fmtClock(snap)) or nil)
+  add("Price", n(row, "market") and g(n(row, "market")))
+  add("7-day average", n(row, "avg7") and g(n(row, "avg7")))
   add("Cheapest listing", n(row, "min") and g(n(row, "min")))
   add("Typical listing", n(row, "p5") and g(n(row, "p5")))
-  add("Listed now", n(row, "qty") and tostring(n(row, "qty")))
-  add("7-day average", n(row, "avg7") and g(n(row, "avg7")))
+  add("Listed", n(row, "qty") and tostring(n(row, "qty")))
   add("Region average", n(row, "region") and g(n(row, "region")))
   add("Sells", FT.sellRateText(id))
+  section("ForeverTicker", lv and ("as of " .. FT.fmtClock(lv.at) .. ", shared by " .. lv.installs .. (lv.installs == 1 and " player" or " players")) or "shared scans")
+  if lv then
+    add("Price", g(lv.p5) .. hx("muted") .. "  cheapest " .. g(lv.min) .. ", " .. FT.fmtAge(lv.at) .. ", "
+      .. lv.installs .. (lv.installs == 1 and " player" or " players") .. "|r")
+  elseif row then
+    add("Price", hx("muted") .. (FT.sharing() and "none newer than Blizzard's yet" or "share your scans in /ft to see players' prices here") .. "|r")
+  end
+  local sp, ts = FT.scanPrice(id)
+  if sp then section("Your scan", "as of " .. FT.fmtClock(ts)); add("Price", g(sp)) end
+  section("Value")
   local craft = n(row, "craft")
   add("Craft cost", craft and (g(craft) .. (n(row, "farm") and "  + farmed materials" or "")))
   local de = FT.deValue(id)
   add("Disenchant value", de and g(de))
   add("Vendor pays", FT.vendorPrice(id) and g(FT.vendorPrice(id)))
-  local sp, ts = FT.scanPrice(id)
-  add("Your AH scan", sp and (g(sp) .. "  " .. FT.fmtAge(ts) .. hx("muted") .. "  (your tooltips)|r"))
-  add("You have", FT.have(id) > 0 and tostring(FT.have(id)) or nil)
+  pending = nil
+  if FT.have(id) > 0 then lines[#lines + 1] = ""; lines[#lines + 1] = hx("muted") .. "You have|r  " .. FT.have(id) end
   if #lines == 2 then lines[#lines + 1] = hx("muted") .. "No prices for this item on your realm yet.|r" end
   return table.concat(lines, "\n")
 end

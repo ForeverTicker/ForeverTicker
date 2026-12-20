@@ -257,12 +257,15 @@ function FT.openTicker(id)
   local row, n = FT.row(id), FT.num
   local lines = {}
   local function add(label, v) if v then lines[#lines + 1] = hx("muted") .. label .. "|r\n" .. v end end
-  add("Market (Blizzard)", n(row, "market") and FT.fmtShort(n(row, "market")))
+  local d = FT.data()
+  local snap = (d and tonumber(d.snapshot)) or FT.updated()
+  add("Blizzard API" .. (snap > 0 and (", as of " .. FT.fmtClock(snap)) or ""), n(row, "market") and FT.fmtShort(n(row, "market")))
   local lv = FT.live(id)
   if lv then
-    add("Player scans, " .. FT.fmtAge(lv.at), FT.fmtShort(lv.p5) .. hx("muted") .. "  cheapest " .. FT.fmtShort(lv.min) .. "|r")
+    add("ForeverTicker, as of " .. FT.fmtClock(lv.at) .. ", " .. lv.installs .. (lv.installs == 1 and " player" or " players"),
+      FT.fmtShort(lv.p5) .. hx("muted") .. "  cheapest " .. FT.fmtShort(lv.min) .. "|r")
   end
-  add("Cheapest now", n(row, "min") and FT.fmtShort(n(row, "min")) .. (n(row, "qty") and (hx("muted") .. "  " .. n(row, "qty") .. " listed|r") or ""))
+  add("Cheapest (Blizzard)", n(row, "min") and FT.fmtShort(n(row, "min")) .. (n(row, "qty") and (hx("muted") .. "  " .. n(row, "qty") .. " listed|r") or ""))
   add("Sold, 7 days", hist and (hist.sold .. " units") or nil)
   local tag = FT.speedTag(id)
   add("Sells", tag ~= "" and tag or nil)
@@ -270,7 +273,7 @@ function FT.openTicker(id)
   add("Disenchant", FT.deValue(id) and FT.fmtShort(FT.deValue(id)))
   tk.stats:SetText(table.concat(lines, "\n"))
   local sp, ts = FT.scanPrice(id)
-  tk.note:SetText(sp and ("Your AH scan " .. FT.fmtAge(ts) .. ": " .. FT.fmtShort(sp)) or "")
+  tk.note:SetText(sp and ("Your scan, as of " .. FT.fmtClock(ts) .. ": " .. FT.fmtShort(sp)) or "")
   tk.pin:Select(FT.watching(id))
   tk.search:SetShown((AuctionHouseFrame and AuctionHouseFrame:IsShown()) or (AuctionFrame and AuctionFrame:IsShown()) or false)
   tk:Show()

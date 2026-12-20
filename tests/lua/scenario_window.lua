@@ -18,8 +18,10 @@ for _, r in ipairs(rs) do if r.id == 2337 then hp = r end end
 assert(hp.prof == "Alchemy" and hp.out == 4 and hp.mats[1][1] == 1 and hp.mats[1][2] == 2, "recipe decoded")
 assert(FT.skillColor(hp, 80) == "yellow" and FT.skillColor(hp, 60) == "orange" and FT.skillColor(hp, 120) == "gray")
 assert(FT.skillColor(hp, 40) == "red", "below the learn skill: can't learn yet")
-assert(clean(FT.fmtShort(1327066)) == "133g" and clean(FT.fmtShort(11483)) == "1g 14s" and clean(FT.fmtShort(-11483)) == "-1g 14s")
-assert(clean(FT.fmtShort(9921)) == "99s 21c")
+assert(clean(FT.fmtShort(1327066)) == "133g" and clean(FT.fmtShort(11483)) == "1.14g" and clean(FT.fmtShort(-11483)) == "-1.14g")
+assert(clean(FT.fmtShort(9921)) == "99.21s" and clean(FT.fmtGold(42)) == "42c" and clean(FT.fmtGold(0)) == "0c")
+assert(clean(FT.fmtGold(1234567890)) == "123,456.78g" and clean(FT.fmtGold(10000)) == "1.00g" and clean(FT.fmtGold(1005)) == "10.05s")
+assert(clean(FT.fmtShort(123456789)) == "12,346g", clean(FT.fmtShort(123456789)))
 local per, net, profit = FT.recipeMath(hp)
 assert(per == 358 and net == 1900 and profit == 1542, "profit: " .. tostring(profit))
 
@@ -95,7 +97,7 @@ FT.showPage("home")
 local prow = FT._pages.home.frame.profs.rows[1]
 assert(prow:IsShown() and clean(prow.name:GetText()) == "Alchemy  80/150", clean(prow.name:GetText()))
 assert(clean(prow.next:GetText()):find("next skill%-up: Healing Potion"), clean(prow.next:GetText()))
-assert(clean(prow.best:GetText()):find("best: Healing Potion %+15s"), clean(prow.best:GetText()))
+assert(clean(prow.best:GetText()):find("best: Healing Potion %+15%.42s"), clean(prow.best:GetText()))
 assert(clean(FT._pages.home.frame.prices.big:GetText()) == "30m ago", "realm prices tile")
 
 -- prices search by name, from Data.lua names
@@ -103,7 +105,10 @@ FT.showPage("prices")
 local pf = FT._pages.prices.frame
 pf.box:SetText("lotus"); pf.box:GetScript("OnTextChanged")(pf.box)
 assert(pf.list.rows[1] and pf.list.rows[1]:IsShown() and pf.list.rows[1].id == 13468, "search finds Black Lotus")
-assert(clean(pf.detail:GetText()):find("Market %(Blizzard%)  115g"), clean(pf.detail:GetText()))
+local dt = clean(pf.detail:GetText())
+assert(dt:find("Blizzard API  as of %d+:%d%d[ap]m") and dt:find("Price  115%.00g"), dt)
+assert(dt:find("ForeverTicker  shared scans") and dt:find("Price  share your scans"), "the ForeverTicker block invites: " .. dt)
+assert(dt:find("Blizzard API") < dt:find("ForeverTicker  shared") and dt:find("ForeverTicker  shared") < (dt:find("Value") or math.huge), "block order")
 
 -- raid kit: adds the healer kit, counts what you have
 COUNTS[13444] = 5
@@ -276,7 +281,8 @@ assert(cp == 1050000 and newer, "right-now price prefers live over the market va
 assert(FT.marketPrice(13468) == 1150000, "market value stays Blizzard's")
 GameTooltip:SetHyperlink("item:13468")
 local tipText = table.concat(GameTooltip.lines, "\n")
-assert(clean(tipText):find("Player scans") and clean(tipText):find("2 players") and clean(tipText):find("Market %(Blizzard%)"), clean(tipText))
+assert(clean(tipText):find("ForeverTicker %(as of ") and clean(tipText):find("2 players")
+  and clean(tipText):find("Blizzard API %(as of ") and clean(tipText):find("   Price  ==>  115%.00g"), clean(tipText))
 ForeverTickerLive.house = house + 1
 assert(FT.live(13468) == nil, "another realm's live prices are ignored")
 ForeverTickerLive = { format = 1, house = house, base = 0, items = { [13468] = { 1, 2, 3, NOW - 100 * 60, 1 } } }

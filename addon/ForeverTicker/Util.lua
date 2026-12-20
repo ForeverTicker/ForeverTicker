@@ -64,38 +64,39 @@ function FT.print(msg, color)
   print("|cfff59e0bForeverTicker:|r " .. (color and ("|cff" .. color) or "") .. msg .. (color and "|r" or ""))
 end
 
+-- Money as one decimal number: "113.40g", "1,234.50g", "40.25s", "25c" (easy to compare in a column)
+local function commas(n)
+  local s = tostring(n)
+  local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+  return (out:gsub("^,", ""))
+end
 function FT.fmtGold(c)
   c = tonumber(c) or 0
   local neg = c < 0
   if neg then c = -c end
   c = math.floor(c + 0.5)
-  local g = math.floor(c / 10000)
-  local s = math.floor((c % 10000) / 100)
-  local cp = c % 100
-  local parts = {}
-  if g > 0 then parts[#parts + 1] = string.format("|cffffd100%dg|r", g) end
-  if s > 0 then parts[#parts + 1] = string.format("|cffc7d7e2%ds|r", s) end
-  if cp > 0 or #parts == 0 then parts[#parts + 1] = string.format("|cffeda55f%dc|r", cp) end
-  local out = table.concat(parts, " ")
+  local out
+  if c >= 10000 then
+    local whole, frac = math.floor(c / 10000), math.floor((c % 10000) / 100)
+    out = string.format("|cffffd100%s.%02dg|r", commas(whole), frac)
+  elseif c >= 100 then
+    out = string.format("|cffc7d7e2%d.%02ds|r", math.floor(c / 100), c % 100)
+  else
+    out = string.format("|cffeda55f%dc|r", c)
+  end
   return neg and ("-" .. out) or out
 end
 
--- Shorter gold for lists: 132g over 100g, 1g 14s over 1g, else silver and copper
+-- Compact money for lists: whole gold from 100g up ("1,234g"), otherwise as above
 function FT.fmtShort(c)
   c = tonumber(c) or 0
   local neg = c < 0
   if neg then c = -c end
   c = math.floor(c + 0.5)
-  local out
   if c >= 1000000 then
-    out = string.format("|cffffd100%dg|r", math.floor(c / 10000 + 0.5))
-  elseif c >= 10000 then
-    local g, s = math.floor(c / 10000), math.floor((c % 10000) / 100)
-    out = string.format("|cffffd100%dg|r", g) .. (s > 0 and string.format(" |cffc7d7e2%ds|r", s) or "")
-  else
-    return (neg and "-" or "") .. FT.fmtGold(c)
+    return (neg and "-" or "") .. string.format("|cffffd100%sg|r", commas(math.floor(c / 10000 + 0.5)))
   end
-  return (neg and "-" or "") .. out
+  return (neg and "-" or "") .. FT.fmtGold(c)
 end
 
 function FT.fmtAge(ts)
@@ -106,6 +107,15 @@ function FT.fmtAge(ts)
   if diff < 3600 then return math.floor(diff / 60) .. "m ago" end
   if diff < 86400 then return string.format("%.1fh ago", diff / 3600) end
   return math.floor(diff / 86400) .. "d ago"
+end
+
+-- "12:05am" (today), "Dec 18 9:40pm" (older than a day): when, not how long ago
+function FT.fmtClock(ts)
+  ts = tonumber(ts) or 0
+  if ts <= 0 or not date then return "never" end
+  local clock = date("%I:%M%p", ts):lower():gsub("^0", "")
+  if time() - ts >= 20 * 3600 then return date("%b ", ts) .. tonumber(date("%d", ts)) .. " " .. clock end
+  return clock
 end
 
 -- A vendor's item i: price, stack size, how many are left (-1 = unlimited) and whether it costs

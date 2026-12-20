@@ -4,18 +4,20 @@ local _, FT = ...
 
 -- Tooltip lines in display order. shift = only while Shift is held (when "keep tooltips short" is on).
 FT.LINES = {
-  { key = "market",   label = "Market (Blizzard)", on = true, shift = false, note = "ForeverTicker's market value for this realm, from Blizzard's own auction data (published about hourly)." },
-  { key = "live",     label = "Player scans",    on = true,  shift = false, note = "What players saw at the Auction House since Blizzard's last snapshot (shared through the Floor): the typical listing, and how many players' scans back it." },
-  { key = "avg7",     label = "7-day avg",       on = true,  shift = false, note = "Average price over the last 7 days, and how today compares." },
-  { key = "spike",    label = "Price spike",     on = true,  shift = false, note = "Warns when an item is listed at twice its 7-day average or more, so you don't overpay for inflated listings." },
-  { key = "craft",    label = "Craft cost",      on = true,  shift = false, note = "Cheapest way to craft it with materials at today's prices (vendor goods at vendor price)." },
-  { key = "de",       label = "Disenchant",      on = true,  shift = false, note = "Average value of what disenchanting gives, after the AH cut." },
-  { key = "sellRate", label = "Sells",           on = true,  shift = false, note = "How many sell per day on this realm and how many listings sell." },
-  { key = "vendor",   label = "Vendor",          on = true,  shift = false, note = "What a vendor pays for it (from the game): never list below this." },
-  { key = "scan",     label = "Your AH scan",    on = true,  shift = true,  note = "The price from your own Auction House scan." },
-  { key = "min",      label = "Lowest listing",  on = true,  shift = true,  note = "The single cheapest listing at the last sync." },
-  { key = "qty",      label = "Listed now",      on = true,  shift = true,  note = "How many are listed on this realm." },
+  -- shown without Shift: a price and the 7-day average per source, nothing else
+  { key = "market",   label = "Blizzard API price", on = true, shift = false, note = "Blizzard API: ForeverTicker's market value for this realm at Blizzard's last update (about hourly)." },
+  { key = "avg7",     label = "7D Avg",          on = true,  shift = false, note = "Blizzard API: the 7-day average, and how today's price compares (red when it's 2x or more: a price spike)." },
+  { key = "live",     label = "ForeverTicker price", on = true, shift = false, note = "ForeverTicker: what players who share their scans saw since Blizzard's last update." },
+  { key = "scan",     label = "Your scan price", on = true,  shift = false, note = "Your scan: what you saw when you last scanned the whole Auction House." },
+  { key = "spike",    label = "Price spike",     on = true,  shift = false, note = "Marks the 7D Avg in red when an item is listed at twice its 7-day average or more." },
+  -- Shift: the rest
+  { key = "sellRate", label = "Sells",           on = true,  shift = true,  note = "How many sell per day on this realm and how many listings sell." },
+  { key = "min",      label = "Lowest listing",  on = true,  shift = true,  note = "The single cheapest listing at Blizzard's last update." },
+  { key = "qty",      label = "Listed",          on = true,  shift = true,  note = "How many were listed at Blizzard's last update." },
   { key = "region",   label = "Region avg",      on = true,  shift = true,  note = "Market value across all realms in your region." },
+  { key = "craft",    label = "Craft cost",      on = true,  shift = true,  note = "Cheapest way to craft it with materials at today's prices (vendor goods at vendor price)." },
+  { key = "de",       label = "Disenchant",      on = true,  shift = true,  note = "Average value of what disenchanting gives, after the AH cut." },
+  { key = "vendor",   label = "Vendor",          on = true,  shift = true,  note = "What a vendor pays for it (from the game): never list below this." },
   { key = "net",      label = "You'd receive",   on = true,  shift = true,  note = "Market price minus Blizzard's 5% AH cut." },
   { key = "profit",   label = "Craft profit",    on = true,  shift = true,  note = "What you'd receive selling it, minus the craft cost." },
   { key = "floor",    label = "Loss Guard floor", on = true, shift = true,  note = "The lowest price Loss Guard lets you post at." },
@@ -87,98 +89,85 @@ render = function(tooltip, id, override)
   local short = db.shiftExpand and not shift
   local showStack = n > 1 and (shift or db.stackAlways)
   local mult = showStack and n or 1
-  local added = false
-
-  local function header()
-    if added then return end
-    added = true
-    tooltip:AddLine(" ")
-    local upd = FT.updated()
-    local stale = (upd > 0 and time() - upd > FT.STALE_S) and (" |cfffbbf24(prices " .. FT.fmtAge(upd) .. ")|r") or ""
-    tooltip:AddLine("|cfff59e0bForeverTicker|r" .. (showStack and (" |cff94a3b8(x" .. n .. " stack)|r") or "") .. stale)
-  end
-  -- Every line: label and any detail on the left, the number alone on the right, so the
-  -- prices line up in one column. A detail is grey text: "7-day avg (now 44% below)  55c".
-  local function line(key, value, note, unit)
+  local added, extra = false, false
+  local pending
+  local stackTag = showStack and (" |cff94a3b8(x" .. n .. ")|r") or ""
+  -- A block: a coloured title with its time, then short indented lines. A block's title shows
+  -- only above its first line, so empty blocks take no space.
+  local function block(title, color) pending = "|cff" .. color .. title .. "|r" .. stackTag; stackTag = "" end
+  local function line(key, label, value, note)
     if not value then return end
     local cfg = FT.lineCfg(key)
     if not cfg.enabled then return end
-    if SHIFT_ONLY[key] and short then return end
-    header()
-    local label = cfg.label or key
-    local each = showStack and unit and (FT.fmtGold(unit) .. " each") or nil
-    if showStack and key ~= "sellRate" and key ~= "qty" then label = label .. " x" .. n end
-    local extra = note and each and (note .. ", " .. each) or note or each
-    tooltip:AddDoubleLine("|cff38bdf8" .. label .. "|r" .. (extra and (" |cff94a3b8(" .. extra .. ")|r") or ""), value, 0.9, 0.95, 1.0)
+    if SHIFT_ONLY[key] and short then extra = true return end
+    if not added then added = true; tooltip:AddLine(" ") end
+    if pending then tooltip:AddLine(pending); pending = nil end
+    if note and not note:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^%(") then note = "(" .. note .. ")" end
+    tooltip:AddDoubleLine("   |cffcbd5e1" .. label .. "|r" .. (note and (" |cff94a3b8" .. note .. "|r") or ""), value, 0.9, 0.95, 1.0)
   end
-  local function money(unit)
-    if not unit then return nil end
-    return FT.fmtGold(unit * mult)
+  local function money(unit) return unit and FT.fmtGold(unit * mult) or nil end
+  local function vs(price, avg)
+    if not price or not avg or avg <= 0 then return nil end
+    local ratio = FT.spikeRatio(price, avg)
+    if ratio and FT.lineCfg("spike").enabled then return string.format("|cfff87171(%.1fx usual)|r", ratio) end
+    local pct = math.floor((price - avg) / avg * 100 + 0.5)
+    if pct >= 1 then return "|cff4ade80(+" .. pct .. "%)|r" elseif pct <= -1 then return "|cfff87171(" .. pct .. "%)|r" end
+    return "(even)"
   end
 
   local row = FT.row(id)
   local market = FT.marketPrice(id)
-  local now = FT.currentPrice(id)
+  local avg7 = FT.num(row, "avg7")
 
-  line("market", money(market), nil, market)
+  -- Blizzard API: the hourly snapshot (7D Avg comes only from here, until the Floor covers whole weeks)
+  local d = FT.data()
+  local snap = (d and tonumber(d.snapshot)) or FT.updated()
+  local stale = FT.updated() > 0 and time() - FT.updated() > FT.STALE_S
+  block("Blizzard API" .. (snap > 0 and (" |cff94a3b8(as of " .. (stale and "|cfffbbf24" or "") .. FT.fmtClock(snap) .. (stale and "|cff94a3b8" or "") .. ")|r") or ""), "60a5fa")
+  line("market", "Price", money(market))
+  line("avg7", "7D Avg", money(avg7), vs(market, avg7))
+
+  -- ForeverTicker: players' shared scans, newer than Blizzard's
   local lv = FT.live(id)
   if lv then
-    line("live", money(lv.p5), FT.fmtAge(lv.at) .. (lv.installs > 1 and (", " .. lv.installs .. " players") or ""), lv.p5)
+    block("ForeverTicker |cff94a3b8(as of " .. FT.fmtClock(lv.at) .. ", " .. lv.installs .. (lv.installs == 1 and " player" or " players") .. ")|r", "f59e0b")
+    line("live", "Price", money(lv.p5), vs(lv.p5, avg7))
   end
 
-  local avg7 = FT.num(row, "avg7")
-  if avg7 then
-    local cmp
-    if now then
-      local pct = math.floor((now - avg7) / avg7 * 100 + 0.5)
-      if pct >= 1 then cmp = string.format("now %d%% above", pct)
-      elseif pct <= -1 then cmp = string.format("now %d%% below", -pct)
-      else cmp = "now about the same" end
-    end
-    line("avg7", money(avg7), cmp, avg7)
-    -- Price spike: listed at 2x+ its usual price (inflated posts, a cornered market). Not for copper items.
-    local ratio = FT.spikeRatio(now, avg7)
-    if ratio then line("spike", string.format("|cfff87171%.1fx usual|r", ratio), "think twice before buying") end
+  -- Your scan: the whole AH as you saw it
+  local scanP, scanTs = FT.scanPrice(id)
+  if scanP then
+    local who = (UnitName and UnitName("player")) or "Your"
+    block(who .. (who == "Your" and " scan" or "'s scan") .. " |cff94a3b8(as of " .. FT.fmtClock(scanTs) .. ")|r", "4ade80")
+    line("scan", "Price", money(scanP), vs(scanP, avg7))
   end
 
+  -- Shift: everything else, in one block
+  block("More", "94a3b8")
+  local speed, speedNote = FT.sellRateParts(id)
+  line("sellRate", "Sells", speed, speedNote)
+  line("min", "Lowest listing", money(FT.num(row, "min")))
+  local qty = FT.num(row, "qty")
+  if qty then line("qty", "Listed", "|cffe2e8f0" .. qty .. "|r") end
+  line("region", "Region avg", money(FT.num(row, "region")))
   local craft = FT.num(row, "craft")
-  if craft then
-    line("craft", money(craft), (row[FT.FIELD.farm] == 1) and "|cfffbbf24+ farm mats|cff94a3b8" or nil, craft)
-  end
-
+  if craft then line("craft", "Craft cost", money(craft), (row[FT.FIELD.farm] == 1) and "|cfffbbf24+ farm mats|r" or nil) end
   local de = FT.deValue(id)
   if de then
-    local vs
-    if now then
-      local diff = de - now
-      vs = diff >= 0 and ("|cff4ade80" .. FT.fmtGold(diff) .. " more than buying it|cff94a3b8")
-        or (FT.fmtGold(-diff) .. " less than buying it")
-    end
-    line("de", "~" .. money(de), vs, de)
+    local now = FT.currentPrice(id)
+    local cmp = now and ((de >= now) and ("|cff4ade80" .. FT.fmtGold(de - now) .. " more than buying it|r") or (FT.fmtGold(now - de) .. " less than buying it")) or nil
+    line("de", "Disenchant", "~" .. money(de), cmp)
   end
-
-  local speed, speedNote = FT.sellRateParts(id)
-  line("sellRate", speed, speedNote)
-  local vend = FT.vendorPrice(id)
-  line("vendor", money(vend), nil, vend)
-
-  -- Shift: the rest
-  local scanP, scanTs, scanQty = FT.scanPrice(id)
-  if scanP then line("scan", money(scanP), FT.fmtAge(scanTs) .. ", " .. scanQty .. " listed", scanP) end
-  local minP = FT.num(row, "min")
-  line("min", money(minP), nil, minP)
-  local qty = FT.num(row, "qty")
-  if qty then line("qty", "|cffe2e8f0" .. qty .. "|r") end
-  local region = FT.num(row, "region")
-  line("region", money(region), nil, region)
-  if market then line("net", money(market * (1 - FT.AH_CUT)), nil, market * (1 - FT.AH_CUT)) end
-  if market and craft then line("profit", signed((market * (1 - FT.AH_CUT) - craft) * mult)) end
+  line("vendor", "Vendor", money(FT.vendorPrice(id)))
+  if market then line("net", "You'd receive", money(market * (1 - FT.AH_CUT))) end
+  if market and craft then line("profit", "Craft profit", signed((market * (1 - FT.AH_CUT) - craft) * mult)) end
   if db.guard and db.guard.on then
     local fl, why = FT.floorPrice(id)
-    if fl then line("floor", money(fl), why, fl) end
+    if fl then line("floor", "Loss Guard floor", money(fl), why) end
   end
 
-  if added and short then
+  if extra and short then
+    if not added then added = true; tooltip:AddLine(" ") end
     tooltip:AddLine(n > 1 and "|cff64748bShift: stack prices & more|r" or "|cff64748bShift: more|r")
   end
   if tooltip.Show then tooltip:Show() end
