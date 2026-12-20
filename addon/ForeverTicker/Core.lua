@@ -107,6 +107,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     FT.attachAuctionHouse()
     FT.installGuard()
   elseif event == "PLAYER_LOGIN" then
+    pcall(FT.useCharScan)                   -- this character's own realm/faction scan
     -- every addon has loaded now: use the shared minimap library if one of them brought it
     pcall(FT.buildMinimapButton)
     pcall(FT.readProfessions)

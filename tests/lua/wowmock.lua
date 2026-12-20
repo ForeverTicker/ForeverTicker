@@ -106,7 +106,10 @@ function clean(p) return (p:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 -- Used by the window and the bar (addon 2.1)
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function UnitName() return "Gorty" end
-function GetRealmName() return "Forever" end
+REALM, FACTION, REGION_ID = "Forever", "Alliance", 1
+function GetRealmName() return REALM end
+function UnitFactionGroup() return FACTION end
+function GetCurrentRegion() return REGION_ID end
 COUNTS = {}
 function GetItemCount(id) return COUNTS[id] or 0 end
 SKILLS = {}

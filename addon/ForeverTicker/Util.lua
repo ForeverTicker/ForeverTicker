@@ -186,3 +186,57 @@ function FT.push(list, row, cap)
   list[#list + 1] = row
   while #list > cap do table.remove(list, 1) end
 end
+
+
+-- Which auction house a character trades on --------------------------------------------------
+-- A character's scan belongs to its own realm and faction. The app tags everything it shares
+-- with the realm picked in the app (the price file's realm, "US PvP - Alliance"), so a scan or an
+-- AH trade from a character on another faction or region must never be shared under it.
+local REGION = { [1] = "US", [2] = "KR", [3] = "EU", [4] = "TW" }
+function FT.charHouseKey()
+  local realm = (GetRealmName and GetRealmName()) or "?"
+  local faction = (UnitFactionGroup and UnitFactionGroup("player")) or "?"
+  return realm .. "|" .. faction
+end
+
+-- true when this character trades on the price file's auction house, as far as the game can tell
+-- (faction and region; the ruleset is checked by the server against Blizzard's prices).
+function FT.charOnPriceFileHouse()
+  local d = FT.data()
+  local realm = d and d.realm
+  if type(realm) ~= "string" or realm == "" then return true end
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  if faction and (faction == "Alliance" or faction == "Horde") and not realm:find(faction, 1, true) then return false, realm end
+  local region = GetCurrentRegion and REGION[GetCurrentRegion()]
+  if region and realm:sub(1, 2) ~= region then return false, realm end
+  return true, realm
+end
+
+-- At login: this character's own scan becomes the current one (tooltips, the scan question).
+-- Up to 6 realm/faction scans are kept; the oldest go first.
+function FT.useCharScan()
+  local db = ForeverTickerDB
+  if not db then return end
+  db.scans = type(db.scans) == "table" and db.scans or {}
+  local key = FT.charHouseKey()
+  local cur = db.localScan
+  if type(cur) == "table" and (tonumber(cur.ts) or 0) > 0 then
+    cur.key = cur.key or key                -- a scan from before 2.3 beta.7: it belongs to whoever logs in first
+    db.scans[cur.key] = cur
+  end
+  db.localScan = db.scans[key] or { ts = 0, items = {}, key = key }
+  local keys = {}
+  for k, v in pairs(db.scans) do keys[#keys + 1] = { k = k, ts = tonumber(v.ts) or 0 } end
+  table.sort(keys, function(a, b) return a.ts > b.ts end)
+  for i = 7, #keys do db.scans[keys[i].k] = nil end
+end
+
+local warnedHouse = false
+function FT.warnOtherHouse(what)
+  local ok, realm = FT.charOnPriceFileHouse()
+  if ok or warnedHouse or not FT.sharing() then return ok end
+  warnedHouse = true
+  FT.print((what or "This") .. " stays on your PC: this character isn't on " .. tostring(realm)
+    .. ", the realm your ForeverTicker app is set to. Switch the app's realm to share from this character.", "fbbf24")
+  return false
+end

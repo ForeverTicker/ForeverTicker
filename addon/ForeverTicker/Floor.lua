@@ -74,6 +74,7 @@ end
 function FT.logTrade(kind, itemId, qty, unit)
   itemId, qty, unit = tonumber(itemId), math.max(1, tonumber(qty) or 1), math.floor(tonumber(unit) or 0)
   if not itemId or itemId <= 0 or unit <= 0 then return end
+  if not FT.warnOtherHouse("This AH trade") then return end   -- another faction's or region's prices
   add("trades", { time(), kind, itemId, qty, unit })
 end
 

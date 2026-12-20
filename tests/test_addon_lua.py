@@ -131,6 +131,11 @@ def test_settings_upgrade_resets_tooltip_lines_once(tmp_path):
     assert p.returncode == 0, p.stderr + p.stdout
 
 
+def test_scans_belong_to_their_own_realm_and_faction(tmp_path):
+    p, _ = run("scenario_house.lua", tmp_path)
+    assert p.returncode == 0, p.stderr + p.stdout
+
+
 def test_flows_and_rows_pass_server_checks(tmp_path):
     p, rows = run("scenario_flows.lua", tmp_path, with_data=False)
     assert p.returncode == 0, p.stderr + p.stdout

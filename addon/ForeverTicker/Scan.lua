@@ -46,8 +46,12 @@ local function finish()
     return
   end
   local db = ForeverTickerDB
-  db.localScan = { ts = time(), items = items }
-  db.floor.scanAt = FT.sharing() and db.localScan.ts or 0
+  db.localScan = { ts = time(), items = items, key = FT.charHouseKey() }
+  db.scans = type(db.scans) == "table" and db.scans or {}
+  db.scans[db.localScan.key] = db.localScan
+  -- shared only when this character is on the app's realm (see FT.charOnPriceFileHouse)
+  local here = FT.warnOtherHouse("This scan")
+  db.floor.scanAt = (FT.sharing() and here) and db.localScan.ts or 0
   FT.print(string.format("AH scan done: %d items.", count))
   if FT.RefreshUI then FT.RefreshUI() end
 end
