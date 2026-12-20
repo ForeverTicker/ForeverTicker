@@ -17,6 +17,7 @@ FT.DEFAULTS = {
   stackAlways = false,     -- always show whole-stack prices, Shift or not
   salvager = false,        -- Arcane Salvager: +15% dust and essence on disenchants
   askScan = true,          -- offer a full AH scan when you open the AH and your last one is old
+  guildAsk = false,        -- offer a ready answer when a guildie asks an item's price (Guild.lua)
   guard = { on = true, vendor = true, craft = true },
   minimap = { angle = 215, hidden = false },
   lines = {},

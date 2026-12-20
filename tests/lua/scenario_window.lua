@@ -109,6 +109,17 @@ local dt = clean(pf.detail:GetText())
 assert(dt:find("Blizzard API  as of %d+:%d%d[ap]m") and dt:find("Price  115%.00g"), dt)
 assert(dt:find("ForeverTicker  shared scans") and dt:find("Price  share your scans"), "the ForeverTicker block invites: " .. dt)
 assert(dt:find("Blizzard API") < dt:find("ForeverTicker  shared") and dt:find("ForeverTicker  shared") < (dt:find("Value") or math.huge), "block order")
+-- the shown item is highlighted in the list, and the highlight follows a click
+assert(pf.list.rows[1]._sel, "first result highlighted")
+for i = 2, #pf.list.rows do assert(not pf.list.rows[i]._sel, "only one row highlighted") end
+pf.box:SetText("o"); pf.box:GetScript("OnTextChanged")(pf.box)
+pf.box:SetText("on"); pf.box:GetScript("OnTextChanged")(pf.box)
+local r2 = pf.list.rows[2]
+assert(r2 and r2:IsShown(), "a second result to click")
+do
+  r2:GetScript("OnClick")(r2)
+  assert(r2._sel and not pf.list.rows[1]._sel, "highlight moves to the clicked row")
+end
 
 -- raid kit: adds the healer kit, counts what you have
 COUNTS[13444] = 5

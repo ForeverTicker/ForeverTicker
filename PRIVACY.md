@@ -33,6 +33,8 @@ Every upload also includes the realm/faction ID (prices differ by realm) and the
 
 **Never sent or stored:** character, guild or account names, BattleTag, gold balance, inventory or bank, chat, your location in the world, NPC or player names, Windows username or paths, or your IP address.
 
+**Guild price answers (off by default, `guildAsk`):** when switched on in `/ft` settings and a guildie asks an item's price in guild chat, the addon shows you a ready answer in a pop-up. Nothing is sent unless you click **Reply in guild**; then your answer goes to guild chat as your own message, and your addon tells guildmates' ForeverTicker addons the item was answered (an in-game addon message to your guild holding only the item ID), so their pop-ups close. Guild chat is read only inside the game to spot the question; none of it is stored, uploaded or sent anywhere.
+
 The addon only reads windows you open yourself. It never clicks, buys, sells or trains anything, and the companion never reads WoW memory or injects code; it only reads `SavedVariables\ForeverTicker.lua` and writes files inside `Interface\AddOns\ForeverTicker\` and `Interface\AddOns\ForeverTicker_Data\`.
 
 ## 4. How Uploads Stay Anonymous

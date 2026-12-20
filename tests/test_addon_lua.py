@@ -195,3 +195,8 @@ def test_v1_app_gets_an_update_notice(tmp_path):
 def test_shift_never_reenters_secure_buttons_or_in_combat(tmp_path):
     p, _ = run("scenario_shiftsecure.lua", tmp_path)
     assert p.returncode == 0, p.stderr + p.stdout
+
+
+def test_guild_price_questions_popup_and_one_answer(tmp_path):
+    p, _ = run("scenario_guild.lua", tmp_path)
+    assert p.returncode == 0, p.stderr + p.stdout

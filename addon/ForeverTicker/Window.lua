@@ -540,6 +540,7 @@ FT.addPage("prices", "Prices", "Interface\\Icons\\INV_Misc_Spyglass_03", functio
     r:SetScript("OnClick", function(self) f.pick = self.id; f.show(self.id) end)
   end, function(r, it)
     r.id = it.id
+    r._sel = it.id == f.shown
     r.fs:SetText(it.name)
     local p = FT.marketPrice(it.id)
     r.pr:SetText(p and gs(p) or "")
@@ -568,6 +569,7 @@ FT.addPage("prices", "Prices", "Interface\\Icons\\INV_Misc_Spyglass_03", functio
   end
   f.show = function(id)
     f.shown = id
+    for _, r in ipairs(L.rows) do r:SetSel(r:IsShown() and r.id == id) end
     dt:SetText(priceDetail(id))
     local h = FT.history(id)
     chart:SetHistory(h)

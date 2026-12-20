@@ -29,6 +29,7 @@ local function darkFrame(f, w, h, title)
   close:SetScript("OnClick", function() f:Hide() end)
   return f
 end
+FT.darkFrame = darkFrame
 
 -- The sharing question: asked once, never on by default ------------------------------
 function FT.showSharingPrompt()
@@ -385,6 +386,9 @@ function FT.buildSettings(f)
   y = y - 22
   check(0, "Ask to scan the AH when I open it (if my scan is over an hour old)", function() return db.askScan ~= false end,
     function(v) db.askScan = v end)
+  y = y - 22
+  check(0, "Offer to answer guild price questions (a pop-up; you click to send)", function() return db.guildAsk end,
+    function(v) db.guildAsk = v; if not v and FT.closeGuildAsk then FT.closeGuildAsk() end end)
   y = y - 30
 
   section("Tooltip lines (tick to show)")

@@ -144,11 +144,15 @@ function FT.ui.list(parent, rowH, buildRow, fill)
         r = CreateFrame("Button", nil, child, "BackdropTemplate")
         backdrop(r)
         r:SetHeight(rowH)
-        track(r, function(o, t)
-          local c = (o._i or 0) % 2 == 0 and t.panel or t.bg
-          if o.SetBackdropColor then o:SetBackdropColor(c[1], c[2], c[3], 0.9) end
-          if o.SetBackdropBorderColor then o:SetBackdropBorderColor(c[1], c[2], c[3], 0) end
-        end)
+        -- selected rows (SetSel) get the accent fill and border, like a selected button
+        local function paint(o, t)
+          local c = o._sel and t.accent or ((o._i or 0) % 2 == 0 and t.panel or t.bg)
+          if o.SetBackdropColor then o:SetBackdropColor(c[1], c[2], c[3], o._sel and 0.28 or 0.9) end
+          local e = o._sel and t.accent or c
+          if o.SetBackdropBorderColor then o:SetBackdropBorderColor(e[1], e[2], e[3], o._sel and 1 or 0) end
+        end
+        r.SetSel = function(self, on) self._sel = on and true or false; paint(self, FT.theme()) end
+        track(r, paint)
         buildRow(r)
         rows[i] = r
       end
