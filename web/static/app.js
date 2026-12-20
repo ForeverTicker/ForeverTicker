@@ -139,14 +139,15 @@ function fmtAsOf(tsSec) {
   return `as of ${tStr}, ${ago}`;
 }
 
-// Chart prices are always in gold (0.47g, never 47.41s): 2 decimals, up to 4 under 1g so copper still shows.
+// Chart prices are always in gold, rounded to 2 decimals (0.0761g shows as 0.08g); under half a silver shows "<0.01g".
 function fmtChartC(c) {
   if (c == null || !isFinite(c)) return "--";
   if (!useDecimal) return fmtGold(c);
   const neg = c < 0 ? "-" : "";
   const a = Math.abs(Math.round(c));
-  if (a >= 10000) return neg + fmtGold(a);
-  return `${neg}${(a / 10000).toFixed(4).replace(/(\.\d\d)(\d*?)0+$/, "$1$2")}g`;
+  if (a > 0 && a < 50) return `${neg}<0.01g`;
+  const g = Math.round(a / 100) / 100;
+  return `${neg}${g.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}g`;
 }
 
 function fmtGoldAxis(g) {
