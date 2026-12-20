@@ -302,3 +302,49 @@ function FT.levelShopping(prof, steps)
   end)
   return list, total, unpriced
 end
+
+
+-- Legacy Points ---------------------------------------------------------------------------
+-- WoW: Forever gives 1 account-wide Legacy Point the first time you reach skill 150, 225 and 300
+-- in each of the six crafting professions (Blizzard's Legacy System announcement). The addon can't
+-- see whether another character already earned one, so it says "if not earned yet".
+FT.LEGACY_PROFS = { Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true,
+  Leatherworking = true, Tailoring = true }
+FT.LEGACY_AT = { 150, 225, 300 }
+
+function FT.nextLegacy(prof, rank)
+  if not FT.LEGACY_PROFS[prof] then return nil end
+  for _, m in ipairs(FT.LEGACY_AT) do if (rank or 0) < m then return m end end
+  return nil
+end
+
+-- The route's steps from rank up to (not past) the milestone, crafts scaled for a part-step.
+function FT.stepsTo(prof, rank, upto)
+  local out = {}
+  for _, st in ipairs(FT.nextSteps(prof, rank, math.max(1, upto - (rank or 1))) or {}) do
+    if st.from < upto then
+      if st.to > upto then
+        st = { s = st.s, from = st.from, to = upto,
+          left = math.max(1, math.ceil(st.left * (upto - st.from) / math.max(1, st.to - st.from))) }
+      end
+      out[#out + 1] = st
+    end
+  end
+  return out
+end
+
+-- Auctionator shopping list -----------------------------------------------------------------
+-- Auctionator imports "List name^"Exact item"^"Exact item"": ^ between search terms, quotes for
+-- an exact-name search. Quantities aren't included (their field isn't documented); the
+-- ForeverTicker list shows how many to buy. Items whose name isn't cached yet are left out.
+function FT.auctionatorList(name, ids)
+  local terms, seen, missing = { (name:gsub("[%^\"]", "")) }, {}, 0
+  for _, id in ipairs(ids) do
+    if not seen[id] then
+      seen[id] = true
+      local n = FT.itemName(id)
+      if n and n ~= "" then terms[#terms + 1] = '"' .. n:gsub('[%^"]', "") .. '"' else missing = missing + 1 end
+    end
+  end
+  return table.concat(terms, "^"), #terms - 1, missing
+end

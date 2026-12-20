@@ -763,17 +763,31 @@ FT.addPage("leveling", "Leveling", "Interface\\Icons\\INV_Misc_Book_09", functio
     r.t:SetText((e.buy > 0 and e.each) and gs(e.each * e.buy) or "")
   end)
   B.scroll:SetPoint("TOPLEFT", 0, -276)
-  B.scroll:SetPoint("BOTTOMRIGHT", -22, 22)
+  B.scroll:SetPoint("BOTTOMRIGHT", -22, 40)
   f.shop = B
-  f.foot = para(f, "muted", CW - 20, 0, 0)
+  f.legacy = para(f, "text", CW - 20, 0, 0)
+  f.legacy:ClearAllPoints()
+  f.legacy:SetPoint("BOTTOMLEFT", 0, 22)
+  f.legacy:SetWordWrap(false)
+  f.foot = para(f, "muted", CW - 180, 0, 0)
   f.foot:ClearAllPoints()
   f.foot:SetPoint("BOTTOMLEFT", 0, 2)
-  f.foot:SetText("The full route, with costs and recipes you can skip: foreverticker.com, Leveling tab.")
+  f.foot:SetText("Full route, costs and recipes you can skip: foreverticker.com, Leveling tab.")
+  f.export = FT.ui.button(f, "Copy Auctionator list", 150, 20, function()
+    local ids = {}
+    for _, e in ipairs(f.shopItems or {}) do
+      if e.buy > 0 and not e.vendor and e.kind ~= "Vendor" then ids[#ids + 1] = e.id end
+    end
+    FT.copyAuctionatorList("ForeverTicker " .. (f.prof or "Leveling"), ids)
+  end)
+  f.export.tip = "A shopping list for Auctionator with everything above you still need from the Auction House "
+    .. "(not vendor goods)."
+  f.export:SetPoint("BOTTOMRIGHT", -24, 0)
 end, function(f)
   local profs = FT.routeProfessions()
   if #profs == 0 then
     f.note:SetText(hx("bad") .. "No leveling routes in your price file yet.|r Let the ForeverTicker app sync, then /reload.")
-    f.steps:SetItems({}); f.shop:SetItems({}); f.total:SetText("")
+    f.steps:SetItems({}); f.shop:SetItems({}); f.total:SetText(""); f.legacy:SetText(""); f.shopItems = {}
     for _, b in ipairs(f.tabs) do b:Hide() end
     return
   end
@@ -802,7 +816,7 @@ end, function(f)
   local steps = FT.nextSteps(f.prof, rank, LEVEL_SPAN) or {}
   if #steps == 0 then
     f.note:SetText(hx("good") .. f.prof .. " " .. rank .. ": you're past the end of the route.|r")
-    f.steps:SetItems({}); f.shop:SetItems({}); f.total:SetText("")
+    f.steps:SetItems({}); f.shop:SetItems({}); f.total:SetText(""); f.legacy:SetText(""); f.shopItems = {}
     return
   end
   local upto = steps[#steps].to
@@ -815,7 +829,19 @@ end, function(f)
   f.steps:SetItems(steps, CW - 30)
   local shop, total, unpriced = FT.levelShopping(f.prof, steps)
   f.total:SetText("Total " .. hx("gold") .. g(total) .. "|r" .. (unpriced > 0 and ("  " .. hx("bad") .. unpriced .. " without a price|r") or ""))
+  f.shopItems = shop
   f.shop:SetItems(shop, CW - 30)
+  -- Legacy Point: the next 150 / 225 / 300 milestone and what the route still needs bought to get there
+  local m = mine and FT.nextLegacy(f.prof, rank)
+  if m then
+    local _, toM = FT.levelShopping(f.prof, FT.stepsTo(f.prof, rank, m))
+    f.legacy:SetText(hx("accent") .. "Legacy Point at " .. m .. "|r  " .. (m - rank) .. " points away, about "
+      .. hx("gold") .. g(toM) .. "|r to buy" .. hx("muted") .. " (if you haven't earned it on another character)|r")
+  elseif mine and FT.LEGACY_PROFS[f.prof] then
+    f.legacy:SetText(hx("good") .. "All three " .. f.prof .. " Legacy Points reached on this character.|r")
+  else
+    f.legacy:SetText(FT.LEGACY_PROFS[f.prof] and (hx("muted") .. f.prof .. " gives a Legacy Point at 150, 225 and 300.|r") or "")
+  end
 end)
 
 -- ---------------------------------------------------------------------------
@@ -843,6 +869,13 @@ end
 
 FT.addPage("consumes", "Raid Consumes", "Interface\\Icons\\INV_Potion_97", function(f)
   header(f, "Your raid kit", 0, 0)
+  local exp = FT.ui.button(f, "Copy Auctionator list", 150, 20, function()
+    local ids = {}
+    for _, e in ipairs(FT.consumesNeeds()) do if e.need > 0 then ids[#ids + 1] = e.id end end
+    FT.copyAuctionatorList("ForeverTicker Raid Consumes", ids)
+  end)
+  exp.tip = "A shopping list for Auctionator with everything in your kit you're still short of."
+  exp:SetPoint("TOPRIGHT", -24, 0)
   local c = FT.char()
   for i, k in ipairs(FT.KITS) do
     local b = FT.ui.button(f, "+ " .. k[1], 116, 24, function()

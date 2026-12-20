@@ -199,6 +199,15 @@ function FT.sellRateText(id)
   return string.format("%s |cffe2e8f0%s/day|r%s", speed, perDayTxt, rateTxt)
 end
 
+-- Price spike: how many times its 7-day average an item is listed at now, when that's 2x or more.
+-- nil for ordinary prices and for items under 1 silver (copper swings are noise).
+FT.SPIKE_AT = 2.0
+function FT.spikeRatio(now, avg7)
+  if not now or not avg7 or avg7 < 100 or now < 100 then return nil end
+  local r = now / avg7
+  return r >= FT.SPIKE_AT and r or nil
+end
+
 -- For the tooltip: the speed word on the right, the numbers beside the label.
 -- -> "|cff4ade80Fast|r", "43/day, 31% of listings sell"
 function FT.sellRateParts(id)

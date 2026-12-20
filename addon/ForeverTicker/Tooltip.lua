@@ -7,6 +7,7 @@ FT.LINES = {
   { key = "market",   label = "Market (Blizzard)", on = true, shift = false, note = "ForeverTicker's market value for this realm, from Blizzard's own auction data (published about hourly)." },
   { key = "live",     label = "Player scans",    on = true,  shift = false, note = "What players saw at the Auction House since Blizzard's last snapshot (shared through the Floor): the typical listing, and how many players' scans back it." },
   { key = "avg7",     label = "7-day avg",       on = true,  shift = false, note = "Average price over the last 7 days, and how today compares." },
+  { key = "spike",    label = "Price spike",     on = true,  shift = false, note = "Warns when an item is listed at twice its 7-day average or more, so you don't overpay for inflated listings." },
   { key = "craft",    label = "Craft cost",      on = true,  shift = false, note = "Cheapest way to craft it with materials at today's prices (vendor goods at vendor price)." },
   { key = "de",       label = "Disenchant",      on = true,  shift = false, note = "Average value of what disenchanting gives, after the AH cut." },
   { key = "sellRate", label = "Sells",           on = true,  shift = false, note = "How many sell per day on this realm and how many listings sell." },
@@ -135,6 +136,9 @@ render = function(tooltip, id, override)
       else cmp = "now about the same" end
     end
     line("avg7", money(avg7), cmp, avg7)
+    -- Price spike: listed at 2x+ its usual price (inflated posts, a cornered market). Not for copper items.
+    local ratio = FT.spikeRatio(now, avg7)
+    if ratio then line("spike", string.format("|cfff87171%.1fx usual|r", ratio), "think twice before buying") end
   end
 
   local craft = FT.num(row, "craft")

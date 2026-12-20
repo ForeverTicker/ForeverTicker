@@ -72,6 +72,57 @@ function FT.showSharingPrompt()
   -- Closing with X or Escape decides nothing; it asks again next login.
 end
 
+-- A box with text to copy (Ctrl+A, Ctrl+C): Auctionator shopping lists -----------------------
+local copyBox
+function FT.showCopyBox(title, text, hint)
+  if not copyBox then
+    local f = CreateFrame("Frame", "ForeverTickerCopyBox", UIParent, "BackdropTemplate")
+    f:SetFrameStrata("DIALOG")
+    darkFrame(f, 520, 200, "")
+    f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.hint:SetPoint("TOPLEFT", 14, -40)
+    f.hint:SetWidth(492)
+    f.hint:SetJustifyH("LEFT")
+    local bg = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    bg:SetPoint("TOPLEFT", 12, -84)
+    bg:SetPoint("BOTTOMRIGHT", -12, 44)
+    bg:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+    bg:SetBackdropColor(0.02, 0.04, 0.08, 1)
+    f.eb = CreateFrame("EditBox", nil, bg)
+    f.eb:SetPoint("TOPLEFT", 6, -6)
+    f.eb:SetPoint("BOTTOMRIGHT", -6, 6)
+    f.eb:SetMultiLine(true)
+    f.eb:SetAutoFocus(true)
+    f.eb:SetFontObject(ChatFontNormal)
+    f.eb:SetScript("OnEscapePressed", function() f:Hide() end)
+    f.eb:SetScript("OnTextChanged", function(self, user) if user then self:SetText(f.text or ""); self:HighlightText() end end)
+    local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    close:SetSize(120, 24)
+    close:SetPoint("BOTTOMRIGHT", -12, 12)
+    close:SetText("Done")
+    close:SetScript("OnClick", function() f:Hide() end)
+    tinsert(UISpecialFrames, "ForeverTickerCopyBox")
+    copyBox = f
+  end
+  copyBox.text = text
+  copyBox.hint:SetText("|cffe2e8f0" .. (title or "") .. "|r\n|cff94a3b8" .. (hint or "Press Ctrl+C to copy.") .. "|r")
+  copyBox.eb:SetText(text)
+  copyBox:Show()
+  copyBox.eb:SetFocus()
+  copyBox.eb:HighlightText()
+end
+
+function FT.copyAuctionatorList(name, ids)
+  local str, n, missing = FT.auctionatorList(name, ids)
+  if n == 0 then
+    FT.print(missing > 0 and "Hover over those items once so the game knows their names, then try again."
+      or "Nothing to buy on this list.", "fbbf24")
+    return
+  end
+  FT.showCopyBox("Auctionator shopping list: " .. n .. " items" .. (missing > 0 and (" (" .. missing .. " not loaded yet: hover them, then copy again)") or ""), str,
+    "Press Ctrl+C. In Auctionator: Shopping tab, Import, paste (Ctrl+V), OK. Quantities stay on ForeverTicker's list.")
+end
+
 -- "Scan the AH now?" when you open the Auction House -----------------------------------
 -- Asked when your last scan is over an hour old (or you never scanned), at most once per AH
 -- visit and never twice within 15 minutes. "Not now" waits for the next visit; the box in it,
@@ -94,6 +145,58 @@ function FT.scanAskDue(now)
   return true
 end
 
+-- The pop-up's stock-ticker strip: this week's real movers on your realm, scrolling.
+-- "Peacebloom 27c +12%  ·  Linen Cloth 1s 40c -9%  ·  ..." (falls back to the mission line)
+function FT.scanTickerText()
+  local up, down = {}, {}
+  if FT.movers then up, down = FT.movers(5) end
+  local parts = {}
+  local n = math.max(#up, #down)
+  for i = 1, n do                                   -- alternate risers and fallers
+    for _, e in ipairs({ up[i], down[i] }) do
+      local price = FT.currentPrice(e.id) or FT.marketPrice(e.id)
+      if price then
+        parts[#parts + 1] = "|cffe2e8f0" .. (FT.itemName(e.id) or ("item " .. e.id)) .. "|r "
+          .. FT.fmtGold(price) .. " " .. FT.fmtChange(e.change, 0)
+      end
+    end
+  end
+  if #parts == 0 then
+    return "|cff38bdf8FOREVERTICKER|r  |cff94a3b8live prices between Blizzard's hourly updates, in game and on foreverticker.com|r"
+  end
+  return "|cff38bdf8THIS WEEK|r  " .. table.concat(parts, "  |cff475569·|r  ")
+end
+
+local function buildTickerStrip(f)
+  local strip = CreateFrame("Frame", nil, f, "BackdropTemplate")
+  strip:SetPoint("TOPLEFT", 1, -31)
+  strip:SetPoint("TOPRIGHT", -1, -31)
+  strip:SetHeight(20)
+  strip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+  strip:SetBackdropColor(0.02, 0.04, 0.08, 1)
+  if strip.SetClipsChildren then strip:SetClipsChildren(true) end
+  local fs = strip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  fs:SetWordWrap(false)
+  fs:SetPoint("LEFT", strip, "LEFT", 0, 0)
+  strip.text, strip.x, strip.loop = fs, 0, 0
+  strip:SetScript("OnUpdate", function(self, el)
+    if self.loop <= 0 then return end
+    self.x = self.x - (el or 0) * 45                  -- pixels per second
+    if self.x <= -self.loop then self.x = self.x + self.loop end
+    self.text:ClearAllPoints()
+    self.text:SetPoint("LEFT", self, "LEFT", self.x, 0)
+  end)
+  function strip:SetTicker(text)
+    local seg = text .. "          "
+    self.text:SetText(seg)
+    local w = self.text.GetStringWidth and self.text:GetStringWidth() or 0
+    self.loop = (w and w > 0) and w or 0
+    self.text:SetText(seg .. seg .. seg)              -- long enough to fill the strip while it wraps round
+    self.x = 0
+  end
+  return strip
+end
+
 function FT.askScan()
   if not FT.scanAskDue() or not FT.isAuctionHouseOpen() then return end
   askedAt = time()
@@ -101,10 +204,11 @@ function FT.askScan()
   if not scanAsk then
     local f = CreateFrame("Frame", "ForeverTickerScanAsk", UIParent, "BackdropTemplate")
     f:SetFrameStrata("DIALOG")
-    darkFrame(f, 380, 150, "Auction House")
+    darkFrame(f, 400, 222, "Auction House")
+    f.ticker = buildTickerStrip(f)
     f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.body:SetPoint("TOPLEFT", 14, -40)
-    f.body:SetWidth(352)
+    f.body:SetPoint("TOPLEFT", 14, -60)
+    f.body:SetWidth(372)
     f.body:SetJustifyH("LEFT")
     f.never = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     f.never:SetSize(20, 20)
@@ -136,8 +240,14 @@ function FT.askScan()
   local last = db.localScan and db.localScan.ts or 0
   scanAsk.body:SetText("Scan the Auction House now?\n"
     .. "|cff94a3b8Your last scan: " .. (last > 0 and FT.fmtAge(last) or "never") .. ". It takes up to a minute and you can "
-    .. "keep using the AH. You get prices from right now in your tooltips"
-    .. (FT.sharing() and ", and they're shared anonymously with the Floor.|r" or ". They stay on your PC.|r"))
+    .. "keep using the AH. You get prices from right now in your tooltips.|r\n\n"
+    .. (FT.sharing()
+      and "|cff38bdf8Thanks, Floor trader!|r |cffe2e8f0Blizzard updates prices about once an hour. Shared scans keep "
+        .. "ForeverTicker live in between, in game and on foreverticker.com, for everyone. Anonymous, always.|r"
+      or "|cffe2e8f0Your scan stays on your PC.|r |cff94a3b8Blizzard updates prices about once an hour; players who "
+        .. "share their scans keep ForeverTicker live in between, in game and on foreverticker.com. Join them any time "
+        .. "in /ft (anonymous, off unless you say yes).|r"))
+  scanAsk.ticker:SetTicker(FT.scanTickerText())
   scanAsk.never:SetChecked(false)
   scanAsk:ClearAllPoints()
   local ah = AuctionHouseFrame or AuctionFrame

@@ -67,3 +67,17 @@ assert(labels(render(13468, false)) == "Market (Blizzard) | 7-day avg | Sells", 
 
 for _, p in ipairs(PRINTS) do assert(not p:find("tooltip error"), p) end
 for _, l in ipairs(render(13468, true, 5)) do assert(not l:lower():find("tsm"), l) end
+
+-- Price spike: a listing at 2x+ its 7-day average gets a warning line; ordinary prices don't
+assert(not find(lotus, "^Price spike"), "no spike at a normal price")
+assert(FT.spikeRatio(300, 100) == 3 and FT.spikeRatio(150, 100) == nil, "2x is the line")
+assert(FT.spikeRatio(80, 30) == nil, "copper items never warn")
+local keep = ForeverTickerDB.localScan
+ForeverTickerDB.localScan = { ts = NOW - 60, items = { [13468] = { min = 3400000, p5 = 3500000, qty = 3 } } }
+local spiked = render(13468, false)
+assert(find(spiked, "^Price spike %(think twice before buying%)  ==>  3%.%dx usual$"), table.concat(spiked, "\n"))
+ForeverTickerDB.lines = ForeverTickerDB.lines or {}
+ForeverTickerDB.lines.spike = { enabled = false }
+assert(not find(render(13468, false), "^Price spike"), "the line can be switched off")
+ForeverTickerDB.lines.spike = nil
+ForeverTickerDB.localScan = keep

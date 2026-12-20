@@ -68,6 +68,19 @@ shop = FT.levelShopping("Alchemy", fresh)
 assert(shop[1].id == 9002 and shop[1].kind == "Vendor" and shop[1].need == 1, "pattern first")
 FT.char().known.Alchemy[2337] = true
 
+-- Legacy Points: 150 / 225 / 300 in the six crafting professions only
+assert(FT.nextLegacy("Alchemy", 80) == 150 and FT.nextLegacy("Alchemy", 150) == 225 and FT.nextLegacy("Alchemy", 300) == nil, "milestones")
+assert(FT.nextLegacy("Mining", 10) == nil and FT.nextLegacy("Cooking", 10) == nil, "gathering and secondary give none")
+local toM = FT.stepsTo("Alchemy", 80, 90)
+assert(#toM == 1 and toM[1].to == 90 and toM[1].left == math.ceil(25 * 10 / 20), "steps cut at the milestone: " .. tostring(toM[1] and toM[1].left))
+
+-- Auctionator shopping list: List^"Exact name"^..., names only, unknown names left out
+local str, n, missing = FT.auctionatorList("ForeverTicker Alchemy", { 1, 1, 424242 })
+assert(str == 'ForeverTicker Alchemy^"' .. FT.itemName(1) .. '"' and n == 1 and missing == 1, str)
+FT.copyAuctionatorList("ForeverTicker Test", { 1 })
+assert(ForeverTickerCopyBox:IsShown() and ForeverTickerCopyBox.eb:GetText() == 'ForeverTicker Test^"' .. FT.itemName(1) .. '"', "copy box")
+ForeverTickerCopyBox:Hide()
+
 -- the window: every page builds and refreshes
 FT.openWindow()
 assert(ForeverTickerWindow:IsShown(), "window open")
@@ -109,6 +122,18 @@ FT.showPage("disenchant")
 local dtext = clean(FT._pages.disenchant.frame.total:GetText())
 assert(dtext:find("^1 items"), dtext)
 
+-- the Leveling page shows the next Legacy Point and exports what's left to buy
+FT.showPage("leveling")
+local lv = FT._pages.leveling.frame
+local mineA = FT.char().profs.Alchemy
+local legacyText = clean(lv.legacy:GetText() or "")
+if mineA and mineA.rank < 300 then
+  assert(legacyText:find("Legacy Point at " .. FT.nextLegacy("Alchemy", mineA.rank)), legacyText)
+end
+lv.export._scripts.OnClick(lv.export)       -- never errors, whatever the list holds
+if ForeverTickerCopyBox then ForeverTickerCopyBox:Hide() end
+FT._pages.consumes = FT._pages.consumes
+
 -- the bar: hidden until useful, then follows the AH
 assert(not ForeverTickerBar:IsShown(), "bar hidden when nothing is open")
 fire("AUCTION_HOUSE_SHOW"); runTimers()
@@ -130,6 +155,17 @@ fire("AUCTION_HOUSE_SHOW"); runTimers()
 assert(ForeverTickerScanAsk and ForeverTickerScanAsk:IsShown(), "asks when the last scan is 2 hours old")
 assert(clean(ForeverTickerScanAsk.body:GetText()):find("Your last scan: 2"), clean(ForeverTickerScanAsk.body:GetText()))
 assert(replicated == 0, "nothing scans before you click")
+local askText = clean(ForeverTickerScanAsk.body:GetText())
+assert(askText:find(FT.sharing() and "Thanks, Floor trader" or "stays on your PC"), askText)
+assert(askText:find("foreverticker.com"), "says what scans are for")
+local tick = clean(ForeverTickerScanAsk.ticker.text:GetText() or "")
+assert(tick:find("THIS WEEK") or tick:find("FOREVERTICKER"), "ticker strip: " .. tick)
+local up, down = FT.movers(5)
+if #up + #down > 0 then
+  local first = up[1] or down[1]
+  assert(tick:find(FT.itemName(first.id), 1, true), "ticker shows this week's movers: " .. tick)
+end
+ForeverTickerScanAsk.ticker._scripts.OnUpdate(ForeverTickerScanAsk.ticker, 0.5)   -- scrolling never errors
 ForeverTickerScanAsk.yes._scripts.OnClick(ForeverTickerScanAsk.yes)
 assert(replicated == 1 and FT.scanRunning() and not ForeverTickerScanAsk:IsShown(), "Scan now starts the scan")
 fire("AUCTION_HOUSE_CLOSED"); runTimers()
