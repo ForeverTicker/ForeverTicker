@@ -136,15 +136,25 @@ function fmtAsOf(tsSec) {
   const mins = Math.max(0, Math.round((Date.now() - dt.getTime()) / 60000));
   const ago = mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : `${Math.floor(mins / 60)}h ${mins % 60}m ago`;
   const tStr = dt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  return `as of ${tStr} (${ago})`;
+  return `as of ${tStr}, ${ago}`;
+}
+
+// Chart prices are always in gold (0.47g, never 47.41s): 2 decimals, up to 4 under 1g so copper still shows.
+function fmtChartC(c) {
+  if (c == null || !isFinite(c)) return "--";
+  if (!useDecimal) return fmtGold(c);
+  const neg = c < 0 ? "-" : "";
+  const a = Math.abs(Math.round(c));
+  if (a >= 10000) return neg + fmtGold(a);
+  return `${neg}${(a / 10000).toFixed(4).replace(/(\.\d\d)(\d*?)0+$/, "$1$2")}g`;
 }
 
 function fmtGoldAxis(g) {
   const c = Math.round(g * 10000);
-  if (!isFinite(c) || c <= 0) return "0c";
+  if (!isFinite(c) || c <= 0) return useDecimal ? "0g" : "0c";
   const go = Math.floor(c / 10000), si = Math.floor((c % 10000) / 100), co = c % 100;
   if (go >= 100) return `${go.toLocaleString()}g`;
-  if (useDecimal) return fmtGold(c);
+  if (useDecimal) return fmtChartC(c);
   if (go > 0) return si > 0 ? `${go}g ${si}s` : `${go}g`;
   if (si > 0) return co > 0 ? `${si}s ${co}c` : `${si}s`;
   return `${co}c`;
@@ -275,16 +285,16 @@ function renderChart() {
     `<span class="ohlc-item"><span class="lg-dot ${cls}"></span>${name} <b>${val}</b>${extra}</span>`;
   const netTag = (sellC, costC) => {
     const net = sellC * 0.95 - costC;
-    return `<span class="ohlc-meta ${net >= 0 ? "ft-c-pos" : "ft-c-neg"}">(${net >= 0 ? "+" : "-"}${fmtGold(Math.abs(net))} net)</span>`;
+    return `<span class="ohlc-meta ${net >= 0 ? "ft-c-pos" : "ft-c-neg"}">(${net >= 0 ? "+" : "-"}${fmtChartC(Math.abs(net))} net)</span>`;
   };
   const legend = (ahC, avgC, usCv, craftCv, listed) => {
-    const p = [lg("lg-ah", "AH Price", fmtGold(ahC))];
-    if (craftCv > 0) p.push(lg("lg-craft", `Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))}`, fmtGold(craftCv), netTag(ahC, craftCv)));
+    const p = [lg("lg-ah", "AH Price", fmtChartC(ahC))];
+    if (craftCv > 0) p.push(lg("lg-craft", `Craft Cost${esc(cdNote(lastData.this_recipe) + farmNote(lastData.this_recipe))}`, fmtChartC(craftCv), netTag(ahC, craftCv)));
     const nowC = lastData.this_recipe?.now;
     if (craftCv > 0 && nowC && nowC.per_item > 0)
-      p.push(lg("lg-craft", esc((nowC.complete ? "Craft Now" : "Craft Now (not enough listed)") + farmNote(lastData.this_recipe)), (nowC.complete ? "" : "≥") + fmtGold(nowC.per_item), nowC.complete ? netTag(ahC, nowC.per_item) : ""));
-    if (avgC > 0) p.push(lg("lg-avg", "Server Avg", fmtGold(avgC)));
-    if (usCv > 0) p.push(lg("lg-us", `${esc(lastData.region || "Region")} Avg`, fmtGold(usCv)));
+      p.push(lg("lg-craft", esc((nowC.complete ? "Craft Now" : "Craft Now (not enough listed)") + farmNote(lastData.this_recipe)), (nowC.complete ? "" : "≥") + fmtChartC(nowC.per_item), nowC.complete ? netTag(ahC, nowC.per_item) : ""));
+    if (avgC > 0) p.push(lg("lg-avg", "Server Avg", fmtChartC(avgC)));
+    if (usCv > 0) p.push(lg("lg-us", `${esc(lastData.region || "Region")} Avg`, fmtChartC(usCv)));
     if (listed != null) p.push(lg("lg-vol", "Listed", Math.round(listed).toLocaleString()));
     return p.join(`<span class="ohlc-sep"></span>`);
   };

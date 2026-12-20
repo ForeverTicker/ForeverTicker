@@ -50,7 +50,7 @@
 
   /* Quote Header */
   .quote-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 14px; }
-  .item-id-block { display: flex; align-items: center; gap: 14px; }
+  .item-id-block { display: flex; align-items: center; gap: 14px; flex: 1 1 320px; min-width: 0; }
   
 .item-icon-wrap { position: relative; cursor: pointer; }
 .item-tooltip {
@@ -80,7 +80,7 @@
   /* A role's first-choice enchant, so the one to actually buy stands out from its alternatives. */
   .id-tag.ft-bis { background: var(--up-bg); color: var(--up); border-color: var(--up); }
   .item-sub { color: var(--muted); font-size: 0.85rem; margin-top: 3px; }
-  .price-block { text-align: right; }
+  .price-block { text-align: right; flex: 0 1 560px; margin-left: auto; }
   .price-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
   .price-big { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
   .chg-pill { font-size: 0.82rem; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid transparent; }

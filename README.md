@@ -37,7 +37,7 @@ Everything here is free, with no ads, no tracking and no account, on the web at 
 
 ### Get Started
 
-1. **Install the addon:** download `ForeverTickerFloor-Addon.zip` from the [latest release](https://github.com/ForeverTicker/ForeverTicker/releases/latest) and unzip it into `World of Warcraft\_forever_\Interface\AddOns`.
+1. **Install the addon:** download `ForeverTickerFloor-Addon.zip` from the [latest release](https://github.com/ForeverTicker/ForeverTicker/releases/latest) and unzip it into `World of Warcraft\_forever_\Interface\AddOns`. Or install it from [CurseForge](https://www.curseforge.com/wow/addons/foreverticker-floor).
 2. **Get prices for your realm**, either way:
    - **Windows:** run `ForeverTickerFloor.exe` from the same release. It keeps prices fresh every 10 minutes from the tray and keeps itself and the addon up to date. The first time, Windows may say it's from an unknown publisher: *More info → Run anyway*.
    - **Mac, or no app:** download your realm's price file at [foreverticker.com](https://foreverticker.com) (*Get the Addon*) and unzip it into the same AddOns folder.
