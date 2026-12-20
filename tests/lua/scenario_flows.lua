@@ -7,7 +7,7 @@ ForeverTickerDB = { shareData = true, shareScans = true, failSafeEnabled = false
 local FT = loadAddon(ADDON_DIR)
 fire("ADDON_LOADED", "ForeverTicker"); fire("PLAYER_LOGIN")
 local db = ForeverTickerDB
-assert(db.dbVersion == 3 and db.crowdExport == nil and db.lines.p5 == nil, "v1 leftovers dropped")
+assert(db.dbVersion == 4 and db.crowdExport == nil and db.lines.p5 == nil, "v1 leftovers dropped")
 assert(db.shareData == nil, "asked again: v2 sends a random ID instead of v1's IP tag")
 assert(db.guard.on == false and db.guard.craft == true, "guard choices kept")
 assert(db.minimap.angle == 100 and db.localScan.items[1], "scan and minimap kept")

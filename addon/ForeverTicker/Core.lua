@@ -4,8 +4,16 @@ local ADDON, FT = ...
 -- v1 (dbVersion missing) -> v2 (3): keep the player's own scan, minimap spot and guard choices;
 -- drop v1's upload queue (old format) and tooltip lines; ask the sharing question again, because
 -- v2 sends a random app ID instead of v1's daily IP tag.
+-- 3 -> 4 (addon 2.3 beta.6): the tooltip became three timed blocks with the rest behind Shift, so
+-- every "show this line" switch starts again from the new defaults (said once in chat).
 local function migrate(db)
   if (db.dbVersion or 0) >= FT.DB_VERSION then return end
+  if (db.dbVersion or 0) >= 3 then
+    db.lines = {}
+    db.linesReset = true
+    db.dbVersion = FT.DB_VERSION
+    return
+  end
   local guard = {
     on = db.failSafeEnabled ~= false,
     vendor = db.blockBelowVendor ~= false,
@@ -106,6 +114,13 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     if not ForeverTickerDB.ui.welcomed then
       C_Timer.After(5, function()
         FT.print("New: the ForeverTicker window. Type |cff38bdf8/ft|r or click the minimap button.", "e2e8f0")
+      end)
+    end
+    if ForeverTickerDB.linesReset then
+      ForeverTickerDB.linesReset = nil
+      C_Timer.After(7, function()
+        FT.print("New tooltip: Blizzard API, ForeverTicker and your scan, each with its time. Hold Shift for the rest. "
+          .. "Your tooltip-line choices were reset for the new layout: /ft settings.")
       end)
     end
     if ForeverTickerDB.migratedFromV1 then

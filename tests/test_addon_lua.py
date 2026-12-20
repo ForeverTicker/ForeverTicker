@@ -126,6 +126,11 @@ def test_tooltip(tmp_path):
     assert p.returncode == 0, p.stderr + p.stdout
 
 
+def test_settings_upgrade_resets_tooltip_lines_once(tmp_path):
+    p, _ = run("scenario_migrate4.lua", tmp_path)
+    assert p.returncode == 0, p.stderr + p.stdout
+
+
 def test_flows_and_rows_pass_server_checks(tmp_path):
     p, rows = run("scenario_flows.lua", tmp_path, with_data=False)
     assert p.returncode == 0, p.stderr + p.stdout

@@ -3,7 +3,7 @@ local ADDON, FT = ...
 FT.ADDON = ADDON
 
 -- Saved settings (account-wide). DB_VERSION 3 = the v2 addon; older saves are migrated in Core.lua.
-FT.DB_VERSION = 3
+FT.DB_VERSION = 4
 FT.DATA_FORMAT = 2         -- the Data.lua format this addon reads (web/addondata.py on the server)
 FT.FLOOR_FORMAT = 1        -- the upload row shapes the app forwards (web/floor.py on the server)
 FT.STALE_S = 6 * 3600      -- prices older than this get an "old prices" warning
@@ -12,7 +12,7 @@ FT.NO_PRICES = "No prices yet. Get the free ForeverTicker app (Windows) at forev
   .. "price file there into Interface\\AddOns, then /reload."
 
 FT.DEFAULTS = {
-  dbVersion = 3,
+  dbVersion = 4,
   shiftExpand = true,      -- keep tooltips short; Shift shows stack prices and the rest
   stackAlways = false,     -- always show whole-stack prices, Shift or not
   salvager = false,        -- Arcane Salvager: +15% dust and essence on disenchants
@@ -109,12 +109,12 @@ function FT.fmtAge(ts)
   return math.floor(diff / 86400) .. "d ago"
 end
 
--- "12:05am" (today), "Dec 18 9:40pm" (older than a day): when, not how long ago
+-- "12:05am" (today), "Dec 19 3:33pm" (any other day): when, not how long ago
 function FT.fmtClock(ts)
   ts = tonumber(ts) or 0
   if ts <= 0 or not date then return "never" end
   local clock = date("%I:%M%p", ts):lower():gsub("^0", "")
-  if time() - ts >= 20 * 3600 then return date("%b ", ts) .. tonumber(date("%d", ts)) .. " " .. clock end
+  if date("%Y%m%d", ts) ~= date("%Y%m%d", time()) then return date("%b ", ts) .. tonumber(date("%d", ts)) .. " " .. clock end
   return clock
 end
 
