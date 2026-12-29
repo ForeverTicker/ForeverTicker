@@ -77,10 +77,17 @@ assert(find(render(13468, false), "^   Price %(%+%d+%%%)  ==>  350%.00g$"), "spi
 ForeverTickerDB.lines.spike = nil
 ForeverTickerDB.localScan = { ts = NOW - 300, items = { [13468] = { min = 1090000, p5 = 1102000, qty = 95 } } }
 
--- crafted items: craft cost under Shift
+-- crafted items: the Craft block is always there (a chat link can't be Shift-clicked), at the
+-- newest prices for its materials (2 Linen Cloth at 1s = 2s), against buying it (20s)
 local potion = render(4, false)
-assert(labels(potion) == "Price | 7D Avg", labels(potion))
-assert(find(render(4, true), "^   Craft cost  ==>  3%.58s$"), table.concat(render(4, true), "\n"))
+assert(labels(potion) == "Price | 7D Avg | Cost", labels(potion))
+assert(find(potion, "^Craft %(Blizzard prices%)$"), table.concat(potion, "\n"))
+assert(find(potion, "^   Cost %(18%.00s less than buying%)  ==>  2%.00s$"), table.concat(potion, "\n"))
+-- a newer price from your own scan is used for the material
+ForeverTickerDB.localScan.items[1] = { min = 150, p5 = 150, qty = 50 }
+potion = render(4, false)
+assert(find(potion, "^Craft %(newest prices%)$") and find(potion, "==>  3%.00s$"), table.concat(potion, "\n"))
+ForeverTickerDB.localScan.items[1] = nil
 local farm = render(13468 + 1, false)
 assert(#farm == 0, "unknown item, no lines")
 

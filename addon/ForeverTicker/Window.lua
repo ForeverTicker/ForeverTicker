@@ -86,8 +86,32 @@ local function buildWindow()
   title:SetText("|cfff59e0bForever|r|cff38bdf8Ticker|r")
   local fresh = FT.ui.text(top, "muted", "small")
   fresh:SetPoint("RIGHT", -36, 0)
-  local reload = FT.ui.button(top, "Reload for newer prices", 150, 22, FT.reloadForPrices)
-  reload:SetPoint("RIGHT", fresh, "LEFT", -10, 0)
+  fresh:SetWidth(230)
+  fresh:SetJustifyH("RIGHT")
+  if fresh.SetWordWrap then fresh:SetWordWrap(false) end
+  local reload = FT.ui.button(top, "Reload", 64, 22, FT.reloadForPrices)
+  reload:SetPoint("RIGHT", fresh, "LEFT", -8, 0)
+  -- search any item from every page: typing opens Prices with the results
+  local hs = FT.ui.edit(top, 190)
+  hs:SetPoint("CENTER", top, "CENTER", -40, 0)
+  local hint = hs:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  hint:SetPoint("LEFT", 2, 0)
+  hint:SetText("Search item price")
+  local function showHint() hint:SetShown((hs:GetText() or "") == "" and not hs:HasFocus()) end
+  hs:SetScript("OnEditFocusGained", function() hint:Hide() end)
+  hs:SetScript("OnEditFocusLost", showHint)
+  hs:SetScript("OnTextChanged", function(self, userInput)
+    showHint()
+    local q = strtrim(self:GetText() or "")
+    if userInput and #q >= 2 then FT.searchText(q) end
+  end)
+  hs:SetScript("OnEnterPressed", function(self)
+    local q = strtrim(self:GetText() or "")
+    if #q >= 1 then FT.searchText(q) end
+    self:ClearFocus()
+  end)
+  hs:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+  win.search = hs
   reload.tip = "The ForeverTicker app has fetched newer prices since the game loaded them. "
     .. "Reloading the UI (/reload) loads them. Takes a few seconds."
   reload:Hide()
@@ -135,6 +159,13 @@ local function buildWindow()
   content:SetPoint("BOTTOMRIGHT", -2, 2)
   win:SetScript("OnShow", function() FT.updateHeader(); if current then FT.showPage(current) end end)
   FT.applyTheme()
+end
+
+-- The top bar's search: opens Prices (building it the first time) with these results
+function FT.searchText(q)
+  if current ~= "prices" then FT.openWindow("prices") end
+  local p = pages.prices and pages.prices.frame
+  if p and p.searchFor then p.searchFor(q) end
 end
 
 function FT.openWindow(page)
@@ -225,6 +256,10 @@ local function statTile(parent, title, x, y, w, h)
   t.big:SetJustifyH("LEFT")
   t.body:ClearAllPoints()
   t.body:SetPoint("TOPLEFT", 10, -46)
+  -- never spill out of the tile: two lines at most, the rest cut with "..." (hover says it all)
+  t.body:SetHeight(h - 52)
+  if t.body.SetMaxLines then pcall(t.body.SetMaxLines, t.body, 2) end
+  if t.body.SetWordWrap then t.body:SetWordWrap(true) end
   return t
 end
 
@@ -364,12 +399,13 @@ FT.addPage("home", "Home", "Interface\\Icons\\INV_Misc_Coin_01", function(f)
   tileRows(f.deals, 5, false)
   f.movers = tile(f, "Movers this week", w2 + 8, -250, w2, 128)
   tileRows(f.movers, 5, true)
-  f.tips = para(f, "muted", CW - 20, 0, -388)
-  f.tips:SetText("Click any item here, or " .. FT.chartKeyLabel() .. "-click one anywhere, for its 7-day chart.  -  Hover a tile for what it means.")
+  f.tips = para(f, "text", CW - 20, 0, -384)
+  f.tips:SetSpacing(3)
+  f.tips:SetText(FT.homeTip())
 end, function(f)
   local db = ForeverTickerDB
   local th = FT.theme()
-  f.tips:SetText("Click any item here, or " .. FT.chartKeyLabel() .. "-click one anywhere, for its 7-day chart.  -  Hover a tile for what it means.")
+  f.tips:SetText(FT.homeTip())
   -- bags
   local total, n = 0, 0
   for _, it in ipairs(FT.bagItems()) do
@@ -386,7 +422,7 @@ end, function(f)
     local nl = FT.liveCount()
     f.prices.body:SetText((fr.reload and hx("gold") or hx("muted")) .. fr.hint .. "|r" .. hx("muted")
       .. (nl > 0 and (". " .. hx("accent") .. "+" .. nl .. "|r" .. hx("muted") .. " newer from ForeverTicker players") or "")
-      .. ".\nCraft costs, profits and charts use these.|r")
+      .. ".|r")
   else
     f.prices.big:SetText(hx("bad") .. "None yet|r")
     f.prices.body:SetText(hx("muted") .. "Free app or price file:\nforeverticker.com|r")
@@ -506,6 +542,15 @@ local function priceDetail(id)
   return table.concat(lines, "\n")
 end
 
+-- The Home page's tip: the price chart is one of the best features, so it's said where everyone
+-- looks first, with the key the player actually has set
+function FT.homeTip()
+  local key = FT.chartKeyLabel()
+  return hx("gold") .. "Tip:|r  " .. hx("accent") .. key .. " + click|r any item, anywhere (your bags, a link in chat, "
+    .. "the Auction House), for its 7-day price chart. Change the key in " .. hx("accent") .. "Settings|r.\n"
+    .. hx("muted") .. "Click any item on this page for its chart too. Hover a tile for what it means.|r"
+end
+
 FT.addPage("prices", "Prices", "Interface\\Icons\\INV_Misc_Spyglass_03", function(f)
   header(f, "Search any item", 0, 0)
   local box = FT.ui.edit(f, 260)
@@ -577,6 +622,9 @@ FT.addPage("prices", "Prices", "Interface\\Icons\\INV_Misc_Spyglass_03", functio
   end
   box:SetScript("OnTextChanged", function() f.pick = nil; search() end)
   f.box = box
+  f.searchFor = function(q)
+    if box:GetText() ~= q then box:SetText(q) end
+  end
   FT.searchPrice = function(id)
     FT.openWindow("prices")
     local name = FT.itemName(id)
@@ -601,13 +649,29 @@ FT.addPage("crafting", "Crafting", "Interface\\Icons\\Trade_BlackSmithing", func
   f.noCd = FT.ui.check(f, "Hide cooldown recipes", function() return db.ui.hideCd end,
     function(v) db.ui.hideCd = v; FT.refreshWindow() end)
   f.noCd:SetPoint("TOPLEFT", 200, -58)
-  f.note = para(f, "muted", CW - 20, 0, -86)
-  f.note:SetWordWrap(false)
-  local cols = { { "Recipe", 6 }, { "Cost each", 262 }, { "Sells for", 352 }, { "Profit", 442 }, { "Sold/day", 532 } }
+  f.note = para(f, "muted", CW - 20, 0, -84)
+  f.note:SetHeight(30)
+  local cols = {
+    { "Recipe", 6, "Coloured by your chance of a skill-up: orange always, yellow often, green rarely, grey never. Red: you can't learn it yet." },
+    { "Cost each", 262, "What one costs to make: materials at today's prices, crafting any part you can make if that's cheaper." },
+    { "Sells for", 352, "What one sells for on the AH, after the 5% AH cut." },
+    { "Profit", 442, "Sells for minus Cost each, per item." },
+    { "Sold/day", 532, "How many sell on your realm per day, from ForeverTicker's tracking of the AH." } }
   for _, c in ipairs(cols) do
-    local h = FT.ui.text(f, "muted", "small")
-    h:SetPoint("TOPLEFT", c[2], -108)
-    h:SetText(c[1])
+    local h = CreateFrame("Frame", nil, f)
+    h:SetPoint("TOPLEFT", c[2], -120)
+    h:SetSize(84, 14)
+    local fs = FT.ui.text(h, "muted", "small")
+    fs:SetPoint("LEFT", 0, 0)
+    fs:SetText(c[1])
+    h:EnableMouse(true)
+    h:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine(c[1], 1, 0.82, 0)
+      GameTooltip:AddLine(c[3], 0.9, 0.9, 0.9, true)
+      GameTooltip:Show()
+    end)
+    h:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
   local L = FT.ui.list(f, 22, function(r)
     r.n = FT.ui.text(r, "text", "small"); r.n:SetPoint("LEFT", 6, 0); r.n:SetWidth(250); r.n:SetWordWrap(false)
@@ -647,7 +711,7 @@ FT.addPage("crafting", "Crafting", "Interface\\Icons\\Trade_BlackSmithing", func
     r.p:SetText(it.profit and ((it.profit >= 0 and hx("good") .. "+" or hx("bad")) .. gs(it.profit) .. "|r") or "--")
     r.d:SetText(it.r.out and FT.speedTag(it.r.out) or "")
   end)
-  L.scroll:SetPoint("TOPLEFT", 0, -124)
+  L.scroll:SetPoint("TOPLEFT", 0, -136)
   L.scroll:SetPoint("BOTTOMRIGHT", -22, 0)
   f.list = L
 end, function(f)
@@ -686,9 +750,17 @@ end, function(f)
   local only = db.ui.knownOnly and known > 0
   local list = FT.bestRecipes(f.prof, { known = only, skipCooldown = db.ui.hideCd })
   local rank = FT.char().profs[f.prof] and FT.char().profs[f.prof].rank
-  f.note:SetText((rank and (f.prof .. " " .. rank .. "  -  ") or "")
-    .. (known > 0 and (known .. " recipes known  -  colour = skill-up at your skill, red = can't learn yet")
-      or (hx("gold") .. "Open your " .. f.prof .. " window once to mark the recipes you know|r")))
+  local realm = (d.realm or "your realm"):gsub(" • ", " ")
+  local intro = hx("text") .. "What each recipe costs to make and sells for on " .. realm .. " right now, most profitable first.|r"
+  local status
+  if known > 0 then
+    status = (rank and (f.prof .. " " .. rank .. ":  ") or "") .. known .. " recipes you know with prices here"
+      .. (only and "" or "  (showing all recipes)") .. ".  Hover a column name for what it means."
+  else
+    status = hx("gold") .. "Open your " .. f.prof .. " window once so ForeverTicker knows which recipes you have.|r"
+      .. "  Showing every recipe meanwhile."
+  end
+  f.note:SetText(intro .. "\n" .. status)
   f.list:SetItems(list, CW - 30)
 end)
 

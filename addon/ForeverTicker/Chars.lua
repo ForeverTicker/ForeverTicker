@@ -62,9 +62,63 @@ function FT.recipes()
       id = rid, out = (r[1] or 0) ~= 0 and r[1] or nil, prof = d.profs[r[2]], cost = r[3], yield = r[4] or 1,
       learn = r[5] or 0, yellow = r[6] or 0, green = r[7] or 0, gray = r[8] or 0,
       cooldown = ((r[9] or 0) % 2) == 1, farm = math.floor((r[9] or 0) / 2) % 2 == 1, mats = mats, name = r[11],
+      how = type(r[12]) == "string" and r[12] or nil,     -- per material: b buy, v vendor, c craft, f farm
     }
   end
   return cache
+end
+
+-- What it costs to craft one RIGHT NOW: the engine's own choice of how to get each material
+-- (buy, vendor, craft), re-priced at the newest price there is for it: your scan, players'
+-- scans (the Floor) or Blizzard's, whichever is newest. Parts the engine crafts are re-priced the
+-- same way. nil when a bought material has no price at all (never guessed). Returns cost per
+-- item and whether any price in it is newer than Blizzard's.
+local craftNowCache, craftNowFor = {}, nil
+local function recipesFor(out)
+  local d = FT.data()
+  if craftNowFor ~= d then craftNowCache, craftNowFor = {}, d end
+  local key = "r" .. out
+  if craftNowCache[key] == nil then
+    local list = {}
+    for _, r in ipairs(FT.recipes()) do
+      if r.out == out and not r.cooldown then list[#list + 1] = r end
+    end
+    craftNowCache[key] = list
+  end
+  return craftNowCache[key]
+end
+
+function FT.craftNow(id, depth)
+  depth = depth or 0
+  if not id or depth > 4 then return nil end
+  local d = FT.data()
+  local vendor = d and type(d.matVendor) == "table" and d.matVendor or {}
+  local best, bestFresh
+  for _, r in ipairs(recipesFor(id)) do
+    local total, fresh, ok = 0, false, true
+    for i, m in ipairs(r.mats) do
+      local how = r.how and r.how:sub(i, i) or "b"
+      local unit, f
+      if how == "f" then
+        unit = 0                                   -- farmed or soulbound: costed as the engine does, without it
+      elseif how == "v" and vendor[m[1]] then
+        unit = vendor[m[1]]
+      else
+        if how == "c" then unit, f = FT.craftNow(m[1], depth + 1) end
+        local buy, bf = FT.currentPrice(m[1])
+        if buy and (not unit or buy < unit) then unit, f = buy, bf end
+        if not unit and how == "v" then unit = FT.vendorBuyPrice and FT.vendorBuyPrice(m[1]) end
+      end
+      if not unit then ok = false break end
+      total = total + unit * m[2]
+      fresh = fresh or f or false
+    end
+    if ok then
+      local per = total / math.max(r.yield or 1, 0.01)
+      if not best or per < best then best, bestFresh = per, fresh end
+    end
+  end
+  return best, bestFresh
 end
 
 function FT.recipeName(r)
@@ -105,15 +159,23 @@ local function indexes()
   end
 end
 
+-- The game's profession window numbers recipes by spell, Blizzard's web data (and so the price
+-- file) by its own recipe ID: different numbers. So a known recipe is matched to the price file
+-- by the item it makes, or by name (enchants make no item), never by the game's number.
 function FT.noteKnown(prof, rid, out, name)
   if not prof then return end
   local c = FT.char()
   c.known[prof] = c.known[prof] or {}
-  if (not rid or rid == 0) then
-    indexes()
-    rid = (out and byOut and byOut[prof .. ":" .. out]) or (name and byName and byName[prof .. ":" .. string.lower(name)])
-  end
-  if rid and rid ~= 0 then c.known[prof][rid] = true end
+  indexes()
+  local id = (out and out ~= 0 and byOut[prof .. ":" .. out])
+    or (name and byName[prof .. ":" .. string.lower(name)])
+  if id then c.known[prof][id] = true end
+end
+
+-- A full read of a profession window starts the list afresh (drops recipes noted under the
+-- wrong numbers by older versions, and any you no longer have)
+function FT.resetKnown(prof)
+  if prof then FT.char().known[prof] = {} end
 end
 
 function FT.knows(prof, rid)

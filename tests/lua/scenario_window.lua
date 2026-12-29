@@ -39,6 +39,20 @@ function GetTradeSkillItemLink(i) return "item:4" end
 fire("TRADE_SKILL_SHOW"); runTimers(); runTimers()
 assert(FT.knows("Alchemy", 2337), "Healing Potion known by output item")
 assert(#db.floor.skills == 0, "nothing queued while sharing is off")
+
+-- Forever's profession window numbers recipes by spell (3447 for Healing Potion), not by the
+-- price file's recipe ID: matched by the item made, and a stale wrong number is dropped
+FT.char().known.Alchemy[3447] = true
+C_TradeSkillUI = {
+  GetBaseProfessionInfo = function() return { professionName = "Alchemy", skillLevel = 80 } end,
+  GetAllRecipeIDs = function() return { 3447 } end,
+  GetRecipeInfo = function() return { learned = true, name = "Healing Potion", relativeDifficulty = 1 } end,
+  GetRecipeItemLink = function() return "item:4" end,
+}
+fire("TRADE_SKILL_SHOW"); runTimers(); runTimers()
+assert(FT.knows("Alchemy", 2337) and not FT.knows("Alchemy", 3447) and FT.knownCount("Alchemy") == 1,
+  "known by the price file's ID, the game's spell number not kept")
+C_TradeSkillUI = nil
 local nxt = FT.nextSkillUp("Alchemy")
 assert(nxt and nxt.r.id == 2337 and nxt.color == "yellow", "next skill-up")
 fire("TRADE_SKILL_CLOSE"); runTimers()
@@ -102,6 +116,14 @@ assert(clean(FT._pages.home.frame.prices.big:GetText()) == "30m ago", "realm pri
 
 -- prices search by name, from Data.lua names
 FT.showPage("prices")
+-- the top bar's search, from any page: typing opens Prices with the results
+FT.openWindow("home")
+local hs = ForeverTickerWindow.search
+hs:SetText("li"); hs._scripts.OnTextChanged(hs, true)
+assert(FT._pages.prices.frame and FT._pages.prices.frame:IsShown() ~= false, "Prices opened")
+assert(FT._pages.prices.frame.box:GetText() == "li", "Prices box filled from the top bar")
+hs:SetText(""); FT._pages.prices.frame.box:SetText("")
+FT.openWindow("home")
 local pf = FT._pages.prices.frame
 pf.box:SetText("lotus"); pf.box:GetScript("OnTextChanged")(pf.box)
 assert(pf.list.rows[1] and pf.list.rows[1]:IsShown() and pf.list.rows[1].id == 13468, "search finds Black Lotus")

@@ -23,6 +23,10 @@ Format 2 (the addon checks `format` and ignores files it doesn't understand):
       routes = { ["Tailoring"] = { { from, to, recipeId, crafts, "Trainer|Vendor|AH|Trainer?", patternItem|nil,
                                      "name" (only when the recipe isn't in `recipes`) }, ... }, ... },
       routeVendor = { [itemId] = copper, ... },     -- vendor goods those routes buy (thread, vials), each
+      -- added in addon 2.3 beta.11: how the engine gets each material, so the addon can re-price the
+      -- engine's own choices at the newest prices (a 12th recipe field, one letter per material:
+      -- b = buy on the AH, v = vendor, c = craft it, f = farmed/soulbound), and vendor prices
+      recipes[id][12] = "bvc...",  matVendor = { [itemId] = copper, ... },
     }
 
 hist: the typical listing price (5th percentile) per 6 hours as per-mille of base
@@ -108,26 +112,36 @@ def de_block(table: dict) -> str:
                int(table["req_offset"]), ",".join(kinds)))
 
 
+HOW_CODE = {"buy": "b", "vendor": "v", "craft": "c", "farm": "f"}
+
+
 def recipes_block(recipes: list[dict], profs: list[str]) -> list[str]:
     """recipes: rows with recipe_id, out, profession, cost_c, mats (calc.craft), skill_* -> Lua lines."""
     idx = {p: i + 1 for i, p in enumerate(profs)}
     lines = ["  profs = {" + ",".join(lua_str(p) for p in profs) + "},", "  recipes = {"]
+    vendor = {}
     for r in sorted(recipes, key=lambda x: x["recipe_id"]):
         m = r["mats"] or {}
-        flat = []
+        flat, how = [], ""
         for g in m.get("reagents") or []:
             if g.get("qty") and g.get("item_id"):
                 flat += [str(int(g["item_id"])), str(int(g["qty"]))]
+                h = HOW_CODE.get(g.get("how"), "b")
+                how += h
+                if h == "v" and g.get("unit_c"):
+                    vendor[int(g["item_id"])] = int(g["unit_c"])
         flags = (1 if m.get("cooldown") else 0) | (2 if m.get("farm") else 0)
         vals = [lua_num(r.get("out") or 0), str(idx[r["profession"]]), lua_num(r["cost_c"]),
                 lua_num(float(m.get("avg_yield") or 1)),
                 lua_num(r.get("skill_learn") or 0), lua_num(r.get("skill_yellow") or 0),
                 lua_num(r.get("skill_green") or 0), lua_num(r.get("skill_gray") or 0), str(flags),
                 "{" + ",".join(flat) + "}"]
-        if not r.get("out"):
-            vals.append(lua_str(r["name"]))
+        vals.append(lua_str(r["name"]) if not r.get("out") else "nil")
+        vals.append(lua_str(how))
         lines.append(f"    [{int(r['recipe_id'])}]={{{','.join(vals)}}},")
     lines.append("  },")
+    if vendor:
+        lines.append("  matVendor = {" + ",".join(f"[{i}]={c}" for i, c in sorted(vendor.items())) + "},")
     return lines
 
 

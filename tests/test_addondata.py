@@ -62,8 +62,16 @@ def test_names_and_recipes_blocks():
                            names={4: "Healing Potion"}, recipes=recipes)
     assert '[4]="Healing Potion",' in text
     assert 'profs = {"Alchemy","Enchanting"},' in text
-    assert '[2337]={4,1,358,1.5,0,0,0,0,0,{1,2}},' in text            # no output name, unknown skills = 0
-    assert '[7418]={0,2,500,1,1,70,90,110,3,{10940,1},"Enchant \\"Bracer\\""},' in text   # cooldown + farm flags
+    assert '[2337]={4,1,358,1.5,0,0,0,0,0,{1,2},nil,"b"},' in text    # no output name, unknown skills = 0
+    assert '[7418]={0,2,500,1,1,70,90,110,3,{10940,1},"Enchant \\"Bracer\\"","b"},' in text   # cooldown + farm flags
+    # how each material is got, and vendor prices, for re-pricing at the newest prices (addon 2.3 beta.11)
+    mixed = [{"recipe_id": 3, "out": 5, "profession": "Tailoring", "cost_c": 30, "name": "x",
+              "mats": {"reagents": [{"item_id": 2996, "qty": 1, "how": "craft", "unit_c": 20},
+                                    {"item_id": 2320, "qty": 1, "how": "vendor", "unit_c": 10},
+                                    {"item_id": 9, "qty": 1, "how": "farm"}], "avg_yield": 1},
+              "skill_learn": 1, "skill_yellow": 2, "skill_green": 3, "skill_gray": 4}]
+    t2 = A.build(110, "US", None, {}, D.table_json(), recipes=mixed)
+    assert '{2996,1,2320,1,9,1},nil,"cvf"}' in t2 and "matVendor = {[2320]=10}," in t2
     # older files without the extras still build
     assert "recipes" not in A.build(110, "US", None, {}, D.table_json())
 

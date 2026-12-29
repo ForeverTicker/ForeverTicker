@@ -15,7 +15,7 @@ FT.LINES = {
   { key = "min",      label = "Lowest listing",  on = true,  shift = true,  note = "The single cheapest listing at Blizzard's last update." },
   { key = "qty",      label = "Listed",          on = true,  shift = true,  note = "How many were listed at Blizzard's last update." },
   { key = "region",   label = "Region avg",      on = true,  shift = true,  note = "Market value across all realms in your region." },
-  { key = "craft",    label = "Craft cost",      on = true,  shift = true,  note = "Cheapest way to craft it with materials at today's prices (vendor goods at vendor price)." },
+  { key = "craft",    label = "Craft cost",      on = true,  shift = false, note = "Always shown: what crafting one costs with the newest prices for its materials (your scan, players' scans or Blizzard's), vs buying it." },
   { key = "de",       label = "Disenchant",      on = true,  shift = true,  note = "Average value of what disenchanting gives, after the AH cut." },
   { key = "vendor",   label = "Vendor",          on = true,  shift = true,  note = "What a vendor pays for it (from the game): never list below this." },
   { key = "net",      label = "You'd receive",   on = true,  shift = true,  note = "Market price minus Blizzard's 5% AH cut." },
@@ -142,6 +142,24 @@ render = function(tooltip, id, override)
     line("scan", "Price", money(scanP), vs(scanP, avg7))
   end
 
+  -- Craft: always shown, so a link clicked in chat (no Shift possible) still says whether it's
+  -- cheaper to buy the materials and craft it. Newest prices first, the engine's 3-day typical if not.
+  local now, nowFresh = FT.craftNow(id)
+  local cost = now or FT.num(row, "craft")
+  if cost then
+    local farm = row and row[FT.FIELD.farm] == 1
+    local buy = FT.currentPrice(id)
+    block("Craft |cff94a3b8(" .. (now and (nowFresh and "newest prices" or "Blizzard prices") or "3-day typical") .. ")|r", "c084fc")
+    local cmp
+    if buy and buy > 0 then
+      local diff = buy - cost
+      cmp = diff >= 0 and ("|cff4ade80" .. FT.fmtGold(diff * mult) .. " less than buying|r")
+                      or ("|cfffbbf24" .. FT.fmtGold(-diff * mult) .. " more than buying|r")
+    end
+    if farm then cmp = (cmp and (cmp .. ", ") or "") .. "|cfffbbf24+ farm mats|r" end
+    line("craft", "Cost", money(cost), cmp)
+  end
+
   -- Shift: everything else, in one block
   block("More", "94a3b8")
   local speed, speedNote = FT.sellRateParts(id)
@@ -150,8 +168,7 @@ render = function(tooltip, id, override)
   local qty = FT.num(row, "qty")
   if qty then line("qty", "Listed", "|cffe2e8f0" .. qty .. "|r") end
   line("region", "Region avg", money(FT.num(row, "region")))
-  local craft = FT.num(row, "craft")
-  if craft then line("craft", "Craft cost", money(craft), (row[FT.FIELD.farm] == 1) and "|cfffbbf24+ farm mats|r" or nil) end
+  local craft = cost                      -- the Craft block's cost: craft profit below uses the same number
   local de = FT.deValue(id)
   if de then
     -- an average: one disenchant can give much less, so say how often it beats the sure thing

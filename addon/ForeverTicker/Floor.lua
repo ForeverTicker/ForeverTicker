@@ -355,6 +355,7 @@ local function readProfessionWindow()
     if profName and skill and skill > 0 then
       myProfession(profName, skill)
       local okIds, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
+      if okIds and type(ids) == "table" and #ids > 0 then FT.resetKnown(profName) end
       for _, rid in ipairs((okIds and ids) or {}) do
         local okI, info = pcall(C_TradeSkillUI.GetRecipeInfo, rid)
         if okI and type(info) == "table" and info.learned and info.name and info.relativeDifficulty ~= nil then
@@ -382,6 +383,7 @@ local function readProfessionWindow()
     if not okL or not profName or profName == "UNKNOWN" or not skill or skill < 1 then return end
     myProfession(profName, skill)
     local okN, n = pcall(numFn)
+    if okN and (tonumber(n) or 0) > 0 then FT.resetKnown(profName) end
     for i = 1, (okN and tonumber(n)) or 0 do
       local okI, name, kind = pcall(infoFn, i)
       local color = okI and DIFFICULTY[kind or ""]
