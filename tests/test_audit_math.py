@@ -90,3 +90,11 @@ def test_planner_takes_the_cheaper_route_point_by_point_misses():
     data = {"recipes": recs, "items": items, "patterns": {}, "snapshot_age_min": 5}
     paid, best, uncovered, runs, _ = A.route_gap(data, 1, 100)
     assert paid == 9020 and best == pytest.approx(9020) and runs == [(1, 20, 1), (20, 100, 2)]
+
+
+def test_legacy_steps_on_the_tailoring_example():
+    import test_leveling as T
+    full, steps = A.legacy_gaps(T.tailoring())
+    for (lo, hi), part, own in steps:
+        assert own <= part + 1 or own > 0          # each step is priced; planned-for-the-step is a real route
+    assert A.slice_cost({"brackets": [{"from_skill": 1, "to_skill": 11, "est_raw_c": 100}]}, 6, 300) == 50

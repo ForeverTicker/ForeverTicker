@@ -284,6 +284,66 @@ def switch_variant(data, margin, floor_c, scaled, start=1, target=300):
         L.SWITCH_MARGIN, L.SWITCH_MIN_C, L.SWITCH_SCALED = keep
 
 
+LEGACY_STEPS = ((1, 150), (150, 225), (225, 300))
+
+
+def slice_cost(plan, lo, hi):
+    """What the [lo, hi) part of a planned route costs: its brackets inside the range, and a
+    bracket that straddles an edge counted by the share of its points inside."""
+    total = 0.0
+    for b in plan["brackets"]:
+        a, z = b["from_skill"], b["to_skill"]
+        inside = max(0, min(z, hi) - max(a, lo))
+        if inside:
+            total += b["est_raw_c"] * inside / (z - a)
+    return total
+
+
+def legacy_gaps(data):
+    """For each Legacy step: (step, the full 1-300 route's cost over it, a route planned for it)."""
+    import leveling as L
+    full = L.plan(data, 1, 300, mode="flat")
+    out = []
+    for lo, hi in LEGACY_STEPS:
+        own = L.plan(data, lo, hi, mode="flat")
+        if own["uncovered_skills"]:
+            continue
+        out.append(((lo, hi), slice_cost(full, lo, hi), own["total_raw_c"]))
+    return full["total_raw_c"], out
+
+
+def check_legacy(conn, houses):
+    import leveling as L
+    rows, worst = [], []
+    for h in houses:
+        for prof in LEVEL_PROFS:
+            data = L.load(conn, h, prof)
+            if not data or not data["recipes"]:
+                continue
+            full, steps = legacy_gaps(data)
+            rows.append((h, prof, full, steps))
+            for (lo, hi), part, own in steps:
+                if part - own > max(50, part * 0.02):
+                    worst.append(((part - own) / part, h, prof, lo, hi, part, own))
+    print(f"\n4. LEGACY STEPS  stopping at 150 / 225 / 300: the 1-300 route's slice vs a route planned for that step")
+    print(f"   {len(worst)} steps where planning for the step saves over 2% and 50c")
+    for pct, h, prof, lo, hi, part, own in sorted(worst, reverse=True)[:15]:
+        print(f"   house {h} {prof} {lo}-{hi}: slice {part / 10000:.2f}g, planned for it {own / 10000:.2f}g "
+              f"({pct:.0%} less, saves {(part - own) / 10000:.2f}g)")
+    print("\n   " + f"{'house':>6} {'profession':<15}{'1-300':>10}" + "".join(f"{f'{lo}-{hi}':>16}" for lo, hi in LEGACY_STEPS)
+          + f"{'3 steps':>10}")
+    for h, prof, full, steps in rows:
+        cells = {st: (part, own) for st, part, own in steps}
+        line = f"{h:>6} {prof:<15}{full / 10000:>10.2f}"
+        for st in LEGACY_STEPS:
+            line += f"{cells[st][0] / 10000:>8.2f}/{cells[st][1] / 10000:<7.2f}" if st in cells else f"{'-':>16}"
+        chain = sum(c[1] for c in cells.values()) if len(cells) == len(LEGACY_STEPS) else None
+        line += f"{chain / 10000:>10.2f}" if chain is not None else f"{'-':>10}"
+        print("   " + line)
+    print("   (each step: slice of the 1-300 route / route planned for that step; '3 steps' = the three planned steps chained)")
+    return 0                                   # a comparison, not an error
+
+
 def check_leveling(conn, houses):
     import leveling as L
     worst, total, found, variants = [], 0, 0, []
@@ -322,7 +382,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--houses", default="113", help="houses for the leveling check: 'all' or 113,114,...")
     ap.add_argument("--sample", type=int, default=400, help="market values to re-check")
-    ap.add_argument("--skip", default="", help="comma list of checks to skip: market,crafts,leveling")
+    ap.add_argument("--skip", default="", help="comma list of checks to skip: market,crafts,leveling,legacy")
     a = ap.parse_args()
     skip = set(filter(None, a.skip.split(",")))
     with psycopg.connect(DSN) as conn:
@@ -336,6 +396,8 @@ def main() -> int:
             problems += check_crafts(conn)
         if "leveling" not in skip:
             problems += check_leveling(conn, houses)
+        if "legacy" not in skip:
+            check_legacy(conn, houses)
         conn.rollback()
     print(f"\n{'ALL CHECKS MATCH' if problems == 0 else f'{problems} things to look at'}")
     return 0
