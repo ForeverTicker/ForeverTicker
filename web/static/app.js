@@ -185,11 +185,17 @@ function renderChart() {
     });
   }
 
-  const validDaily = (lastData.daily || []).filter(d => (d.close_c || 0) > 0);
-  const useDaily = currentMode !== "1D" && validDaily.length >= 2;
+  // Each range shows its own span: 1D/7D/14D from hourly prices (kept 30 days), 30D from daily closes.
+  const span = { "1D": 1, "7D": 7, "14D": 14, "30D": 30 }[currentMode] || 1;
+  const hourlyAll = lastData.hourly || [];
+  const lastTs = hourlyAll.length ? hourlyAll[hourlyAll.length - 1].ts : 0;
+  const cutDay = new Date((lastTs - span * 86400) * 1000).toISOString().slice(0, 10);
+  const validDaily = (lastData.daily || []).filter(d => (d.close_c || 0) > 0 && d.day > cutDay);
+  const useDaily = span >= 30 && validDaily.length >= 2;
   const points = (useDaily
     ? validDaily.map(d => ({ time: d.day, value: d.close_c / 10000, vol: d.avg_qty }))
-    : (lastData.hourly || []).map(h => ({ time: h.ts, value: (useP5 ? h.p5_copper : h.min_copper) / 10000, vol: h.total_qty }))).filter(p => p.value > 0);
+    : hourlyAll.filter(h => h.ts > lastTs - span * 86400)
+        .map(h => ({ time: h.ts, value: (useP5 ? h.p5_copper : h.min_copper) / 10000, vol: h.total_qty }))).filter(p => p.value > 0);
   if (!points.length) return;
 
   mainSeries = chart.addAreaSeries({
