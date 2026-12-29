@@ -10,6 +10,7 @@
 Util.lua
 Theme.lua
 Prices.lua
+Pack.lua
 Chars.lua
 Tooltip.lua
 Scan.lua

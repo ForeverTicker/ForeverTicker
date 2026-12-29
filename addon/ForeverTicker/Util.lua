@@ -8,8 +8,8 @@ FT.DATA_FORMAT = 2         -- the Data.lua format this addon reads (web/addondat
 FT.FLOOR_FORMAT = 1        -- the upload row shapes the app forwards (web/floor.py on the server)
 FT.STALE_S = 6 * 3600      -- prices older than this get an "old prices" warning
 FT.AH_CUT = 0.05
-FT.NO_PRICES = "No prices yet. Get the free ForeverTicker app (Windows) at foreverticker.com, or download your realm's "
-  .. "price file there into Interface\\AddOns, then /reload."
+FT.NO_PRICES = "No prices yet. Get the free ForeverTicker app (Windows) at foreverticker.com/install, or install "
+  .. "\"ForeverTicker Prices\" from CurseForge (every realm, updated daily), then /reload. Realm type: /ft realm."
 
 FT.DEFAULTS = {
   dbVersion = 4,
@@ -212,7 +212,8 @@ end
 -- true when this character trades on the price file's auction house, as far as the game can tell
 -- (faction and region; the ruleset is checked by the server against Blizzard's prices).
 function FT.charOnPriceFileHouse()
-  local d = FT.data()
+  -- the app's own file: a daily price pack loaded for this character doesn't change what the app shares
+  local d = (type(FT.appData) == "table" and FT.appData) or FT.data()
   local realm = d and d.realm
   if type(realm) ~= "string" or realm == "" then return true end
   local faction = UnitFactionGroup and UnitFactionGroup("player")

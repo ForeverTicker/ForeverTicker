@@ -192,10 +192,24 @@ function renderChart() {
   const cutDay = new Date((lastTs - span * 86400) * 1000).toISOString().slice(0, 10);
   const validDaily = (lastData.daily || []).filter(d => (d.close_c || 0) > 0 && d.day > cutDay);
   const useDaily = span >= 30 && validDaily.length >= 2;
-  const points = (useDaily
+  let points = (useDaily
     ? validDaily.map(d => ({ time: d.day, value: d.close_c / 10000, vol: d.avg_qty }))
     : hourlyAll.filter(h => h.ts > lastTs - span * 86400)
         .map(h => ({ time: h.ts, value: (useP5 ? h.p5_copper : h.min_copper) / 10000, vol: h.total_qty }))).filter(p => p.value > 0);
+  // 7D / 14D draw every hour, so one bought-out hour (the cheap listings gone, the next one 20x
+  // higher) would set the scale and flatten the real trend. A centred rolling median of 5 hours
+  // (7D) or 7 (14D) drops moves that last a couple of hours and keeps ones that last. The newest
+  // point stays as it is, so the line ends at the current price. 1D shows every hour as it was.
+  const smoothW = !useDaily && span === 7 ? 5 : !useDaily && span === 14 ? 7 : 0;
+  if (smoothW && points.length > smoothW) {
+    const half = (smoothW - 1) / 2;
+    points = points.map((p, i) => {
+      if (i === points.length - 1) return p;
+      const win = points.slice(Math.max(0, i - half), Math.min(points.length, i + half + 1)).map(x => x.value).sort((a, b) => a - b);
+      return { ...p, value: win[Math.floor((win.length - 1) / 2)] };
+    });
+  }
+  window._ftSmoothed = smoothW;
   if (!points.length) return;
 
   mainSeries = chart.addAreaSeries({

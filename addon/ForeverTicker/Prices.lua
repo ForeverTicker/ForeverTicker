@@ -42,7 +42,10 @@ function FT.freshness()
   local f = { age = age, text = FT.fmtAge(upd) }
   f.colour = (age < FT.FRESH_S and "good") or (age < FT.STALE_S and "gold") or "bad"
   f.reload = FT.appRunning() and (now - FT.loadedAt) >= FT.RELOAD_AFTER_S
-  if f.reload then
+  if FT.dataSource == "pack" then
+    f.text = f.text .. " (daily)"
+    f.hint = "Daily price pack. Prices every 10 minutes + live: the free app, foreverticker.com/install"
+  elseif f.reload then
     f.hint = "Newer prices are ready: /reload"
   elseif FT.appRunning() then
     f.hint = age < FT.FRESH_S and "Kept fresh by the ForeverTicker app" or "Blizzard's data is late; the app will catch up"

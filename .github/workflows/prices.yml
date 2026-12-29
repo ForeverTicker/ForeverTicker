@@ -1,0 +1,53 @@
+name: Daily price pack to CurseForge
+# Once a day: every realm's prices from foreverticker.com, packed by server/build_price_pack.py,
+# uploaded to the "ForeverTicker Prices" CurseForge project. Players who install it get prices
+# without the app (the addon loads only their own realm's folder).
+# Needs the repository VARIABLE CF_PRICES_PROJECT_ID (the Prices project's number; until it's set
+# this workflow only builds the pack and stops), plus CF_GAME_VERSIONS and the SECRET CF_API_TOKEN
+# that the addon upload already uses. Once a day only: CurseForge reviews every file, and its rules
+# reject uploads that look like a stream of tiny updates.
+on:
+  schedule:
+    - cron: "41 9 * * *"          # 09:41 UTC, 4:41am New York
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the pack
+        run: |
+          mkdir -p out
+          python3 server/build_price_pack.py out/ForeverTicker-Prices.zip
+
+      - name: Upload to CurseForge
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_PRICES_PROJECT_ID: ${{ vars.CF_PRICES_PROJECT_ID }}
+          CF_GAME_VERSIONS: ${{ vars.CF_GAME_VERSIONS }}
+        run: |
+          if [[ -z "$CF_PRICES_PROJECT_ID" ]]; then
+            echo "::notice::CF_PRICES_PROJECT_ID isn't set yet: the pack was built but not uploaded"; exit 0
+          fi
+          [[ "$CF_PRICES_PROJECT_ID" =~ ^[0-9]+$ ]] || { echo "::error::CF_PRICES_PROJECT_ID should be the project's number"; exit 1; }
+          [[ -n "$CF_API_TOKEN" && -n "$CF_GAME_VERSIONS" ]] || { echo "::error::CF_API_TOKEN or CF_GAME_VERSIONS missing"; exit 1; }
+          curl -sf -H "X-Api-Token: $CF_API_TOKEN" https://wow.curseforge.com/api/game/versions > versions.json \
+            || { echo "::error::CurseForge refused the token (check CF_API_TOKEN)"; exit 1; }
+          ids="$(jq -c --arg v "$CF_GAME_VERSIONS" '
+            [ $v | split(",") | .[] | gsub("^\\s+|\\s+$"; "") | select(length > 0) ] as $want
+            | [ $want[] as $w | if ($w | test("^[0-9]+$")) then ($w | tonumber)
+                else ([ .[] | select(.name == $w) | .id ] | if length == 1 then .[0] else error("CurseForge has \(length) game versions named \($w)") end) end ]' versions.json)"
+          day="$(date -u +%Y-%m-%d)"
+          meta="$(jq -n --arg d "ForeverTicker Prices $day" --argjson v "$ids" \
+            --arg n "Every WoW: Forever realm's auction prices as of $day, from foreverticker.com. For prices every 10 minutes plus live prices from players' scans, get the free ForeverTicker app: https://foreverticker.com/install" \
+            '{changelog: $n, changelogType: "text", displayName: $d, releaseType: "release", gameVersions: $v}')"
+          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_TOKEN" -F "metadata=$meta" -F "file=@out/ForeverTicker-Prices.zip" \
+            "https://wow.curseforge.com/api/projects/$CF_PRICES_PROJECT_ID/upload-file"
+          echo
+          echo "Sent the $day price pack to CurseForge project $CF_PRICES_PROJECT_ID"

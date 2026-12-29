@@ -59,6 +59,7 @@ local function help()
   print("  |cff38bdf8/ft share on|r / |cff38bdf8off|r  anonymous sharing (the Floor)")
   print("  |cff38bdf8/ft salvager on|r / |cff38bdf8off|r  Arcane Salvager bonus in disenchant values")
   print("  |cff38bdf8/ft minimap|r  show or hide the minimap button")
+  print("  |cff38bdf8/ft realm pvp|r / |cff38bdf8pve|r / |cff38bdf8rppvp|r / |cff38bdf8rp|r  your realm type, for the daily price pack")
 end
 
 SLASH_FOREVERTICKER1 = "/ft"
@@ -76,6 +77,17 @@ SlashCmdList["FOREVERTICKER"] = function(msg)
   elseif cmd == "salvager" and (arg == "on" or arg == "off") then
     db.salvager = (arg == "on")
     FT.print("Arcane Salvager bonus " .. (db.salvager and "on" or "off") .. " in disenchant values.")
+  elseif cmd == "realm" then
+    local pick
+    for _, rs in ipairs(FT.RULESETS) do if string.lower(rs):gsub("%-", "") == arg:gsub("%-", "") then pick = rs end end
+    if pick and FT.setRealmRuleset(pick) then
+      local got = FT.usePricePack()
+      if FT.updateHeader then pcall(FT.updateHeader) end
+      FT.print((GetRealmName() or "This realm") .. " is " .. pick .. "."
+        .. (got == "pack" and " Daily prices loaded." or got == "app" and " Using the app's prices." or ""))
+    else
+      FT.print("Which kind of realm: /ft realm pvp, pve, rppvp or rp. Now: " .. (FT.realmRuleset() or "not set"), "fbbf24")
+    end
   elseif cmd == "minimap" then
     FT.setMinimapShown(db.minimap.hidden)
     FT.print("Minimap button " .. (db.minimap.hidden and "hidden." or "shown."))
@@ -107,6 +119,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     FT.attachAuctionHouse()
     FT.installGuard()
   elseif event == "PLAYER_LOGIN" then
+    pcall(FT.usePricePack)                  -- this realm's daily prices when the app's file isn't for it
+    C_Timer.After(3, function() pcall(FT.showSetup) end)
     pcall(FT.useCharScan)                   -- this character's own realm/faction scan
     -- every addon has loaded now: use the shared minimap library if one of them brought it
     pcall(FT.buildMinimapButton)

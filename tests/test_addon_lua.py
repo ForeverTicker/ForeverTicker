@@ -205,3 +205,8 @@ def test_guild_price_questions_popup_and_one_answer(tmp_path):
 def test_disenchant_found_from_bag_change(tmp_path):
     p, _ = run("scenario_debags.lua", tmp_path)
     assert p.returncode == 0, p.stderr + p.stdout
+
+
+def test_daily_price_pack(tmp_path):
+    p, _ = run("scenario_pack.lua", tmp_path, with_data=False)
+    assert p.returncode == 0, p.stderr + p.stdout
