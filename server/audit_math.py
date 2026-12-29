@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""ForeverTicker math check: recomputes the site's numbers a second, independent way and
+reports every place the two disagree. Read-only: one REPEATABLE READ, READ ONLY transaction,
+so the engine running at the same time can't make the two sides look different.
+
+    sudo -u ftweb python3 /opt/foreverticker/src/server/audit_math.py            # all checks, house 113 leveling
+    sudo -u ftweb python3 /opt/foreverticker/src/server/audit_math.py --houses all
+
+What is checked, and against what
+  1. Market value (calc.item_value.market_c): re-taken from market.price_hourly with the
+     documented rule (median of hourly p5 over 72h, 7 days if seen in fewer than 6 hours),
+     at the moment the engine computed it. Sampled.
+  2. Craft costs and profits (calc.craft): every recipe on every house, recomputed from the
+     same inputs (usable market values, vendor staples, recipes) with a separate solver that
+     keeps going until nothing gets cheaper, then cost, value, profit after the AH cut and
+     break-even re-derived.
+  3. Leveling (web/leveling.py plan()): for each profession, the cheapest route found by an
+     exhaustive search over the same recipes and skill-up odds (every recipe run of every
+     length, pattern paid once per run) is compared with what our route actually costs.
+     The search ignores materials reused from earlier crafts, so its total can only be too
+     high: if it still beats our route, a cheaper route really exists.
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import random
+import sys
+from collections import defaultdict
+from datetime import timedelta
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB = os.environ.get("FT_WEB_DIR") or os.path.join(HERE, "..", "web")
+sys.path.insert(0, WEB)
+
+DSN = os.environ.get("FT_DSN", "dbname=forever")
+MIN_CONFIDENCE = 0.3
+LEVEL_PROFS = ("Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid",
+               "Leatherworking", "Tailoring")
+OOS_PENALTY = 1e12          # a point that needs an out-of-stock material: only if nothing else works
+
+
+# ---------------------------------------------------------------------------
+# Pure parts (tested in tests/test_audit_math.py)
+# ---------------------------------------------------------------------------
+def median_disc(values):
+    """PostgreSQL percentile_disc(0.5): the first value whose share reaches half (lower median)."""
+    v = sorted(values)
+    return v[max(0, math.ceil(0.5 * len(v)) - 1)] if v else None
+
+
+def market_value(hours, at):
+    """hours = [(hour datetime, p5)], at = when it was computed -> (value, window)."""
+    h7 = [(h, p) for h, p in hours if at - timedelta(days=7) < h <= at]
+    h72 = [p for h, p in h7 if h > at - timedelta(hours=72)]
+    if len(h72) >= 6:
+        return median_disc(h72), "72h"
+    return (median_disc([p for _, p in h7]), "7d") if h7 else (None, None)
+
+
+def cheapest_units(buy, vendor, recipes):
+    """Cheapest unit cost of every item for one profession, solved to the end.
+    buy {item: copper}, vendor {item: copper} (always used when sold by a vendor),
+    recipes [(output, avg_yield, [(item, qty)])] that may be crafted along the way.
+    Returns {item: (unit cost, 'buy'|'vendor'|'craft')}."""
+    best = {i: (float(c), "buy") for i, c in buy.items()}
+    best.update({i: (float(c), "vendor") for i, c in vendor.items()})
+    for _ in range(100):                      # far more passes than any real chain needs
+        changed = False
+        for out, y, parts in recipes:
+            if not out or not parts or any(i not in best for i, _ in parts):
+                continue
+            unit = sum(best[i][0] * q for i, q in parts) / y
+            if out not in best or unit < best[out][0] - 1e-9:
+                best[out] = (unit, "craft")
+                changed = True
+        if not changed:
+            break
+    return best
+
+
+def craft_numbers(parts, units, soulbound, out, avg_yield, out_market, cut):
+    """(cost, value, profit, break_even) for one recipe, or None when it can't be priced."""
+    missing = {i for i, _ in parts if i not in units}
+    if not parts or (missing - soulbound) or len(missing) == len(parts):
+        return None
+    cost = math.ceil(sum(units[i][0] * q for i, q in parts if i not in missing))
+    value = profit = None
+    if out and out_market is not None:
+        value = round(out_market * avg_yield)
+        profit = math.floor(value * (1 - cut)) - cost
+    be = math.ceil(cost / avg_yield / (1 - cut)) if out else None
+    return cost, value, profit, be
+
+
+def chance(skill, learn, yellow, gray):
+    if skill < learn or skill >= gray:
+        return 0.0
+    if skill < yellow:
+        return 1.0
+    return (gray - skill) / float(gray - yellow)
+
+
+def per_craft(rec, skill):
+    """Cost of one craft at this skill, and whether it needs an out-of-stock material."""
+    total, oos = 0.0, False
+    for m in rec["mats"]:
+        if m["how"] == "craft" and skill < m["maker_learn"]:
+            if m["buy"] is None:
+                return None
+            total += m["buy"] * m["qty"]
+            oos |= not m.get("listed", 1)
+        else:
+            total += m["unit"] * m["qty"]
+            oos |= m["how"] == "buy" and not m.get("listed", 1)
+    return total, oos
+
+
+def cheapest_route(recs, start, target, rng_mult):
+    """Exhaustive search: best[s] = cheapest way to reach skill s, trying every recipe for
+    every run of points [s, e). Pattern charged once per run. Returns (cost, runs)."""
+    INF = float("inf")
+    n = target - start
+    point = {}                                # recipe -> cost of each point, INF where it can't help
+    for r in recs:
+        row = []
+        for e in range(n):
+            s = start + e
+            p = chance(s, r["learn"], r["yellow"], r["gray"])
+            pc = per_craft(r, s) if p > 0 else None
+            if pc is None:
+                row.append(INF)
+                continue
+            crafts = (1.0 / p) * (1.0 if p >= 0.999 else rng_mult)
+            row.append(crafts * pc[0] + (OOS_PENALTY if pc[1] else 0))
+        point[r["id"]] = row
+    best = [INF] * (n + 1)
+    how = [None] * (n + 1)
+    best[0] = 0.0
+    for a in range(n):
+        if best[a] == INF:
+            continue
+        for r in recs:
+            row = point[r["id"]]
+            if row[a] == INF:
+                continue
+            run = best[a] + (r["pattern_c"] or 0)
+            for e in range(a, n):
+                c = row[e]
+                if c == INF:
+                    break
+                run += c
+                if run < best[e + 1] - 1e-6:
+                    best[e + 1] = run
+                    how[e + 1] = (a, r["id"])
+    runs, e = [], n
+    while e > 0 and how[e]:
+        a, rid = how[e]
+        runs.append((start + a, start + e, rid))
+        e = a
+    return best[n], list(reversed(runs))
+
+
+# ---------------------------------------------------------------------------
+# Database checks
+# ---------------------------------------------------------------------------
+def check_market(conn, sample):
+    rows = conn.execute("SELECT house_id, item_id, market_c, computed_at FROM calc.item_value "
+                        "WHERE market_c IS NOT NULL").fetchall()
+    random.seed(7)
+    picks = random.sample(rows, min(sample, len(rows)))
+    bad = []
+    for h, i, m, at in picks:
+        hours = conn.execute("SELECT hour, p5_c FROM market.price_hourly WHERE house_id = %s AND item_id = %s "
+                             "AND hour > %s - INTERVAL '7 days' AND hour <= %s", (h, i, at, at)).fetchall()
+        v, w = market_value(hours, at)
+        if v is None or int(v) != int(m):
+            bad.append((h, i, m, v, w))
+    print(f"\n1. MARKET VALUE  {len(picks)} sampled, {len(picks) - len(bad)} match, {len(bad)} differ")
+    for h, i, m, v, w in bad[:10]:
+        print(f"   house {h} item {i}: site {m}c, check {v}c ({w})")
+    return len(bad)
+
+
+def check_crafts(conn):
+    cut = float(conn.execute("SELECT cut_pct FROM game.ah_rule WHERE duration_h = 24").fetchone()[0])
+    recipes, prof_of, cd = {}, {}, set()
+    for rid, out, lo, hi, prof, is_cd in conn.execute(
+            "SELECT recipe_id, output_item_id, yield_min, yield_max, profession_id, "
+            "cooldown OR name LIKE 'Transmute%%' FROM game.recipe WHERE in_forever"):
+        recipes[rid] = (out, (lo + hi) / 2.0)
+        prof_of[rid] = prof
+        if is_cd:
+            cd.add(rid)
+    parts = defaultdict(list)
+    for rid, iid, q in conn.execute("SELECT recipe_id, item_id, qty FROM game.recipe_reagent"):
+        if rid in recipes:
+            parts[rid].append((iid, q))
+    vendor = dict(conn.execute("SELECT item_id, price_c FROM game.vendor_item WHERE NOT limited").fetchall())
+    soulbound = {i for (i,) in conn.execute("SELECT item_id FROM game.item WHERE meta->>'binding' = 'ON_ACQUIRE'")}
+    market = defaultdict(dict)
+    for h, i, m in conn.execute(
+            "SELECT house_id, item_id, market_c FROM calc.item_value WHERE market_c IS NOT NULL "
+            "AND confidence >= %s AND NOT coalesce(inputs->'flags' ? 'far_above_region', false)", (MIN_CONFIDENCE,)):
+        market[h][i] = int(m)
+    site = {(h, r): (c, v, p, b) for h, r, c, v, p, b in conn.execute(
+        "SELECT house_id, recipe_id, cost_c, value_c, profit_c, break_even_c FROM calc.craft")}
+    by_prof = defaultdict(list)
+    for rid, p in prof_of.items():
+        by_prof[p].append(rid)
+
+    checked, diffs, missing_site, extra_site, cheaper_ah = 0, [], 0, 0, 0
+    for h, prices in market.items():
+        for prof, rids in by_prof.items():
+            chain = [(recipes[r][0], recipes[r][1], parts[r]) for r in rids if r not in cd and recipes[r][0]]
+            units = cheapest_units(prices, vendor, chain)
+            for rid in rids:
+                out, y = recipes[rid]
+                mine = craft_numbers(parts[rid], units, soulbound, out, y, prices.get(out), cut)
+                theirs = site.get((h, rid))
+                if mine is None and theirs is None:
+                    continue
+                checked += 1
+                if theirs is None:
+                    missing_site += 1
+                    continue
+                if mine is None:
+                    extra_site += 1
+                    continue
+                if any(a != b for a, b in zip(mine, theirs)):
+                    diffs.append((abs((theirs[0] or 0) - mine[0]), h, rid, theirs, mine))
+        cheaper_ah += sum(1 for i, c in vendor.items() if i in prices and prices[i] < c * 0.9)
+    print(f"\n2. CRAFTS  AH cut {cut:.0%}  {checked:,} checked, {checked - len(diffs) - missing_site - extra_site:,} match, "
+          f"{len(diffs):,} differ, {missing_site:,} missing on site, {extra_site:,} on site but unpriceable here")
+    for _, h, rid, t, m in sorted(diffs, reverse=True)[:12]:
+        print(f"   house {h} recipe {rid}: site cost/value/profit/break-even {t}  check {m}")
+    print(f"   (info) vendor staples listed on the AH over 10% below the vendor price, summed over houses: {cheaper_ah:,}")
+    return len(diffs) + missing_site + extra_site
+
+
+def route_gap(data, start=1, target=300, rng_mult=1.15):
+    """Our flat route vs the exhaustive search, on the planner's own inputs.
+    Returns (ours paid, cheapest found, uncovered points, runs, names)."""
+    import leveling as L
+    ours = L.plan(data, start, target, mode="flat", rng_buffer_pct=(rng_mult - 1) * 100)
+    usable, _, _ = L._prepare(data, start, target, set())
+    recs = []
+    for r in usable:
+        mats = []
+        for m in r["mats"]:
+            it = data["items"].get(m["item_id"]) or {}
+            mats.append({**m, "listed": it.get("listed", 0) if m["how"] == "buy" else 1})
+        recs.append({"id": r["id"], "learn": r["learn"], "yellow": r["yellow"], "gray": r["gray"],
+                     "mats": mats, "pattern_c": r["pattern"]["live_c"] or 0, "name": r["name"]})
+    best, runs = cheapest_route(recs, start, target, rng_mult)
+    return ours["total_raw_c"], best, ours["uncovered_skills"], runs, {r["id"]: r["name"] for r in recs}
+
+
+def check_leveling(conn, houses):
+    import leveling as L
+    worst, total, found = [], 0, 0
+    for h in houses:
+        for prof in LEVEL_PROFS:
+            data = L.load(conn, h, prof)
+            if not data or not data["recipes"]:
+                continue
+            paid, best, uncovered, runs, names = route_gap(data)
+            total += 1
+            if best >= OOS_PENALTY or uncovered:
+                state = ("also stuck" if best == float("inf") else
+                         "found a way" if best < OOS_PENALTY else "needs out-of-stock items")
+                print(f"   house {h} {prof}: {uncovered} points our route can't cover; search {state}")
+                continue
+            gap = paid - best
+            if gap > max(50, paid * 0.02):
+                found += 1
+                worst.append((gap / paid if paid else 0, h, prof, paid, best,
+                              ", ".join(f"{a}-{b} {names[rid]}" for a, b, rid in runs)))
+    print(f"\n3. LEVELING 1-300 (flat)  {total} routes checked, {found} where a cheaper route exists (by over 2% and 50c)")
+    for pct, h, prof, paid, best, runs in sorted(worst, reverse=True)[:10]:
+        print(f"   house {h} {prof}: ours {paid / 10000:.2f}g, cheaper {best / 10000:.2f}g ({pct:.0%} less)")
+        print(f"      via {runs[:400]}")
+    return found
+
+
+def main() -> int:
+    import psycopg
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--houses", default="113", help="houses for the leveling check: 'all' or 113,114,...")
+    ap.add_argument("--sample", type=int, default=400, help="market values to re-check")
+    ap.add_argument("--skip", default="", help="comma list of checks to skip: market,crafts,leveling")
+    a = ap.parse_args()
+    skip = set(filter(None, a.skip.split(",")))
+    with psycopg.connect(DSN) as conn:
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        houses = ([h for (h,) in conn.execute("SELECT house_id FROM game.house ORDER BY 1")]
+                  if a.houses == "all" else [int(x) for x in a.houses.split(",")])
+        problems = 0
+        if "market" not in skip:
+            problems += check_market(conn, a.sample)
+        if "crafts" not in skip:
+            problems += check_crafts(conn)
+        if "leveling" not in skip:
+            problems += check_leveling(conn, houses)
+        conn.rollback()
+    print(f"\n{'ALL CHECKS MATCH' if problems == 0 else f'{problems} things to look at'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
