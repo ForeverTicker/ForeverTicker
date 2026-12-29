@@ -78,14 +78,14 @@ def test_planner_vs_search_on_the_tailoring_example():
     assert uncovered == 0 and best >= paid
 
 
-def test_search_spots_a_cheaper_route_the_planner_misses():
+def test_planner_takes_the_cheaper_route_point_by_point_misses():
     # Two trainer recipes, no shared materials. B opens at 20 and costs 89c a craft vs A's 100c.
-    # The planner only switches for 10% and 50c a point, so it stays on A: 99 x 100c = 9,900c.
-    # Switching at 20 costs 19 x 100 + 80 x 89 = 9,020c.
+    # Point by point, the route stays on A (B isn't 10% cheaper): 99 x 100c = 9,900c.
+    # The planner also searches whole runs and finds switching at 20: 19 x 100 + 80 x 89 = 9,020c.
     import test_leveling as T
     items = {1: T.item("Cloth A", 100), 2: T.item("Cloth B", 89), 11: T.item("A", 1), 12: T.item("B", 1)}
     recs = [T.recipe(1, "A", 11, 1, 150, 200, 100, [(1, 1, "buy", 100)]),
             T.recipe(2, "B", 12, 20, 150, 200, 89, [(2, 1, "buy", 89)])]
     data = {"recipes": recs, "items": items, "patterns": {}, "snapshot_age_min": 5}
     paid, best, uncovered, runs, _ = A.route_gap(data, 1, 100)
-    assert paid == 9900 and best == pytest.approx(9020) and runs == [(1, 20, 1), (20, 100, 2)]
+    assert paid == 9020 and best == pytest.approx(9020) and runs == [(1, 20, 1), (20, 100, 2)]

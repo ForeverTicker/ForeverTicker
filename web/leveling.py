@@ -6,11 +6,16 @@ How a route is planned
     formula; 0 at gray or before the recipe can be learned.
   * Expected crafts per point = 1 / chance, plus a bad-luck buffer (default
     15%) on anything that is not orange.
-  * Each skill point goes to the recipe with the lowest expected cost for that
-    point. A pattern is spread over the points the recipe can still cover and
-    charged once. The route stays on its current recipe unless another is over
-    10% cheaper for the point and saves enough copper (50c at skill 300, scaled
-    down with skill), so there are fewer to learn.
+  * Two routes are planned and the cheaper one (as priced below) is shown:
+      - point by point: each skill point goes to the recipe with the lowest
+        expected cost for that point, a pattern spread over the points it can
+        still cover; it stays on its current recipe unless another is over 10%
+        cheaper for the point and saves enough copper (50c at skill 300, scaled
+        down with skill), so there are fewer to learn;
+      - whole runs: the cheapest set of recipe runs over every stretch of skill
+        each recipe covers, pattern paid once per run (it sees a cheaper recipe
+        that opens later, which point by point can't).
+    server/audit_math.py checks the result against its own exhaustive search.
   * An AH pattern counts only if it is listed in the latest data drop at no
     more than 10% over its rolling 7-day average (or, with no history on this
     realm, the region average); otherwise the route takes whatever is cheaper.
@@ -388,6 +393,76 @@ def plan(data: dict, start: int, target: int, mode: str = "flat", max_overpay_pc
         demand = _demand(steps, intermediates)
         steps, gaps = _route(usable, items, intermediates, start, target, mode, rng_mult, demand)
 
+    candidates = [(steps, gaps)]
+    found = _search_route(usable, items, start, target, rng_mult)
+    if found is not None:
+        candidates.append(found)
+    results = [_finish(st, gp, data, items, makers, skipped, mode, overpay_mult, max_overpay_pct, rng_buffer_pct,
+                       start, target) for st, gp in candidates]
+    key = "total_live_c" if mode == "recover" else "total_raw_c"
+    return min(results, key=lambda r: (r["uncovered_skills"], r[key]))
+
+
+def _search_route(usable, items, start, target, rng_mult):
+    """The cheapest route over whole runs of points: for every recipe and every stretch of
+    skill it can cover, the run's crafts plus its pattern (once). Looks ahead where the
+    point-by-point route can't (a cheaper recipe that opens later). Crafts needing an
+    out-of-stock material are used only when nothing else covers the point.
+    Returns (steps, gaps) like _route, or None when some point can't be covered."""
+    INF, OOS = float("inf"), 1e12
+    n = target - start
+    if n <= 0 or not usable:
+        return None
+    point = []
+    for rec in usable:
+        row = []
+        for e in range(n):
+            s = start + e
+            p = skill_up_chance(s, rec["learn"], rec["yellow"], rec["gray"])
+            at = craft_at(rec, s) if p > 0 else None
+            if at is None:
+                row.append(None)
+                continue
+            crafts = (1.0 / p) * (1.0 if p >= 0.999 else rng_mult)
+            oos = any(h == "buy" and (items.get(m["item_id"]) or {}).get("listed", 0) <= 0
+                      for (h, _), m in zip(at[1], rec["mats"]))
+            row.append((crafts * at[0] + (OOS if oos else 0), crafts, at))
+        point.append(row)
+    best = [INF] * (n + 1)
+    how = [None] * (n + 1)
+    best[0] = 0.0
+    for a in range(n):
+        if best[a] == INF:
+            continue
+        for k, rec in enumerate(usable):
+            row = point[k]
+            if row[a] is None:
+                continue
+            run = best[a] + (rec["pattern"]["live_c"] or 0)
+            for e in range(a, n):
+                if row[e] is None:
+                    break
+                run += row[e][0]
+                if run < best[e + 1] - 1e-6:
+                    best[e + 1] = run
+                    how[e + 1] = (a, k)
+    if best[n] == INF:
+        return None
+    steps, e = [], n
+    while e > 0:
+        a, k = how[e]
+        rec = usable[k]
+        for x in range(e - 1, a - 1, -1):
+            _, crafts, at = point[k][x]
+            steps.append((start + x, rec, crafts, at))
+        e = a
+    steps.reverse()
+    return steps, []
+
+
+def _finish(steps, gaps, data, items, makers, skipped, mode, overpay_mult, max_overpay_pct, rng_buffer_pct,
+            start, target):
+    """Price a route: brackets, materials bought vs reused, shopping list, leftovers, totals."""
     # Brackets: consecutive points on one recipe with the same way of getting materials.
     brackets = []
     for s, rec, crafts, (cost_each, hows) in steps:
