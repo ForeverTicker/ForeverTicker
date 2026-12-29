@@ -62,9 +62,10 @@ def test_cheapest_route_by_hand():
     # Switching pays when the cheap recipe only opens later
     cost, runs = A.cheapest_route([rec(1, 1, 50, 60, 100), rec(2, 20, 50, 60, 10)], 1, 50, 1.15)
     assert cost == pytest.approx(19 * 100 + 30 * 10) and runs == [(1, 20, 1), (20, 50, 2)]
-    # Yellow points cost more crafts: chance 1/2 -> 2 crafts x the 15% bad-luck buffer
+    # Yellow points cost more crafts: chance 1/2 -> 2 crafts x the 15% bad-luck buffer = 2.3,
+    # and crafts come whole: 3 crafts
     cost, _ = A.cheapest_route([rec(1, 1, 10, 12, 100)], 11, 12, 1.15)
-    assert cost == pytest.approx(100 * 2 * 1.15)
+    assert cost == pytest.approx(300)
     # An out-of-stock material only when there's no other way
     cost, runs = A.cheapest_route([rec(1, 1, 50, 60, 5, listed=0), rec(2, 1, 50, 60, 100)], 1, 10, 1.15)
     assert runs == [(1, 10, 2)]

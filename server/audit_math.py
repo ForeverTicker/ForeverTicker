@@ -122,19 +122,21 @@ def cheapest_route(recs, start, target, rng_mult):
     every run of points [s, e). Pattern charged once per run. Returns (cost, runs)."""
     INF = float("inf")
     n = target - start
-    point = {}                                # recipe -> cost of each point, INF where it can't help
+    point, each = {}, {}                      # recipe -> cost of each point (INF where it can't help), crafts, cost a craft
     for r in recs:
-        row = []
+        row, ce = [], []
         for e in range(n):
             s = start + e
             p = chance(s, r["learn"], r["yellow"], r["gray"])
             pc = per_craft(r, s) if p > 0 else None
             if pc is None:
                 row.append(INF)
+                ce.append((0.0, 0.0))
                 continue
             crafts = (1.0 / p) * (1.0 if p >= 0.999 else rng_mult)
             row.append(crafts * pc[0] + (OOS_PENALTY if pc[1] else 0))
-        point[r["id"]] = row
+            ce.append((crafts, pc[0]))
+        point[r["id"]], each[r["id"]] = row, ce
     best = [INF] * (n + 1)
     how = [None] * (n + 1)
     best[0] = 0.0
@@ -142,17 +144,20 @@ def cheapest_route(recs, start, target, rng_mult):
         if best[a] == INF:
             continue
         for r in recs:
-            row = point[r["id"]]
+            row, ce = point[r["id"]], each[r["id"]]
             if row[a] == INF:
                 continue
-            run = best[a] + (r["pattern_c"] or 0)
+            # crafts come whole: a run of points makes ceil(its expected crafts)
+            run, made = best[a] + (r["pattern_c"] or 0), 0.0
             for e in range(a, n):
                 c = row[e]
                 if c == INF:
                     break
                 run += c
-                if run < best[e + 1] - 1e-6:
-                    best[e + 1] = run
+                made += ce[e][0]
+                total = run + (math.ceil(made - 1e-9) - made) * ce[e][1]
+                if total < best[e + 1] - 1e-6:
+                    best[e + 1] = total
                     how[e + 1] = (a, r["id"])
     runs, e = [], n
     while e > 0 and how[e]:

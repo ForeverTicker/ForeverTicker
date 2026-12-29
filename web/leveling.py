@@ -438,13 +438,17 @@ def _search_route(usable, items, start, target, rng_mult):
             row = point[k]
             if row[a] is None:
                 continue
-            run = best[a] + (rec["pattern"]["live_c"] or 0)
+            # whole crafts: a run makes ceil(its expected crafts), so the part craft is charged too
+            run, made = best[a] + (rec["pattern"]["live_c"] or 0), 0.0
             for e in range(a, n):
                 if row[e] is None:
                     break
-                run += row[e][0]
-                if run < best[e + 1] - 1e-6:
-                    best[e + 1] = run
+                cost, crafts, at = row[e]
+                run += cost
+                made += crafts
+                total = run + (math.ceil(made - 1e-9) - made) * at[0]
+                if total < best[e + 1] - 1e-6:
+                    best[e + 1] = total
                     how[e + 1] = (a, k)
     if best[n] == INF:
         return None
