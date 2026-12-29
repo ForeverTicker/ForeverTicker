@@ -56,7 +56,7 @@ jobs:
           echo "Game version IDs: $ids"
           meta="$(jq -n --arg n "$NOTES" --arg d "ForeverTicker Floor ${TAG#v}" --arg k "$kind" --argjson v "$ids" \
             '{changelog: $n, changelogType: "markdown", displayName: $d, releaseType: $k, gameVersions: $v}')"
-          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_TOKEN" -F "metadata=$meta" -F "file=@ForeverTickerFloor-Addon.zip" \
+          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_TOKEN" --form-string "metadata=$meta" -F "file=@ForeverTickerFloor-Addon.zip" \
             "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"
           echo
           echo "Sent $TAG to CurseForge project $CF_PROJECT_ID"

@@ -47,7 +47,7 @@ jobs:
           meta="$(jq -n --arg d "ForeverTicker Prices $day" --argjson v "$ids" \
             --arg n "Every WoW: Forever realm's auction prices as of $day, from foreverticker.com. For prices every 10 minutes plus live prices from players' scans, get the free ForeverTicker app: https://foreverticker.com/install" \
             '{changelog: $n, changelogType: "text", displayName: $d, releaseType: "release", gameVersions: $v}')"
-          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_TOKEN" -F "metadata=$meta" -F "file=@out/ForeverTicker-Prices.zip" \
+          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_TOKEN" --form-string "metadata=$meta" -F "file=@out/ForeverTicker-Prices.zip" \
             "https://wow.curseforge.com/api/projects/$CF_PRICES_PROJECT_ID/upload-file"
           echo
           echo "Sent the $day price pack to CurseForge project $CF_PRICES_PROJECT_ID"
