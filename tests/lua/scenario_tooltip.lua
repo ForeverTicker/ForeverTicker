@@ -84,12 +84,15 @@ assert(find(render(4, true), "^   Craft cost  ==>  3%.58s$"), table.concat(rende
 local farm = render(13468 + 1, false)
 assert(#farm == 0, "unknown item, no lines")
 
--- disenchant, compared with buying the item
+-- disenchant: an average, and how often ONE disenchant beats the sure alternative (here selling
+-- it on the AH for 90.25s after the cut). With the Salvager the average beats selling (1.06g),
+-- but a single disenchant still only does 1 time in 4, so it isn't recommended.
 local bracers = render(9001, true)
-assert(find(bracers, "^   Disenchant %(59c less than buying it%)  ==>  ~94%.41s$"), table.concat(bracers, "\n"))
+assert(find(bracers, "^   Disenchant %(avg; beats selling it 25%% of the time%)  ==>  ~94%.41s$"), table.concat(bracers, "\n"))
 ForeverTickerDB.salvager = true
 bracers = render(9001, true)
-assert(find(bracers, "^   Disenchant %(11%.43s more than buying it%)  ==>  ~1%.06g$"), table.concat(bracers, "\n"))
+assert(find(bracers, "^   Disenchant %(avg; beats selling it 25%% of the time%)  ==>  ~1%.06g$"), table.concat(bracers, "\n"))
+assert(FT.bestUse(9001) == "Sell on AH", "not a sure win: sell it")
 ForeverTickerDB.salvager = false
 
 -- an item with only a vendor price: one Shift hint, the vendor line under Shift

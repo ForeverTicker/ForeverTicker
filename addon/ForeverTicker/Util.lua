@@ -168,6 +168,15 @@ function FT.itemClass(id)
   return nil
 end
 
+-- A weapon or armour piece of green quality or better: something Disenchant can take.
+-- Unknown class or quality counts as yes (the server checks every result anyway).
+function FT.canDisenchant(id)
+  local cls = FT.itemClass(id)
+  if cls and cls ~= 2 and cls ~= 4 then return false end
+  local q = select(3, FT.itemInfo(id))
+  return q == nil or (q >= 2 and q <= 4)
+end
+
 function FT.vendorPrice(id)
   local sp = select(11, FT.itemInfo(id))
   sp = tonumber(sp)

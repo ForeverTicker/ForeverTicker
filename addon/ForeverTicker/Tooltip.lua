@@ -154,8 +154,15 @@ render = function(tooltip, id, override)
   if craft then line("craft", "Craft cost", money(craft), (row[FT.FIELD.farm] == 1) and "|cfffbbf24+ farm mats|r" or nil) end
   local de = FT.deValue(id)
   if de then
-    local now = FT.currentPrice(id)
-    local cmp = now and ((de >= now) and ("|cff4ade80" .. FT.fmtGold(de - now) .. " more than buying it|r") or (FT.fmtGold(now - de) .. " less than buying it")) or nil
+    -- an average: one disenchant can give much less, so say how often it beats the sure thing
+    local best, _, chance = FT.bestUse(id)
+    local cmp
+    if chance then
+      local pct = math.floor(chance * 100 + 0.5)
+      cmp = (best == "Disenchant" and "|cff4ade80" or "|cfffbbf24") .. "avg; beats "
+        .. ((FT.vendorPrice(id) or 0) >= ((FT.marketPrice(id) or 0) * (1 - FT.AH_CUT)) and "vendor" or "selling it")
+        .. " " .. pct .. "% of the time|r"
+    end
     line("de", "Disenchant", "~" .. money(de), cmp)
   end
   line("vendor", "Vendor", money(FT.vendorPrice(id)))

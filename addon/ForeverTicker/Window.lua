@@ -1010,9 +1010,8 @@ end, function(f)
       local m = FT.marketPrice(it.id)
       local ah = m and math.floor(m * (1 - FT.AH_CUT)) or nil
       local vendor = FT.vendorPrice(it.id)
-      local best, bv = "Disenchant", de
-      if ah and ah > bv then best, bv = "Sell on AH", ah end
-      if vendor and vendor > bv then best, bv = "Vendor", vendor end
+      -- disenchant only when it's a near-sure win over the vendor or the AH, not just on average
+      local best, bv = FT.bestUse(it.id)
       out[#out + 1] = { id = it.id, de = de, ah = ah, vendor = vendor, best = best, bv = bv }
       if best == "Disenchant" then deSum = deSum + de end
       if best == "Sell on AH" then ahSum = ahSum + ah end

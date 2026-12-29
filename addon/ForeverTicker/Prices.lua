@@ -184,6 +184,55 @@ function FT.deValue(id)
   return nil
 end
 
+-- Chance that ONE disenchant of this item gives more than `amount` (after the AH cut): each
+-- outcome is one material (dust OR essence OR shard), its quantity equally likely from min to max.
+-- A material with no price counts as worth nothing. nil when the item can't be disenchanted.
+FT.DE_SURE = 0.80   -- a disenchant is only recommended when it beats the alternative this often
+function FT.deChance(id, amount)
+  local d = FT.data()
+  local de = d and d.de
+  if not de or not de.kinds then return nil end
+  local kind, ilvl = FT.deKind(id)
+  if not kind then return nil end
+  local bonus = (ForeverTickerDB and ForeverTickerDB.salvager) and (1 + (tonumber(de.salvager) or 0)) or 1
+  local cut = 1 - (tonumber(de.ahCut) or FT.AH_CUT)
+  amount = tonumber(amount) or 0
+  for _, band in ipairs(de.kinds[kind] or {}) do
+    if ilvl >= band[1] and ilvl <= band[2] then
+      local p = 0
+      for _, o in ipairs(band[3]) do
+        local mat, prob, qmin, qmax = o[1], o[2], o[3], o[4]
+        local price = FT.marketPrice(mat) or 0
+        local mult = (FT.DUST[mat] or FT.ESSENCE[mat]) and bonus or 1
+        local n, wins = qmax - qmin + 1, 0
+        for q = qmin, qmax do
+          if q * mult * price * cut > amount then wins = wins + 1 end
+        end
+        p = p + prob * wins / n
+      end
+      return p
+    end
+  end
+  return nil
+end
+
+-- What to do with an item you have: "Disenchant" only when it beats the best sure thing
+-- (vendor, or the AH after its cut) in FT.DE_SURE of disenchants; else the better of those.
+-- Returns best, its value, the disenchant's chance of beating the alternative.
+function FT.bestUse(id)
+  local de = FT.deValue(id)
+  local m = FT.marketPrice(id)
+  local ah = m and math.floor(m * (1 - FT.AH_CUT)) or nil
+  local vendor = FT.vendorPrice(id)
+  local alt, altName = nil, nil
+  if ah and (not vendor or ah > vendor) then alt, altName = ah, "Sell on AH" elseif vendor then alt, altName = vendor, "Vendor" end
+  if not de then return altName, alt, nil end
+  if not alt then return "Disenchant", de, nil end
+  local chance = FT.deChance(id, alt) or 0
+  if de > alt and chance >= FT.DE_SURE then return "Disenchant", de, chance end
+  return altName, alt, chance
+end
+
 -- Sell rate: from ForeverTicker's own listing tracking on this realm
 function FT.sellRateText(id)
   local row = FT.row(id)

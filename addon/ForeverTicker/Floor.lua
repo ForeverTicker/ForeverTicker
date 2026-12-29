@@ -149,7 +149,7 @@ end
 
 -- Disenchant results: [at, src_item, [[mat, qty], ...]] --------------------------
 local DE_SPELL = 13262
-local deTarget, deCast, deName = nil, nil, nil
+local deTarget, deCast, deName, deSnap = nil, nil, nil, nil
 
 local function spellName(id)
   if C_Spell and C_Spell.GetSpellInfo then
@@ -191,6 +191,46 @@ local function bagItemId(bag, slot)
   return nil
 end
 
+-- What's in the bags (bag..":"..slot -> item ID). Taken when a Disenchant starts, so the item
+-- that's gone once the loot arrives is the one disenchanted, however it was clicked (Forever's
+-- bag buttons are protected, and "of the Whale" names can't be looked up by name).
+local function bagNumSlots(bag)
+  if C_Container and C_Container.GetContainerNumSlots then
+    local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
+    if ok and n then return n end
+  end
+  if GetContainerNumSlots then
+    local ok, n = pcall(GetContainerNumSlots, bag)
+    if ok and n then return n end
+  end
+  return 0
+end
+
+local function bagSnapshot()
+  local snap = {}
+  for bag = 0, 4 do
+    for slot = 1, bagNumSlots(bag) do
+      local id = bagItemId(bag, slot)
+      if id then snap[bag .. ":" .. slot] = id end
+    end
+  end
+  return snap
+end
+
+-- The one disenchantable item whose slot no longer holds it, or nil if that isn't clear
+local function vanished(snap)
+  if not snap then return nil end
+  local found
+  for key, id in pairs(snap) do
+    local bag, slot = key:match("^(%d+):(%d+)$")
+    if bagItemId(tonumber(bag), tonumber(slot)) ~= id and FT.canDisenchant(id) then
+      if found and found ~= id then return nil end     -- two different items gone: don't guess
+      found = id
+    end
+  end
+  return found
+end
+
 local function noteTarget(bag, slot)
   if not FT.sharing() or not (SpellIsTargeting and SpellIsTargeting()) then return end
   local id = bagItemId(bag, slot)
@@ -199,7 +239,7 @@ end
 
 local function readDisenchantLoot()
   if not deCast or GetTime() - deCast.t > 6 then deCast = nil return end
-  local src = deCast.id
+  local src, snap = deCast.id, deCast.snap
   deCast = nil   -- one loot window per cast (LOOT_READY and LOOT_OPENED can both fire)
   local n = GetNumLootItems and GetNumLootItems() or 0
   if n < 1 or n > 3 then return end
@@ -220,7 +260,16 @@ local function readDisenchantLoot()
     if not id or not isEnchantingMat(id) or qty < 1 or qty > 12 then return end
     mats[#mats + 1] = { id, qty }
   end
-  if #mats > 0 then add("disenchants", { time(), src, mats }) end
+  if #mats == 0 then return end
+  if src then add("disenchants", { time(), src, mats }) return end
+  -- Which item it was: the one gone from the bags. The bag update can land just after the
+  -- loot, so look now and once more a moment later.
+  local at = time()
+  local function try(last)
+    local id = vanished(snap)
+    if id then add("disenchants", { at, id, mats }) elseif not last and C_Timer then C_Timer.After(1, function() try(true) end) end
+  end
+  try(not C_Timer)
 end
 
 -- Recipe colours, trainers, vendors ------------------------------------------------
@@ -507,6 +556,7 @@ function FT.installFloorLoggers()
     local ok = pcall(function()
       if event == "UNIT_SPELLCAST_SENT" then
         -- unit, target name, cast GUID, spell ID: fallback when the bag hook missed the target
+        if a1 == "player" and isDisenchant(a4) then deSnap = { t = GetTime(), bags = bagSnapshot() } end
         if a1 == "player" and isDisenchant(a4) and (not deTarget or GetTime() - deTarget.t > 10)
            and type(a2) == "string" and a2 ~= "" then
           local _, link = FT.itemInfo(a2)
@@ -515,11 +565,13 @@ function FT.installFloorLoggers()
         end
       elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" and isDisenchant(a3) then
-          if deTarget and GetTime() - deTarget.t <= 10 then deCast = { id = deTarget.id, t = GetTime() } end
-          deTarget = nil
+          local snap = deSnap and GetTime() - deSnap.t <= 15 and deSnap.bags or nil
+          if deTarget and GetTime() - deTarget.t <= 10 then deCast = { id = deTarget.id, t = GetTime(), snap = snap }
+          elseif snap then deCast = { t = GetTime(), snap = snap } end
+          deTarget, deSnap = nil, nil
         end
       elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
-        if a1 == "player" and isDisenchant(a3) then deTarget = nil end
+        if a1 == "player" and isDisenchant(a3) then deTarget, deSnap = nil, nil end
       elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
         readDisenchantLoot()
       elseif event:find("^TRAINER") then
