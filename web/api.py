@@ -981,14 +981,20 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
         return cached(key, engine_version(conn), build)
 
 
+DE_CRAFT_BATCH = 20          # the list judges each craft over a 20-disenchant session...
+DE_CRAFT_MIN_PROB = 0.80     # ...and shows it only if 8 in 10 such sessions end in profit
+
+
 @app.get("/api/disenchant/{house_id}/craft")
-def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
+def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50), salvager: bool = Query(False)):
     """Cheapest gear to craft for disenchanting, per required-level bracket of 5:
     every craftable weapon or armor piece (green or better) that can be
     disenchanted, priced at what it costs to craft RIGHT NOW (_now_all: the last
     scan's listings), with the typical 3-day cost beside it. Recipes with a cooldown or
     soulbound materials are left out (can't be repeated); a recipe with a
-    material not listed right now is skipped, never guessed."""
+    material not listed right now is skipped, never guessed. Only crafts that
+    end in profit in 80%+ of 20-disenchant sessions (materials sold after the AH
+    cut, at today's prices) are listed."""
     check_house(house_id)
     with db() as conn:
         def build():
@@ -1002,7 +1008,13 @@ def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
                   AND NOT coalesce((c.mats->>'cooldown')::boolean, false)
                   AND coalesce(jsonb_array_length(c.mats->'farm'), 0) = 0""", (house_id,))
             now = _now_all(conn, house_id)
-            best, unpriced = {}, 0
+            best, unpriced, losing = {}, 0, 0
+            mat_ids = set()
+            for it in items:
+                kind, _ = _disenchant.classify(it)
+                if kind:
+                    mat_ids.update(_disenchant.model_mat_ids(kind, int(it["item_level"])))
+            prices = de_mat_prices(conn, house_id, mat_ids)
             for it in items:
                 kind, _ = _disenchant.classify(it)
                 if not kind:
@@ -1018,6 +1030,14 @@ def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
                        "profession": it["profession"], "recipe": it["recipe"], "required_level": int(req),
                        "ilvl": it["item_level"], "kind": kind, "kind_label": _disenchant.KIND_LABELS[kind],
                        "craft_c": cost, "typical_c": typical}
+                ev = _disenchant.evaluate(kind, int(it["item_level"]), prices, batch=DE_CRAFT_BATCH,
+                                          cost_per_item_c=cost, salvager=salvager)
+                # a material with no price counts as worth nothing, so it can only make a craft look worse
+                if not ev or (ev["prob_profit"] or 0) < DE_CRAFT_MIN_PROB:
+                    losing += 1              # likely to lose money: not listed
+                    continue
+                row.update(prob_profit=ev["prob_profit"], net_ev_c=ev["batch_net_ev_c"],
+                           net_p10_c=ev["batch_net_p10_c"])
                 if it["item_id"] not in best or cost < best[it["item_id"]]["craft_c"]:
                     best[it["item_id"]] = row          # one row per item: its cheapest recipe
             brackets = {}
@@ -1027,13 +1047,17 @@ def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50)):
             out = [{"req_min": lo, "req_max": lo + 4, "count": len(brackets[lo]),
                     "items": sorted(brackets[lo], key=lambda r: (r["craft_c"], r["name"]))[:per_bracket]}
                    for lo in sorted(brackets, reverse=True)]
-            return {"brackets": out, "unpriced": unpriced,
-                    "note": "Right now = every material bought off the listings up at the last scan (walking up "
+            return {"brackets": out, "unpriced": unpriced, "losing": losing, "batch": DE_CRAFT_BATCH,
+                    "min_prob": DE_CRAFT_MIN_PROB, "salvager": salvager,
+                    "note": f"Only crafts that end in profit in at least {DE_CRAFT_MIN_PROB:.0%} of "
+                            f"{DE_CRAFT_BATCH}-disenchant sessions are listed ({losing} others hidden"
+                            f"{', with the Arcane Salvager bonus' if salvager else ''}). "
+                            "Right now = every material bought off the listings up at the last scan (walking up "
                             "them for the quantity), vendor goods like thread at vendor price, and crafted parts "
                             "made or bought, whichever is cheaper. Typical = the 3-day price the rest of the site uses."
                             + (f" {unpriced} recipes skipped: a material isn't listed in the quantity needed right now."
                                if unpriced else "")}
-        return cached(("decraft", house_id, per_bracket), engine_version(conn), build)
+        return cached(("decraft", house_id, per_bracket, salvager), engine_version(conn), build)
 
 
 @app.get("/api/disenchant/{house_id}/calc")

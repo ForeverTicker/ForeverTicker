@@ -9,7 +9,8 @@ How a route is planned
   * Each skill point goes to the recipe with the lowest expected cost for that
     point. A pattern is spread over the points the recipe can still cover and
     charged once. The route stays on its current recipe unless another is over
-    10% cheaper for the point and saves 50c+, so there are fewer to learn.
+    10% cheaper for the point and saves enough copper (50c at skill 300, scaled
+    down with skill), so there are fewer to learn.
   * An AH pattern counts only if it is listed in the latest data drop at no
     more than 10% over its rolling 7-day average (or, with no history on this
     realm, the region average); otherwise the route takes whatever is cheaper.
@@ -50,7 +51,13 @@ LIQUID_CONFIDENCE = 0.9   # a crafted item counts as easy to resell on the AH wh
 LIQUID_QTY = 100          # trustworthy and about 100+ are listed on average
 PATTERN_MAX_OVER_7D = 0.10  # an AH pattern counts only if listed now at most 10% over its 7-day average
 SWITCH_MARGIN = 1.10      # switch recipe only when it is over 10% cheaper per point...
-SWITCH_MIN_C = 50         # ...and saves at least 50 copper for that point
+SWITCH_MIN_C = 50         # ...and saves at least this much copper for that point at skill 300,
+SWITCH_SCALED = True      # scaled down with skill (5c at 30, 25c at 150): cheap low-level crafts still switch
+
+
+def switch_floor(skill: int) -> float:
+    """Copper a point must save before the route leaves its current recipe."""
+    return SWITCH_MIN_C * min(skill, 300) / 300.0 if SWITCH_SCALED else SWITCH_MIN_C
 CREDIT_PASSES = 3         # route -> material demand -> route, until it settles
 SOURCE_LABEL = {"buy": "AH", "vendor": "Vendor", "craft": "Crafted"}
 
@@ -340,7 +347,7 @@ def _route(usable, items, intermediates, start, target, mode, rng_mult, demand):
             gaps.append(s)
             continue
         if (cur is not None and best[2] is not current and cur[0][0] == best[0][0]
-                and cur[0][1] <= best[0][1] * SWITCH_MARGIN + SWITCH_MIN_C):
+                and cur[0][1] <= best[0][1] * SWITCH_MARGIN + switch_floor(s)):
             best = cur
         current = best[2]
         learned.add(current["id"])

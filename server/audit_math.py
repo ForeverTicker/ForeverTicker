@@ -170,14 +170,20 @@ def check_market(conn, sample):
                         "WHERE market_c IS NOT NULL").fetchall()
     random.seed(7)
     picks = random.sample(rows, min(sample, len(rows)))
-    bad = []
+    bad, timing = [], []
     for h, i, m, at in picks:
         hours = conn.execute("SELECT hour, p5_c FROM market.price_hourly WHERE house_id = %s AND item_id = %s "
                              "AND hour > %s - INTERVAL '7 days' AND hour <= %s", (h, i, at, at)).fetchall()
         v, w = market_value(hours, at)
-        if v is None or int(v) != int(m):
-            bad.append((h, i, m, v, w))
-    print(f"\n1. MARKET VALUE  {len(picks)} sampled, {len(picks) - len(bad)} match, {len(bad)} differ")
+        if v is not None and int(v) == int(m):
+            continue
+        # The collector keeps updating the current hour's price after the engine has run, so a
+        # value worked out from that hour as it is now can differ. Without it, does it match?
+        newest = max((x for x, _ in hours), default=None)
+        v2, _ = market_value([(x, p) for x, p in hours if x != newest], at)
+        (timing if v2 is not None and abs(int(v2) - int(m)) <= abs(int(v or 0) - int(m)) else bad).append((h, i, m, v, w))
+    print(f"\n1. MARKET VALUE  {len(picks)} sampled, {len(picks) - len(bad) - len(timing)} match, "
+          f"{len(timing)} differ only by the hour still being updated, {len(bad)} differ")
     for h, i, m, v, w in bad[:10]:
         print(f"   house {h} item {i}: site {m}c, check {v}c ({w})")
     return len(bad)
@@ -257,9 +263,25 @@ def route_gap(data, start=1, target=300, rng_mult=1.15):
     return ours["total_raw_c"], best, ours["uncovered_skills"], runs, {r["id"]: r["name"] for r in recs}
 
 
+# name -> (margin, copper floor at skill 300, scaled with skill)
+VARIANTS = {"old 50c": (1.10, 50, False), "scaled": (1.10, 50, True), "5% scaled": (1.05, 50, True),
+            "no rule": (1.0, 0, False)}
+
+
+def switch_variant(data, margin, floor_c, scaled, start=1, target=300):
+    """Our planner's route total with a different recipe-switch rule."""
+    import leveling as L
+    keep = (L.SWITCH_MARGIN, L.SWITCH_MIN_C, L.SWITCH_SCALED)
+    L.SWITCH_MARGIN, L.SWITCH_MIN_C, L.SWITCH_SCALED = margin, floor_c, scaled
+    try:
+        return L.plan(data, start, target, mode="flat")["total_raw_c"]
+    finally:
+        L.SWITCH_MARGIN, L.SWITCH_MIN_C, L.SWITCH_SCALED = keep
+
+
 def check_leveling(conn, houses):
     import leveling as L
-    worst, total, found = [], 0, 0
+    worst, total, found, variants = [], 0, 0, []
     for h in houses:
         for prof in LEVEL_PROFS:
             data = L.load(conn, h, prof)
@@ -267,6 +289,7 @@ def check_leveling(conn, houses):
                 continue
             paid, best, uncovered, runs, names = route_gap(data)
             total += 1
+            variants.append((h, prof, best, {k: switch_variant(data, *v) for k, v in VARIANTS.items()}))
             if best >= OOS_PENALTY or uncovered:
                 state = ("also stuck" if best == float("inf") else
                          "found a way" if best < OOS_PENALTY else "needs out-of-stock items")
@@ -281,6 +304,11 @@ def check_leveling(conn, houses):
     for pct, h, prof, paid, best, runs in sorted(worst, reverse=True)[:10]:
         print(f"   house {h} {prof}: ours {paid / 10000:.2f}g, cheaper {best / 10000:.2f}g ({pct:.0%} less)")
         print(f"      via {runs[:400]}")
+    print("\n   Recipe-switch rule compared (route total in gold; search = cheapest found, without reuse credit):")
+    print("   " + f"{'house':>6} {'profession':<15}" + "".join(f"{k:>11}" for k in VARIANTS) + f"{'search':>11}")
+    for h, prof, best, v in variants:
+        print("   " + f"{h:>6} {prof:<15}" + "".join(f"{v[k] / 10000:>11.2f}" for k in VARIANTS)
+              + (f"{best / 10000:>11.2f}" if best < OOS_PENALTY else f"{'-':>11}"))
     return found
 
 

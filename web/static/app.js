@@ -1714,10 +1714,10 @@ function deSalvager() { return SALV_BOXES.some(id => document.getElementById(id)
     el.addEventListener("change", () => {
       SALV_BOXES.forEach(o => { const x = document.getElementById(o); if (x) x.checked = el.checked; });
       try { localStorage.setItem("ft_salvager", el.checked ? "1" : "0"); } catch {}
-      // Only the calculator uses the Salvager bonus (craft costs don't), and the page
-      // stays where it is while the result updates.
+      // The calculator and the craft list's profit odds use the Salvager bonus; the page
+      // stays where it is while they update.
       const y = window.scrollY;
-      recalcDeShuffle().finally(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); });
+      Promise.all([recalcDeShuffle(), loadDeCraft()]).finally(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); });
     });
   });
 })();
@@ -1727,31 +1727,33 @@ async function loadDeCraft() {
   const body = document.getElementById("dcBody");
   if (!body) return;
   if (body.querySelector("tr.click-row")) body.classList.add("ft-reloading");   // keep the rows (and the page height) while loading
-  else body.innerHTML = `<tr><td colspan="5" class="ft-muted">Loading…</td></tr>`;
+  else body.innerHTML = `<tr><td colspan="6" class="ft-muted">Loading…</td></tr>`;
   const filt = (document.getElementById("dcFilter")?.value || "").trim().toLowerCase();
   const per = parseInt(document.getElementById("dcPer")?.value || "10", 10) || 10;
   let d;
   try {
     // with a name filter, fetch every item per bracket and filter here
-    const r = await fetch(`/api/disenchant/${currentHouseId}/craft?per_bracket=${filt ? 50 : per}`);
+    const salv = deSalvager() ? "&salvager=true" : "";
+    const r = await fetch(`/api/disenchant/${currentHouseId}/craft?per_bracket=${filt ? 50 : per}${salv}`);
     if (!r.ok) throw new Error(r.status);
     d = await r.json();
   } catch {
     body.classList.remove("ft-reloading");
-    body.innerHTML = `<tr><td colspan="5" class="ft-muted">Couldn't load craft costs right now.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="6" class="ft-muted">Couldn't load craft costs right now.</td></tr>`;
     return;
   }
   body.classList.remove("ft-reloading");
   document.getElementById("dcNote").textContent = d.note;
   if (filt) d.brackets = d.brackets.map(b => ({ ...b, items: b.items.filter(e => e.name.toLowerCase().includes(filt)).slice(0, per) }))
                                    .filter(b => b.items.length);
-  if (!d.brackets.length) { body.innerHTML = `<tr><td colspan="5" class="ft-muted">${filt ? "No craftable gear matches that name." : "No craftable gear has prices on this realm yet."}</td></tr>`; return; }
-  body.innerHTML = d.brackets.map(b => `<tr class="dc-bracket"><td colspan="5">Requires level ${Number(b.req_min)}–${Number(b.req_max)} <span class="ft-muted">• ${Number(b.count)} craftable</span></td></tr>` +
+  if (!d.brackets.length) { body.innerHTML = `<tr><td colspan="6" class="ft-muted">${filt ? "No reliably profitable craft matches that name right now." : "Nothing is reliably profitable to craft and disenchant on this realm right now."}</td></tr>`; return; }
+  body.innerHTML = d.brackets.map(b => `<tr class="dc-bracket"><td colspan="6">Requires level ${Number(b.req_min)}–${Number(b.req_max)} <span class="ft-muted">• ${Number(b.count)} reliably profitable</span></td></tr>` +
     b.items.map(e => `<tr class="click-row" data-open-item="${Number(e.item_id)}">
       <td><div class="ft-s-51">${e.icon_url ? `<img class="res-icon" src="${esc(e.icon_url)}" alt="" loading="lazy" width="26" height="26"/>` : ""}<div><b>${esc(e.name)}</b><div class="ft-s-52">${esc(e.kind_label)} • item level ${Number(e.ilvl)}</div></div></div></td>
       <td>${esc(e.profession)}</td>
       <td class="num">${Number(e.required_level)}</td>
       <td class="num"><b>${fmtGold(e.craft_c)}</b><div class="ft-now" title="The 3-day typical cost the rest of the site uses">typical ${fmtGold(e.typical_c)}</div></td>
+      <td class="num"><b class="up">+${fmtGold(e.net_ev_c)}</b><div class="ft-now" title="Share of ${Number(d.batch)}-disenchant sessions that end in profit">${Math.round(Number(e.prob_profit) * 100)}% of sessions profit</div></td>
       <td class="num"><button type="button" class="dc-calc" data-dc-kind="${esc(e.kind)}" data-dc-ilvl="${Number(e.ilvl)}" data-dc-cost="${Number(e.craft_c)}" data-dc-name="${esc(e.name)}" title="Send this craft cost to the disenchant calculator below">Calculate ↓</button></td></tr>`).join("")).join("");
 }
 (function initDeCraft() {
