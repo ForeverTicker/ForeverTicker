@@ -87,6 +87,24 @@ function updateVolLabels(points, paneH) {
   box.querySelectorAll(".vol-num").forEach(el => { el.style.left = `${el.dataset.x}px`; });
 }
 
+// The Arcane Salvager's bonus as the site uses it: measured from players' Salvager disenchants
+// once there are enough, else the 15% players reported. Shown on both Salvager checkboxes.
+function salvPct(b) { return `+${Math.round(Number(b || 0) * 100)}%`; }
+function setSalvagerLabels(bonus, measuredN) {
+  if (bonus == null) return;
+  const how = measuredN > 0 ? `measured from ${Number(measuredN)} WoW: Forever disenchants` : "players' reports, unconfirmed";
+  const main = document.querySelector("#deSalvager + b + span");
+  if (main) main.textContent = `${salvPct(bonus)} dust and essence on every disenchant, no extra shards (${how})`;
+  const calc = document.querySelector("label.de-salv-calc");
+  if (calc) {
+    calc.title = `Arcane Salvager: ${salvPct(bonus)} dust and essence per disenchant, shards unchanged (${how})`;
+    const box = calc.querySelector("input");
+    calc.textContent = "";
+    if (box) calc.appendChild(box);
+    calc.appendChild(document.createTextNode(` Arcane Salvager (${salvPct(bonus)} dust & essence)`));
+  }
+}
+
 function fmtGold(c) {
   if (c == null) return "--";
   const neg = c < 0 ? "-" : "";
@@ -1514,7 +1532,8 @@ function deColor(c) { return c > 0 ? "var(--up)" : c < 0 ? "var(--down)" : "var(
 
 // res = disenchant.evaluate() output. Renders stat cards + outcome table + note.
 function renderDeResult(res, els) {
-  if (els.warn) { els.warn.textContent = res.table_warning ? `⚠ Early data: ${res.table_warning}` : ""; els.warn.hidden = !res.table_warning; }
+  if (els.warn) { els.warn.textContent = res.table_warning ? `⚠ ${res.table_warning}` : ""; els.warn.hidden = !res.table_warning; }
+  setSalvagerLabels(res.salvager_bonus_now, res.salvager_bonus_measured_n);
   const n = res.batch;
   const hasCost = res.cost_per_item_c > 0;
   const pp = res.prob_profit;
@@ -1546,7 +1565,7 @@ function renderDeResult(res, els) {
     <tr class="click-row" data-open-item="${Number(o.item_id)}">
       <td><span class="de-name">${esc(o.name)}</span>${o.observed ? ` <span class="pill pill-none" title="Times this material was logged from Forever disenchants in this band">seen ${o.observed}×</span>` : ""}</td>
       <td class="num">${(o.prob * 100).toFixed(o.prob < 0.01 ? 1 : 0)}%</td>
-      <td class="num">${o.salvager_bonus ? `<span title="Arcane Salvager: ${o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`} +15%, about ${Number(o.avg_qty).toFixed(2)} on average">${Number(o.avg_qty).toFixed(2)} <span class="salv-tag">+15%</span></span>` : (o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`)}</td>
+      <td class="num">${o.salvager_bonus ? `<span title="With the Arcane Salvager: about ${Number(o.avg_qty).toFixed(2)} on average (logged Salvager disenchants, and the table plus the Salvager's ${salvPct(res.salvager_bonus)} bonus)">${Number(o.avg_qty).toFixed(2)} <span class="salv-tag">Salvager</span></span>` : (o.qty_min === o.qty_max ? o.qty_min : `${o.qty_min}–${o.qty_max}`)}</td>
       <td class="num">${o.live_c ? fmtGold(o.live_c) : '<span class="pill pill-none">No AH data</span>'}</td>
       <td class="num">${o.avg7d_c ? fmtGold(o.avg7d_c) : "—"}</td>
       <td class="num">${o.live_c ? fmtGold(o.net_c) : "—"}</td>
