@@ -72,13 +72,19 @@ def test_players_results_blend_into_the_odds():
     obs = D.load_observations(rows, {malleable: "Malleable Essence"})
     band = D.find_band("epic", 70)
     b = obs["bands"][("epic", band[0])]
-    assert b["n"] == D.MAX_EVENTS_PER_CONTRIBUTOR            # one install counts for at most 25 per band
+    assert b["n"] == 30                                      # every one of a tester's results counts
+    keep_cap = D.MAX_EVENTS_PER_CONTRIBUTOR
+    try:
+        D.MAX_EVENTS_PER_CONTRIBUTOR = 25                    # the cap can be turned back on
+        assert D.load_observations(rows)["bands"][("epic", band[0])]["n"] == 25
+    finally:
+        D.MAX_EVENTS_PER_CONTRIBUTOR = keep_cap
     assert obs["rejected"] == 1 and obs["forever_mats"] == {malleable}
     keep = dict(D._OBS)
     try:
         D._OBS.update(obs)
         m = D.band_model("epic", 70)
-        assert m["n"] == 25 and m["source"] == "blended"
+        assert m["n"] == 30 and m["source"] == "blended"
         assert malleable in D.model_mat_ids("epic", 70)       # Forever's own material is priced and valued
         assert D.mat_name(malleable) == "Malleable Essence"
     finally:

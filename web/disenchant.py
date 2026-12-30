@@ -204,8 +204,10 @@ def approx_ilvl_from_skill(skill: int) -> int:
 # are 50% of the odds after 20 DEs and 80% ("Forever data") after 80.
 PRIOR_STRENGTH = 20
 FOREVER_TRUST_WEIGHT = 0.80   # at/above this observed weight the odds are labelled "Forever data"
-# Per band, per contributor: caps how much one player's logged results can move the odds.
-MAX_EVENTS_PER_CONTRIBUTOR = 25
+# Per band, per contributor: how many of one install's results count (None = all of them). Every
+# result is checked as it arrives, and an install that sends junk is blocked on the server
+# (crowd.install.blocked), so while few players share, all of each one's results are used.
+MAX_EVENTS_PER_CONTRIBUTOR = None
 OBS_MAX_AGE_DAYS = 180              # older results are dropped (and can't accumulate forever)
 OBS_TTL_S = 600
 
@@ -234,14 +236,17 @@ OBS_SQL = """
     FROM crowd.disenchant d
     JOIN crowd.upload u USING (upload_id)
     JOIN game.item i ON i.item_id = d.src_item_id
-    WHERE d.at > now() - make_interval(days => %s) AND coalesce(d.camp, -1) <> 2"""
+    LEFT JOIN crowd.install ins ON ins.install_id = u.install_id
+    WHERE d.at > now() - make_interval(days => %s) AND coalesce(d.camp, -1) <> 2
+      AND NOT coalesce(ins.blocked, false)
+    ORDER BY d.at DESC"""
 
 
 def load_observations(rows, names: dict[int, str] | None = None) -> dict[str, Any]:
     """Players' logged disenchants -> the per-band observations band_model() blends in.
     rows: (src_item_id, results [[mat, qty], ...], install_id, item_level, quality, class_id, meta).
     Only results logged WITHOUT the Arcane Salvager belong here (its bonus isn't the base odds);
-    each install counts for at most MAX_EVENTS_PER_CONTRIBUTOR results per band."""
+    with MAX_EVENTS_PER_CONTRIBUTOR set, each install counts for at most that many per band (its newest)."""
     bands: dict[tuple[str, int], dict[str, Any]] = {}
     per: dict[tuple[str, int, str], int] = {}
     forever, unclassified, rejected, total = set(), 0, 0, 0
@@ -257,8 +262,8 @@ def load_observations(rows, names: dict[int, str] | None = None) -> dict[str, An
             rejected += 1
             continue
         key = (kind, band[0])
-        if per.get(key + (install,), 0) >= MAX_EVENTS_PER_CONTRIBUTOR:
-            continue
+        if MAX_EVENTS_PER_CONTRIBUTOR is not None and per.get(key + (install,), 0) >= MAX_EVENTS_PER_CONTRIBUTOR:
+            continue                                      # rows come newest first: the newest count
         per[key + (install,)] = per.get(key + (install,), 0) + 1
         b = bands.setdefault(key, {"n": 0, "events": {}})
         b["n"] += 1
