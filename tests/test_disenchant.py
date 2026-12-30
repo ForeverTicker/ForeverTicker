@@ -52,8 +52,8 @@ def test_salvager_adds_15_percent_dust_and_essence_not_shards():
     boosted_ev = 0.95 * (0.75 * 3.5 * 1500 + 0.20 * 2.5 * 9000)
     assert abs((salv["ev_per_de_c"] - base["ev_per_de_c"]) - boosted_ev * 0.15) <= 1
     out = {o["item_id"]: o for o in salv["outcomes"]}
-    assert out[16204]["avg_qty"] == round(3.5 * 1.15, 2) and out[16204]["net_c"] == round(1500 * 0.95)
-    assert out[16203]["avg_qty"] == round(2.5 * 1.15, 2) and out[16203]["salvager_bonus"]
+    assert abs(out[16204]["avg_qty"] - 3.5 * 1.15) < 0.006 and out[16204]["net_c"] == round(1500 * 0.95)
+    assert abs(out[16203]["avg_qty"] - 2.5 * 1.15) < 0.006 and out[16203]["salvager_bonus"]
     assert out[14344]["avg_qty"] == 1 and not out[14344]["salvager_bonus"]
     assert salv["safe_max_buy_c"] > base["safe_max_buy_c"]
 
@@ -83,3 +83,24 @@ def test_players_results_blend_into_the_odds():
         assert D.mat_name(malleable) == "Malleable Essence"
     finally:
         D._OBS.clear(); D._OBS.update(keep)
+
+
+
+def test_salvager_learns_from_results_logged_at_a_salvager():
+    import disenchant as D
+    # 40 results at a Salvager, 46-50 green armor: Dream Dust 3 each, vs 1-2 (1.5) on the table
+    rows = [(1, [[11176, 3]], f"i{k % 2}", 48, 2, 4, {"inventory_type": "CHEST"}) for k in range(40)]
+    keep, keep_s = dict(D._OBS), dict(D._OBS_SALV)
+    try:
+        D._OBS_SALV.update(D.load_observations(rows))
+        D._OBS_SALV["bonus"], D._OBS_SALV["bonus_n"] = D.salvager_bonus_measured(D._OBS_SALV)
+        assert D._OBS_SALV["bonus_n"] == 40 and abs(D.salvager_bonus() - 1.0) < 1e-9     # 3 vs 1.5: +100%
+        p = {11176: (1000, 1000)}
+        plain = D.evaluate("armor", 48, p, batch=10)
+        salv = D.evaluate("armor", 48, p, batch=10, salvager=True)
+        assert plain["observed_n"] == 0 and salv["observed_n"] == 40        # the plain odds don't use them
+        dust = {o["item_id"]: o for o in salv["outcomes"]}[11176]
+        assert 2.9 < dust["avg_qty"] <= 3.0        # mostly the logged 3s (and the table x2 for the rest)
+        assert "at an Arcane Salvager" in salv["odds_label"]
+    finally:
+        D._OBS.clear(); D._OBS.update(keep); D._OBS_SALV.clear(); D._OBS_SALV.update(keep_s)

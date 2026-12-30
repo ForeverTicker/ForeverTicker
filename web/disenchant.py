@@ -211,6 +211,12 @@ OBS_TTL_S = 600
 
 _OBS: dict[str, Any] = {"at": 0.0, "bands": {}, "events_total": 0, "unclassified": 0, "rejected": 0,
                         "forever_mats": set(), "names": {}}
+# Results WITH the Arcane Salvager feed its own model (the calculator's Salvager box), never the
+# plain odds. Results from addons too old to say (before 2.3 beta.12) are counted here: the first
+# players who shared disenchants did so at a Salvager, and from beta.12 on every result says.
+_OBS_SALV: dict[str, Any] = {"bands": {}, "events_total": 0, "forever_mats": set(), "names": {},
+                             "bonus": None, "bonus_n": 0}
+SALVAGER_MIN_RESULTS = 30     # dust/essence results before the measured Salvager bonus replaces the reported one
 
 
 def known_mat_ids() -> list[int]:
@@ -223,11 +229,12 @@ def mat_name(iid: int) -> str:
 
 
 OBS_SQL = """
-    SELECT d.src_item_id, d.results, u.install_id::text, i.item_level, i.quality, i.class_id, i.meta
+    SELECT d.src_item_id, d.results, u.install_id::text, i.item_level, i.quality, i.class_id, i.meta,
+           coalesce(d.camp, -1)
     FROM crowd.disenchant d
     JOIN crowd.upload u USING (upload_id)
     JOIN game.item i ON i.item_id = d.src_item_id
-    WHERE d.at > now() - make_interval(days => %s) AND d.camp = 0"""
+    WHERE d.at > now() - make_interval(days => %s) AND coalesce(d.camp, -1) <> 2"""
 
 
 def load_observations(rows, names: dict[int, str] | None = None) -> dict[str, Any]:
@@ -262,6 +269,33 @@ def load_observations(rows, names: dict[int, str] | None = None) -> dict[str, An
             "forever_mats": forever, "names": {m: n for m, n in (names or {}).items() if m in forever}}
 
 
+def salvager_bonus_measured(obs_salv: dict[str, Any]) -> tuple[float | None, int]:
+    """The Salvager's bonus as measured: dust and essence made in its observed results vs the
+    base tables' average for the same material and band. (bonus, results), bonus None if too few."""
+    units = base = 0.0
+    n = 0
+    for (kind, lo), b in obs_salv["bands"].items():
+        band = next((x for x in KINDS.get(kind, []) if x[0] == lo), None)
+        if not band:
+            continue
+        table = {m: (q1 + q2) / 2.0 for m, _p, q1, q2 in band[2]}
+        for ev, cnt in b["events"].items():
+            for m, q in ev:
+                if m in SALVAGER_IDS and m in table:
+                    units += q * cnt
+                    base += table[m] * cnt
+                    n += cnt
+    if n < SALVAGER_MIN_RESULTS or not base:
+        return None, n
+    return max(0.0, units / base - 1), n
+
+
+def salvager_bonus() -> float:
+    """The bonus used: measured from players' Salvager disenchants once there are enough."""
+    b = _OBS_SALV.get("bonus")
+    return SALVAGER_DUST_BONUS if b is None else b
+
+
 def refresh_observations(conn=None, max_age_s: int = OBS_TTL_S, force: bool = False) -> None:
     """Reload players' disenchant results from the database at most every max_age_s seconds.
     Any error (no table yet, no permission) leaves the last good set, or none: Classic odds."""
@@ -272,7 +306,9 @@ def refresh_observations(conn=None, max_age_s: int = OBS_TTL_S, force: bool = Fa
         mats = {m for r in rows for m, _ in (r[1] or []) if m not in ITEM_NAMES}
         names = dict(conn.execute("SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)",
                                   (list(mats),)).fetchall()) if mats else {}
-        _OBS.update(load_observations(rows, names))
+        _OBS.update(load_observations([r[:7] for r in rows if r[7] == 0], names))
+        _OBS_SALV.update(load_observations([r[:7] for r in rows if r[7] in (1, -1)], names))
+        _OBS_SALV["bonus"], _OBS_SALV["bonus_n"] = salvager_bonus_measured(_OBS_SALV)
     except Exception:
         try:
             conn.rollback()
@@ -282,12 +318,15 @@ def refresh_observations(conn=None, max_age_s: int = OBS_TTL_S, force: bool = Fa
     return None
 
 
-def band_model(kind: str, ilvl: int) -> dict[str, Any] | None:
+def band_model(kind: str, ilvl: int, salvager: bool = False) -> dict[str, Any] | None:
+    """The odds for one band: the Classic table blended with players' real results. With the
+    Salvager: the table with the Salvager's bonus on dust and essence, blended with results
+    players logged at a Salvager (which already include its bonus)."""
     band = find_band(kind, ilvl)
     if not band:
         return None
     lo, hi, prior = band
-    obs = _OBS["bands"].get((kind, lo), {"n": 0, "events": {}})
+    obs = (_OBS_SALV if salvager else _OBS)["bands"].get((kind, lo), {"n": 0, "events": {}})
     n = int(obs["n"])
     w = n / (PRIOR_STRENGTH + n) if n else 0.0
     if n == 0:
@@ -302,19 +341,25 @@ def band_model(kind: str, ilvl: int) -> dict[str, Any] | None:
         source = "forever"
         label = f"Forever data: {n} logged DEs ({w:.0%}), Classic odds as a light prior"
         warning = ""
+    if salvager and n:
+        label = label.replace("logged Forever DEs", "logged Forever DEs at an Arcane Salvager")
+    bonus = salvager_bonus() if salvager else 0.0
     return {"kind": kind, "band": (lo, hi), "prior": prior, "events": obs["events"], "n": n, "w": w,
-            "source": source, "label": label, "warning": warning}
+            "source": source, "label": label, "warning": warning, "salvager": bool(salvager),
+            # the Salvager's bonus applies to the TABLE's dust and essence only: logged results already have it
+            "prior_mult": {i: 1 + bonus for i in SALVAGER_IDS} if salvager else {}}
 
 
 def _atoms(model: dict[str, Any], unit_net: dict[int, float]) -> list[tuple[float, float]]:
     """(value_copper, prob) atoms of a single DE under the blended model."""
     w, n = model["w"], model["n"]
     atoms: list[tuple[float, float]] = []
+    mult = model.get("prior_mult") or {}
     if w < 1.0:
         for iid, p, qmin, qmax in model["prior"]:
             k = qmax - qmin + 1
             for q in range(qmin, qmax + 1):
-                atoms.append((q * unit_net.get(iid, 0.0), (1 - w) * p / k))
+                atoms.append((q * mult.get(iid, 1.0) * unit_net.get(iid, 0.0), (1 - w) * p / k))
     if n:
         for ev, cnt in model["events"].items():
             atoms.append((sum(q * unit_net.get(m, 0.0) for m, q in ev), w * cnt / n))
@@ -325,10 +370,11 @@ def _material_rows(model: dict[str, Any]) -> dict[int, dict[str, float]]:
     """Per material: P(it drops), E[qty | drops], qty range — under the blended model."""
     w, n = model["w"], model["n"]
     mats: dict[int, dict[str, float]] = {}
+    mult = model.get("prior_mult") or {}
     for iid, p, qmin, qmax in model["prior"]:
         r = mats.setdefault(iid, {"p": 0.0, "eq": 0.0, "qmin": qmin, "qmax": qmax, "seen": 0})
         r["p"] += (1 - w) * p
-        r["eq"] += (1 - w) * p * (qmin + qmax) / 2       # accumulate E[qty * 1{drop}]
+        r["eq"] += (1 - w) * p * (qmin + qmax) / 2 * mult.get(iid, 1.0)   # accumulate E[qty * 1{drop}]
     for ev, cnt in model["events"].items():
         for m, q in ev:
             r = mats.setdefault(m, {"p": 0.0, "eq": 0.0, "qmin": q, "qmax": q, "seen": 0})
@@ -347,8 +393,12 @@ def per_de_moments(model: dict[str, Any], unit_net: dict[int, float]) -> tuple[f
 
 
 def model_mat_ids(kind: str, ilvl: int) -> list[int]:
-    model = band_model(kind, ilvl)
-    return sorted(_material_rows(model)) if model else []
+    out = set()
+    for salv in (False, True):
+        model = band_model(kind, ilvl, salv)
+        if model:
+            out |= set(_material_rows(model))
+    return sorted(out)
 
 
 def expected_value(kind: str, ilvl: int, unit_prices: dict[int, int], ah_cut: float = AH_CUT) -> tuple[float, float]:
@@ -409,15 +459,16 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
     Expected figures use live prices; "safe" figures use min(live, 7d avg) AND the 10th-percentile
     batch roll (9 in 10 batches of this size do at least this well).
     """
-    model = band_model(kind, ilvl)
+    model = band_model(kind, ilvl, salvager)
     if not model:
         return None
     batch = max(MIN_BATCH, min(MAX_BATCH, int(batch or MIN_BATCH)))
     cost_per_item_c = max(0, int(cost_per_item_c or 0))
     lo, hi = model["band"]
     mats = _material_rows(model)
-    # Arcane Salvager: each disenchant gives more dust and essence (not shards).
-    bonus = {i: (1 + SALVAGER_DUST_BONUS) if (salvager and i in SALVAGER_IDS) else 1.0 for i in mats}
+    # Arcane Salvager: more dust and essence (not shards). The model carries it: its table part
+    # has the bonus applied and its logged results were made at a Salvager. So prices aren't boosted.
+    bonus = {i: 1.0 for i in mats}
     net_live, net_cons = {}, {}
     for i in mats:
         live, avg = prices.get(i, (0, 0))
@@ -444,7 +495,7 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
         rows.append({
             "item_id": iid, "name": mat_name(iid), "prob": round(r["p"], 4),
             "qty_min": int(r["qmin"]), "qty_max": int(r["qmax"]), "avg_qty": round(avg_q, 2),
-            "salvager_bonus": b > 1,
+            "salvager_bonus": bool(salvager and iid in SALVAGER_IDS),
             "observed": int(r["seen"]),
             "live_c": int(live), "avg7d_c": int(avg), "net_c": int(round(net_live[iid] / b)),
             "ev_per_de_c": int(round(r["eq"] * net_live[iid])),
@@ -454,7 +505,8 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
     return {
         "kind": kind, "kind_label": KIND_LABELS[kind], "ilvl": ilvl, "band": [lo, hi],
         "req_band": list(req_band(lo, hi)), "salvager": bool(salvager),
-        "salvager_bonus": SALVAGER_DUST_BONUS if salvager else 0,
+        "salvager_bonus": salvager_bonus() if salvager else 0,
+        "salvager_bonus_measured_n": _OBS_SALV.get("bonus_n", 0) if _OBS_SALV.get("bonus") is not None else 0,
         "odds_source": model["source"], "odds_label": model["label"],
         "observed_n": model["n"], "observed_weight": round(model["w"], 3), "prior_strength": PRIOR_STRENGTH,
         "table_source": TABLE_SOURCE, "table_warning": model["warning"],
@@ -509,6 +561,6 @@ def table_json() -> dict:
                         "observed_n": m["n"], "odds_source": m["source"], "outcomes": outcomes})
         return res
     return {"ah_cut": AH_CUT, "min_batch": MIN_BATCH, "max_batch": MAX_BATCH, "req_offset": REQ_OFFSET,
-            "salvager_dust_bonus": SALVAGER_DUST_BONUS,
+            "salvager_dust_bonus": salvager_bonus(),
             "table_source": TABLE_SOURCE, "table_warning": TABLE_WARNING, "prior_strength": PRIOR_STRENGTH,
             "labels": KIND_LABELS, "kinds": {k: ser(k, v) for k, v in KINDS.items()}}
