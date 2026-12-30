@@ -110,3 +110,11 @@ def test_salvager_learns_from_results_logged_at_a_salvager():
         assert "at an Arcane Salvager" in salv["odds_label"]
     finally:
         D._OBS.clear(); D._OBS.update(keep); D._OBS_SALV.clear(); D._OBS_SALV.update(keep_s)
+
+
+def test_salvager_bonus_reaches_the_labels():
+    """The page fills both Salvager checkboxes from these: with no measured bonus, the 15% fallback."""
+    t = D.table_json()
+    assert t["salvager_dust_bonus"] == D.salvager_bonus() and "salvager_bonus_measured_n" in t
+    res = D.evaluate("armor", 62, {16204: (1500, 1400)}, batch=10)
+    assert res["salvager_bonus_now"] == D.salvager_bonus() and res["salvager_bonus"] == 0

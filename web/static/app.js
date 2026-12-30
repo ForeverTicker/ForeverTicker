@@ -1643,7 +1643,11 @@ async function deLoadTable() {
   if (DE_TABLE) return DE_TABLE;
   try {
     const r = await fetch("/api/disenchant/table");
-    if (r.ok) DE_TABLE = (await r.json()).kinds || null;
+    if (r.ok) {
+      const j = await r.json();
+      DE_TABLE = j.kinds || null;
+      setSalvagerLabels(j.salvager_dust_bonus, j.salvager_bonus_measured_n);
+    }
   } catch {}
   return DE_TABLE;
 }

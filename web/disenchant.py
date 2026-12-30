@@ -512,6 +512,7 @@ def evaluate(kind: str, ilvl: int, prices: dict[int, tuple[int, int]], batch: in
         "req_band": list(req_band(lo, hi)), "salvager": bool(salvager),
         "salvager_bonus": salvager_bonus() if salvager else 0,
         "salvager_bonus_measured_n": _OBS_SALV.get("bonus_n", 0) if _OBS_SALV.get("bonus") is not None else 0,
+        "salvager_bonus_now": salvager_bonus(),       # for the checkbox labels, ticked or not
         "odds_source": model["source"], "odds_label": model["label"],
         "observed_n": model["n"], "observed_weight": round(model["w"], 3), "prior_strength": PRIOR_STRENGTH,
         "table_source": TABLE_SOURCE, "table_warning": model["warning"],
@@ -567,5 +568,6 @@ def table_json() -> dict:
         return res
     return {"ah_cut": AH_CUT, "min_batch": MIN_BATCH, "max_batch": MAX_BATCH, "req_offset": REQ_OFFSET,
             "salvager_dust_bonus": salvager_bonus(),
+            "salvager_bonus_measured_n": _OBS_SALV.get("bonus_n", 0) if _OBS_SALV.get("bonus") is not None else 0,
             "table_source": TABLE_SOURCE, "table_warning": TABLE_WARNING, "prior_strength": PRIOR_STRENGTH,
             "labels": KIND_LABELS, "kinds": {k: ser(k, v) for k, v in KINDS.items()}}
