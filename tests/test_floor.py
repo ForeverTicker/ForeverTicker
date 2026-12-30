@@ -78,11 +78,20 @@ def test_skills_and_trainers_need_a_recipe_reference():
 def test_disenchant_rows_and_plausibility():
     up = {"disenchants": [[NOW, 14047, [[16204, 3], [16203, 2]]], [NOW, 14047, [[16204, 99]]], [NOW, 1, []]]}
     rows = F.parse(up, NOW)["disenchant"]["rows"]
-    assert rows == [(NOW, 14047, ((16203, 2), (16204, 3)))]
+    assert rows == [(NOW, 14047, ((16203, 2), (16204, 3)), None)]               # older addons: Salvager unknown
     allowed = D.allowed_outcomes("armor", 61)
     assert F.check_disenchant(rows[0], "armor", allowed)
     assert not F.check_disenchant((NOW, 1, ((20725, 1),)), "armor", D.allowed_outcomes("armor", 16))
     assert not F.check_disenchant(rows[0], None, {})
+    # beta.12+: a 4th field says whether the Arcane Salvager was on (0 / 1 / 2); anything else is refused
+    up = {"disenchants": [[NOW, 14047, [[16204, 1]], 1], [NOW, 14047, [[16204, 2]], 0], [NOW, 14047, [[16204, 1]], 7]]}
+    assert [r[3] for r in F.parse(up, NOW)["disenchant"]["rows"]] == [1, 0]
+    # a WoW: Forever-only material (no Classic tier) is accepted, within reason, so the odds can learn it
+    malleable = 999001
+    epic = D.allowed_outcomes("epic", 61)
+    assert F.check_disenchant((NOW, 1, ((20725, 1), (malleable, 3)), 0), "epic", epic, frozenset({malleable}))
+    assert not F.check_disenchant((NOW, 1, ((20725, 1), (malleable, 30)), 0), "epic", epic, frozenset({malleable}))
+    assert not F.check_disenchant((NOW, 1, ((20725, 1), (malleable, 3)), 0), "epic", epic)   # unknown item
 
 
 def test_dedupe_is_stable_and_install_specific():

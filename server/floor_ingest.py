@@ -85,7 +85,7 @@ def file_one(conn, row, resolve, items_known, now) -> dict:
             for r in rows:
                 kind_de, band = de_band(conn, r[1])
                 allowed = disenchant.allowed_outcomes(kind_de, band) if kind_de else {}
-                if floor.check_disenchant(r, kind_de, allowed):
+                if floor.check_disenchant(r, kind_de, allowed, forever_de_mats(conn)):
                     keep.append(r)
         elif kind in ("skill", "trainer"):
             for r in rows:
@@ -228,6 +228,19 @@ def de_band(conn, item_id):
     return _de_cache[item_id]
 
 
+_forever_de_mats = None
+
+
+def forever_de_mats(conn):
+    """Enchanting materials in WoW: Forever's catalog that Classic's disenchant tables don't have
+    (Malleable Essence...): accepted from players' disenchants so the odds can learn them."""
+    global _forever_de_mats
+    if _forever_de_mats is None:
+        rows = conn.execute("SELECT item_id FROM game.item WHERE class_id = 7 AND subclass ILIKE '%%enchant%%'").fetchall()
+        _forever_de_mats = frozenset(i for (i,) in rows) - frozenset(disenchant.ITEM_NAMES)
+    return _forever_de_mats
+
+
 def write(conn, kind, upload_id, house, install, rows, latest=None):
     if not rows:
         return
@@ -244,10 +257,12 @@ def write(conn, kind, upload_id, house, install, rows, latest=None):
                         [(upload_id, house, r[2], r[1], r[3], r[4], ts(r[0]), floor.dedupe(install, kind, list(r)))
                          for r in rows])
     elif kind == "disenchant":
-        cur.executemany("""INSERT INTO crowd.disenchant (upload_id, src_item_id, results, at, dedupe)
-                           VALUES (%s, %s, %s, %s, %s) ON CONFLICT (dedupe) DO NOTHING""",
+        # camp (migration 012): whether the Arcane Salvager's bonus was on; not part of the dedupe key
+        cur.executemany("""INSERT INTO crowd.disenchant (upload_id, src_item_id, results, at, dedupe, camp)
+                           VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (dedupe) DO NOTHING""",
                         [(upload_id, r[1], Jsonb([list(m) for m in r[2]]), ts(r[0]),
-                          floor.dedupe(install, kind, [r[0], r[1], [list(m) for m in r[2]]])) for r in rows])
+                          floor.dedupe(install, kind, [r[0], r[1], [list(m) for m in r[2]]]),
+                          r[3] if len(r) > 3 else None) for r in rows])
     elif kind == "skill":
         cur.executemany("""INSERT INTO crowd.skill_color (upload_id, recipe_id, skill, color, at)
                            VALUES (%s, %s, %s, %s, %s)""",

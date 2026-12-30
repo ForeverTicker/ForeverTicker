@@ -59,6 +59,7 @@ local function help()
   print("  |cff38bdf8/ft share on|r / |cff38bdf8off|r  anonymous sharing (the Floor)")
   print("  |cff38bdf8/ft salvager on|r / |cff38bdf8off|r  Arcane Salvager bonus in disenchant values")
   print("  |cff38bdf8/ft minimap|r  show or hide the minimap button")
+  print("  |cff38bdf8/ft salvager|r  whether your disenchants count as with the Arcane Salvager right now")
   print("  |cff38bdf8/ft realm pvp|r / |cff38bdf8pve|r / |cff38bdf8rppvp|r / |cff38bdf8rp|r  your realm type, for the daily price pack")
 end
 
@@ -77,6 +78,18 @@ SlashCmdList["FOREVERTICKER"] = function(msg)
   elseif cmd == "salvager" and (arg == "on" or arg == "off") then
     db.salvager = (arg == "on")
     FT.print("Arcane Salvager bonus " .. (db.salvager and "on" or "off") .. " in disenchant values.")
+  elseif cmd == "salvager" then
+    -- is an Arcane Salvager counted for your disenchants right now, and which camp buffs you have
+    local st = FT.salvagerStatus()
+    FT.print(st and ("Arcane Salvager: on (placed by " .. st.by .. ", " .. math.floor(st.left / 60) .. " min left). "
+      .. "Your disenchants count as with the Salvager.")
+      or "Arcane Salvager: none seen in the last 15 minutes. Your disenchants count as without it.")
+    local buffs = FT.campBuffs()
+    if #buffs > 0 then
+      local t = {}
+      for _, b in ipairs(buffs) do t[#t + 1] = b.name .. " (" .. tostring(b.id) .. ")" end
+      FT.print("Camp buffs on you: " .. table.concat(t, ", "))
+    end
   elseif cmd == "realm" then
     local pick
     for _, rs in ipairs(FT.RULESETS) do if string.lower(rs):gsub("%-", "") == arg:gsub("%-", "") then pick = rs end end

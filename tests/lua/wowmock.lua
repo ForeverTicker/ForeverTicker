@@ -40,6 +40,7 @@ local function newFrame(name)
   f.GetScript = function(self, ev) return self._scripts[ev] end
   f.HookScript = function(self, ev, fn) self._scripts[ev] = fn end
   f.RegisterEvent = function(self, ev) self._events[ev] = true end
+  f.UnregisterEvent = function(self, ev) self._events[ev] = nil end
   f.CreateFontString = function() local x = newFrame(); FRAMES[#FRAMES+1] = x; return x end
   f.CreateTexture = function() return newFrame() end
   f.GetChecked = function(self) return self._checked end

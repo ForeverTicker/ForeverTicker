@@ -14,7 +14,8 @@ Upload format 1 (JSON, UTF-8):
       "app": "2.0.0", "addon": "2.0.0",
       "scans":        [ {"at": <unix>, "items": [[item, min_c, p5_c, qty], ...]} ],
       "trades":       [ [at, "buy"|"sell"|"post", item, qty, unit_c] ],
-      "disenchants":  [ [at, src_item, [[mat_item, qty], ...]] ],
+      "disenchants":  [ [at, src_item, [[mat_item, qty], ...], camp?] ],   -- camp (addon 2.3 beta.12+):
+                      1 Arcane Salvager on, 0 off, 2 unsure; missing from older addons
       "skills":       [ [at, profession, skill, color, recipe_id|0, item_id|0, recipe_name] ],
       "trainers":     [ [at, profession, cost_c, skill_req, recipe_id|0, item_id|0, recipe_name] ],
       "vendors":      [ [at, item, price_c, stack, limited] ],
@@ -142,8 +143,13 @@ def parse(up: dict, now: int) -> dict:
     take("trade", up.get("trades"), clean_trade)
 
     def clean_de(r):
-        if not isinstance(r, list) or len(r) != 3 or not isinstance(r[2], list) or not 1 <= len(r[2]) <= 4:
+        if not isinstance(r, list) or len(r) not in (3, 4) or not isinstance(r[2], list) or not 1 <= len(r[2]) <= 4:
             return None
+        camp = None
+        if len(r) == 4:
+            camp = _int(r[3], 0, 2)
+            if camp is None:
+                return None
         at, src = _when(r[0], now, MAX_AGE_S), _int(r[1], 1, MAX_ITEM)
         mats = []
         for m in r[2]:
@@ -153,7 +159,7 @@ def parse(up: dict, now: int) -> dict:
             if None in (mat, q):
                 return None
             mats.append((mat, q))
-        return None if None in (at, src) else (at, src, tuple(sorted(mats)))
+        return None if None in (at, src) else (at, src, tuple(sorted(mats)), camp)
     take("disenchant", up.get("disenchants"), clean_de)
 
     def clean_skill(r):
@@ -221,9 +227,20 @@ def changed_scan_rows(rows: list[tuple], latest: dict[int, tuple[int, int, int]]
     return [r for item, r in sorted(newest.items()) if latest.get(item) != (r[2], r[3], r[4])]
 
 
-def check_disenchant(row: tuple, kind: str | None, allowed: dict[int, int]) -> bool:
+def check_disenchant(row: tuple, kind: str | None, allowed: dict[int, int], forever_mats=frozenset()) -> bool:
     """A disenchant result is kept only when the source can be disenchanted and every
-    material (and quantity) is one a disenchant of that kind and level can give."""
+    material (and quantity) is one a disenchant of that kind and level can give. Enchanting
+    materials that exist only in WoW: Forever (Malleable Essence...) have no Classic tier to check
+    against: they're accepted in any band, up to 12 a disenchant, so the tables can learn them."""
     if kind is None:
         return False
-    return all(mat in allowed and q <= allowed[mat] for mat, q in row[2])
+    for mat, q in row[2]:
+        if mat in allowed:
+            if q > allowed[mat]:
+                return False
+        elif mat in forever_mats:
+            if q > 12:
+                return False
+        else:
+            return False
+    return True

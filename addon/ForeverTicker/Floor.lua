@@ -237,6 +237,73 @@ local function noteTarget(bag, slot)
   if id then deTarget = { id = id, t = GetTime() } end
 end
 
+-- Arcane Salvager (WoW: Forever): a camp object, 15 minutes, that improves disenchanting within
+-- ~35 yards (the server does it; there may be no buff for it). So each disenchant notes whether one
+-- was placed nearby in the last 15 minutes: by you, by your group (their ForeverTicker tells
+-- yours), or by anyone the combat log shows casting it. 1 = with it, 0 = no Salvager and no camp
+-- buff, 2 = a camp buff but no Salvager seen (a plain Lute, or one placed before you arrived).
+FT.SALVAGER_S = 15 * 60
+FT.CAMP_PREFIX = "FTCamp"
+local salvagerAt, salvagerBy = nil, nil
+local CAMP_WORDS = { "salvager", "lute", "campfire", "camp" }
+
+local function spellName(id)
+  if not id then return nil end
+  if C_Spell and C_Spell.GetSpellName then
+    local ok, n = pcall(C_Spell.GetSpellName, id)
+    if ok and n then return n end
+  end
+  if GetSpellInfo then
+    local ok, n = pcall(GetSpellInfo, id)
+    if ok then return n end
+  end
+  return nil
+end
+
+local function isSalvagerName(n) return type(n) == "string" and n:lower():find("arcane salvager", 1, true) ~= nil end
+
+function FT.noteSalvager(by)
+  salvagerAt, salvagerBy = GetTime(), by or "you"
+end
+
+-- Your own buffs that look like a camp (Lute, Salvager, campfire): names and spell numbers
+function FT.campBuffs()
+  local out = {}
+  for i = 1, 40 do
+    local name, id
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+      local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+      if not ok or not a then break end
+      name, id = a.name, a.spellId
+    elseif UnitBuff then
+      local ok, n, _, _, _, _, _, _, _, sid = pcall(UnitBuff, "player", i)
+      if not ok or not n then break end
+      name, id = n, sid
+    else
+      break
+    end
+    if type(name) == "string" and not (issecretvalue and issecretvalue(name)) then
+      local low = name:lower()
+      for _, w in ipairs(CAMP_WORDS) do
+        if low:find(w, 1, true) then out[#out + 1] = { name = name, id = id }; break end
+      end
+    end
+  end
+  return out
+end
+
+function FT.campCode()
+  if salvagerAt and GetTime() - salvagerAt <= FT.SALVAGER_S then return 1 end
+  local buffs = FT.campBuffs()
+  for _, b in ipairs(buffs) do if isSalvagerName(b.name) then return 1 end end
+  return #buffs > 0 and 2 or 0
+end
+
+function FT.salvagerStatus()
+  local left = salvagerAt and (FT.SALVAGER_S - (GetTime() - salvagerAt)) or nil
+  return (left and left > 0) and { by = salvagerBy, left = left } or nil
+end
+
 local function readDisenchantLoot()
   if not deCast or GetTime() - deCast.t > 6 then deCast = nil return end
   local src, snap = deCast.id, deCast.snap
@@ -261,13 +328,14 @@ local function readDisenchantLoot()
     mats[#mats + 1] = { id, qty }
   end
   if #mats == 0 then return end
-  if src then add("disenchants", { time(), src, mats }) return end
+  local camp = FT.campCode()
+  if src then add("disenchants", { time(), src, mats, camp }) return end
   -- Which item it was: the one gone from the bags. The bag update can land just after the
   -- loot, so look now and once more a moment later.
   local at = time()
   local function try(last)
     local id = vanished(snap)
-    if id then add("disenchants", { at, id, mats }) elseif not last and C_Timer then C_Timer.After(1, function() try(true) end) end
+    if id then add("disenchants", { at, id, mats, camp }) elseif not last and C_Timer then C_Timer.After(1, function() try(true) end) end
   end
   try(not C_Timer)
 end
@@ -541,9 +609,27 @@ function FT.installFloorLoggers()
   for _, ev in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
       "UNIT_SPELLCAST_INTERRUPTED", "LOOT_READY", "LOOT_OPENED", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
       "TRADE_SKILL_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE", "TRAINER_SHOW", "TRAINER_UPDATE", "MERCHANT_SHOW",
-      "MERCHANT_UPDATE", "MERCHANT_CLOSED", "PLAYER_MONEY" }) do
+      "MERCHANT_UPDATE", "MERCHANT_CLOSED", "PLAYER_MONEY", "CHAT_MSG_ADDON", "PLAYER_REGEN_DISABLED",
+      "PLAYER_REGEN_ENABLED" }) do
     pcall(f.RegisterEvent, f, ev)
   end
+  -- the combat log shows nearby players casting the Salvager; listened to only out of combat,
+  -- so it costs nothing in a fight (you can't disenchant in combat anyway)
+  local clog = CreateFrame("Frame")
+  local function listenLog(on)
+    if not CombatLogGetCurrentEventInfo then return end
+    if on then pcall(clog.RegisterEvent, clog, "COMBAT_LOG_EVENT_UNFILTERED")
+    else pcall(clog.UnregisterEvent, clog, "COMBAT_LOG_EVENT_UNFILTERED") end
+  end
+  clog:SetScript("OnEvent", function()
+    local ok, _, sub, _, _, src, _, _, _, _, _, _, sid, sname = pcall(CombatLogGetCurrentEventInfo)
+    if ok and (sub == "SPELL_CAST_SUCCESS" or sub == "SPELL_SUMMON" or sub == "SPELL_CREATE")
+       and (isSalvagerName(sname) or isSalvagerName(spellName(sid))) then
+      FT.noteSalvager(type(src) == "string" and src or "someone nearby")
+    end
+  end)
+  if not (InCombatLockdown and InCombatLockdown()) then listenLog(true) end
+  if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, FT.CAMP_PREFIX) end
   f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     if event == "MERCHANT_SHOW" then
       merchantOpen, lastMoney, vendorPending = true, GetMoney and GetMoney() or 0, {}
@@ -553,6 +639,21 @@ function FT.installFloorLoggers()
     if event:find("^TRADE_SKILL") or event:find("^CRAFT") then
       later("prof", function() pcall(readProfessionWindow) end)     -- your recipes, shared or not
       return
+    end
+    -- the Arcane Salvager: noticed (and told to your group) whether or not you share
+    if event == "PLAYER_REGEN_DISABLED" then listenLog(false) return end
+    if event == "PLAYER_REGEN_ENABLED" then listenLog(true) return end
+    if event == "CHAT_MSG_ADDON" then
+      if a1 == FT.CAMP_PREFIX and a2 == "S" and type(a4) == "string" and not (issecretvalue and issecretvalue(a4))
+         and a4:match("^([^%-]+)") ~= UnitName("player") then
+        FT.noteSalvager(a4:match("^([^%-]+)"))      -- a groupmate's ForeverTicker: "I just placed a Salvager"
+      end
+      return
+    end
+    if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" and isSalvagerName(spellName(a3)) then
+      FT.noteSalvager("you")
+      local chan = (IsInRaid and IsInRaid()) and "RAID" or ((IsInGroup and IsInGroup()) and "PARTY") or nil
+      if chan and C_ChatInfo and C_ChatInfo.SendAddonMessage then pcall(C_ChatInfo.SendAddonMessage, FT.CAMP_PREFIX, "S", chan) end
     end
     if not FT.sharing() then return end
     local ok = pcall(function()

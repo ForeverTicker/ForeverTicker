@@ -210,3 +210,13 @@ def test_disenchant_found_from_bag_change(tmp_path):
 def test_daily_price_pack(tmp_path):
     p, _ = run("scenario_pack.lua", tmp_path, with_data=False)
     assert p.returncode == 0, p.stderr + p.stdout
+
+
+def test_soulbound_items_not_valued_at_ah_prices(tmp_path):
+    p, _ = run("scenario_bound.lua", tmp_path)
+    assert p.returncode == 0, p.stderr + p.stdout
+
+
+def test_arcane_salvager_on_each_disenchant(tmp_path):
+    p, _ = run("scenario_salvager.lua", tmp_path)
+    assert p.returncode == 0, p.stderr + p.stdout

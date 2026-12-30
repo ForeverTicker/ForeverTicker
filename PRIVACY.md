@@ -23,7 +23,7 @@ When it is on, the companion uploads these, and only these:
 | AH prices you scan | Item ID, lowest price, typical (5th-cheapest) price, quantity listed, scan time | Newer prices between Blizzard's hourly snapshots: shown under **ForeverTicker** on the site and in the addon until Blizzard's next snapshot replaces them. Every scan is checked against Blizzard's data first, and big price moves need two players' scans to agree. Averages, trends and craft costs stay on Blizzard's data. |
 | Your AH buys, sales and posts | Buy / sell / post, item ID, quantity, price per unit, total, 5% AH cut, amount received, time | Real sale prices and the "sold per day" sell rate: profit after the AH cut, slow-seller warnings, and how many crafts the leveling guide expects you can resell. |
 | Items you sell to vendors | Item ID, quantity, vendor sell price per unit, time | The **vendor rate**: units of each item vendored per day on a realm, next to the AH sell rate. Shows supply leaving the game, which items aren't worth posting, and confirms WoW Forever vendor prices. |
-| Disenchant results | Disenchanted item ID, materials received and quantities, time | Real WoW Forever disenchant odds, replacing the Classic stand-in odds. |
+| Disenchant results | Disenchanted item ID, materials received and quantities, time, and whether an Arcane Salvager was in use (yes / no / unsure) | Real WoW Forever disenchant odds, replacing the Classic stand-in odds, and the Salvager's real bonus. |
 | Recipe colors at your skill | Profession, your skill number, recipe name, output item ID, color, time | Skill-up ranges for the leveling guide (Blizzard doesn't publish them for WoW Forever). |
 | Trainer windows | Profession, recipe name, skill needed, training cost, time | Which recipes are trainer-taught and their fees. |
 | Vendor windows | Item ID, price, stack size, limited-stock flag, time | Which reagents vendors sell and for how much. |
@@ -32,6 +32,8 @@ When it is on, the companion uploads these, and only these:
 Every upload also includes the realm/faction ID (prices differ by realm) and the app's and addon's version numbers.
 
 **Never sent or stored:** character, guild or account names, BattleTag, gold balance, inventory or bank, chat, your location in the world, NPC or player names, Windows username or paths, or your IP address.
+
+**Arcane Salvager:** when you place a Salvager while in a party or raid, your addon tells your group's ForeverTicker addons (an in-game addon message holding only "a Salvager was placed"), so their disenchants count as with it too. To notice Salvagers placed by others, the addon reads the game's combat log for that one spell while you're out of combat, and your own buffs for a camp (Lute, Salvager). Nothing from the combat log or your buffs is stored or sent, only the yes / no / unsure on each disenchant result, when sharing is on.
 
 **Guild price answers (off by default, `guildAsk`):** when switched on in `/ft` settings and a guildie asks an item's price in guild chat, the addon shows you a ready answer in a pop-up. Nothing is sent unless you click **Reply in guild**; then your answer goes to guild chat as your own message, and your addon tells guildmates' ForeverTicker addons the item was answered (an in-game addon message to your guild holding only the item ID), so their pop-ups close. Guild chat is read only inside the game to spot the question; none of it is stored, uploaded or sent anywhere.
 

@@ -98,3 +98,19 @@ def test_legacy_steps_on_the_tailoring_example():
     for (lo, hi), part, own in steps:
         assert own <= part + 1 or own > 0          # each step is priced; planned-for-the-step is a real route
     assert A.slice_cost({"brackets": [{"from_skill": 1, "to_skill": 11, "est_raw_c": 100}]}, 6, 300) == 50
+
+
+def test_disenchant_compare_by_hand():
+    band = (56, 60, [(16204, 0.75, 1, 2), (16203, 0.20, 1, 2), (14344, 0.05, 1, 1)])
+    events = [("armor", 58, [(16204, 1)]), ("armor", 58, [(16204, 2)]), ("armor", 57, [(16204, 1)]),
+              ("armor", 59, [(16203, 2)]), ("armor", 30, [(1, 1)])]            # the last has no band: left out
+    comp = A.de_compare(events, lambda k, lvl: band if 56 <= lvl <= 60 else None)
+    sv = comp["_salvager"]
+    # dust: 1+2+1 made vs 1.5 x 3 base; essence: 2 vs 1.5 -> 6 / 6.0 = +0%; none over the max of 2
+    assert sv["events"] == 4 and sv["units"] == 6 and sv["bonus"] == pytest.approx(0) and sv["over_max"] == 0
+    assert A.salvager_estimate([("armor", 58, [(16204, 3)])], lambda k, l: band)["over_share"] == 1.0
+    b = comp[("armor", 56, 60)]
+    assert b["n"] == 4
+    seen, qty, prob, mq = b["mats"][16204]
+    assert seen == 0.75 and qty == pytest.approx(4 / 3) and prob == 0.75 and mq == 1.5
+    assert b["mats"][14344][:2] == (0.0, 0.0)                                   # never seen, in the tables

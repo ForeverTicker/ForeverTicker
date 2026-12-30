@@ -407,13 +407,23 @@ end, function(f)
   local th = FT.theme()
   f.tips:SetText(FT.homeTip())
   -- bags
-  local total, n = 0, 0
+  -- what the bags are worth: AH price after the cut, but a soulbound item (a bind-on-equip piece
+  -- once worn) can't be sold there, so it counts at what you'd really get: vendor, or disenchanting
+  -- when you're an enchanter and it's a near-sure win
+  local total, n, nb = 0, 0, 0
+  local noDE = not (FT.char().profs and FT.char().profs.Enchanting)
   for _, it in ipairs(FT.bagItems()) do
-    local p = FT.marketPrice(it.id)
-    if p then total = total + p * (it.count or 1) * (1 - FT.AH_CUT); n = n + 1 end
+    if it.bound then
+      local _, v = FT.bestUse(it.id, true, noDE)
+      if v and v > 0 then total = total + v * (it.count or 1); nb = nb + 1 end
+    else
+      local p = FT.marketPrice(it.id)
+      if p then total = total + p * (it.count or 1) * (1 - FT.AH_CUT); n = n + 1 end
+    end
   end
   f.bags.big:SetText(FT.fmtShort(total))
-  f.bags.body:SetText(hx("muted") .. n .. " items you could sell on the AH, after the 5% cut|r")
+  f.bags.body:SetText(hx("muted") .. n .. " to sell on the AH (after the 5% cut)"
+    .. (nb > 0 and (", " .. nb .. " soulbound at vendor or disenchant value") or "") .. "|r")
   -- realm prices
   local d = FT.data()
   if d then
@@ -1079,11 +1089,11 @@ end, function(f)
   for _, it in ipairs(FT.bagItems()) do
     local de = FT.deValue(it.id)
     if de then
-      local m = FT.marketPrice(it.id)
+      local m = (not it.bound) and FT.marketPrice(it.id) or nil      -- soulbound: no AH
       local ah = m and math.floor(m * (1 - FT.AH_CUT)) or nil
       local vendor = FT.vendorPrice(it.id)
       -- disenchant only when it's a near-sure win over the vendor or the AH, not just on average
-      local best, bv = FT.bestUse(it.id)
+      local best, bv = FT.bestUse(it.id, it.bound)
       out[#out + 1] = { id = it.id, de = de, ah = ah, vendor = vendor, best = best, bv = bv }
       if best == "Disenchant" then deSum = deSum + de end
       if best == "Sell on AH" then ahSum = ahSum + ah end

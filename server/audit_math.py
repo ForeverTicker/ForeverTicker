@@ -344,6 +344,108 @@ def check_legacy(conn, houses):
     return 0                                   # a comparison, not an error
 
 
+def de_compare(events, model_bands):
+    """Players' real disenchants vs the tables. events: [(kind, ilvl, [(mat, qty), ...])];
+    model_bands(kind, ilvl) -> (lo, hi, [(mat, prob, qmin, qmax)]) or None.
+    Returns {(kind, lo, hi): {"n": events, "mats": {mat: (seen share, avg qty when seen,
+    model prob, model avg qty)}}}: a material the tables don't list has model prob 0."""
+    out = {}
+    for kind, ilvl, results in events:
+        band = model_bands(kind, ilvl)
+        if not band:
+            continue
+        lo, hi, outs = band
+        b = out.setdefault((kind, lo, hi), {"n": 0, "seen": defaultdict(int), "qty": defaultdict(int), "outs": outs})
+        b["n"] += 1
+        for mat, qty in results:
+            b["seen"][mat] += 1
+            b["qty"][mat] += qty
+    final = {"_salvager": salvager_estimate(events, model_bands)}
+    for key, b in out.items():
+        mats = {}
+        model = {m: (p, (q1 + q2) / 2.0) for m, p, q1, q2 in b["outs"]}
+        for mat in set(b["seen"]) | set(model):
+            n = b["seen"].get(mat, 0)
+            mats[mat] = (n / b["n"], (b["qty"][mat] / n) if n else 0.0, *model.get(mat, (0.0, 0.0)))
+        final[key] = {"n": b["n"], "mats": mats}
+    return final
+
+
+def salvager_estimate(events, model_bands, mats=None):
+    """With the Arcane Salvager on: how much more dust and essence than the base tables, and how
+    often a disenchant gave more than the table's maximum (a sure sign of a proc; a lower bound,
+    since a proc from 1 to 2 still looks normal). Per material seen: compared with the table's
+    average quantity for that material in that band.
+    Returns {"events", "units", "base_units", "bonus", "over_max", "over_share", "hist": {qty: count}}."""
+    import disenchant as D
+    mats = mats or D.SALVAGER_IDS
+    n = units = base = over = 0
+    hist = defaultdict(int)
+    for kind, ilvl, results in events:
+        band = model_bands(kind, ilvl)
+        if not band:
+            continue
+        table = {m: (q1, q2) for m, _p, q1, q2 in band[2]}
+        for mat, qty in results:
+            if mat not in mats or mat not in table:
+                continue
+            q1, q2 = table[mat]
+            n += 1
+            units += qty
+            base += (q1 + q2) / 2.0
+            over += qty > q2
+            hist[qty] += 1
+    return {"events": n, "units": units, "base_units": base, "bonus": (units / base - 1) if base else None,
+            "over_max": over, "over_share": (over / n) if n else None, "hist": dict(hist)}
+
+
+def check_disenchant(conn):
+    import disenchant as D
+    try:
+        rows = conn.execute(
+            "SELECT d.src_item_id, d.results, i.item_level, i.quality, i.class_id, i.meta, d.camp "
+            "FROM crowd.disenchant d JOIN game.item i ON i.item_id = d.src_item_id").fetchall()
+    except Exception:                                   # before migration 012: no camp column yet
+        conn.rollback()
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        rows = [r + (None,) for r in conn.execute(
+            "SELECT d.src_item_id, d.results, i.item_level, i.quality, i.class_id, i.meta "
+            "FROM crowd.disenchant d JOIN game.item i ON i.item_id = d.src_item_id").fetchall()]
+    names = dict(conn.execute("SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)",
+                              (list(D.ALL_MAT_IDS) + [m for r in rows for m, _ in r[1]],)).fetchall())
+    groups = {0: [], 1: [], 2: [], None: []}
+    unclassified = 0
+    for src, results, ilvl, q, cls, meta, camp in rows:
+        kind, _ = D.classify({"item_level": ilvl, "quality": q, "class_id": cls, "meta": meta})
+        if not kind:
+            unclassified += 1
+            continue
+        groups[camp if camp in groups else None].append((kind, int(ilvl), [(int(m), int(n)) for m, n in results]))
+    print(f"\n5. DISENCHANT  {len(rows)} real disenchants from players"
+          f"{f' ({unclassified} not matched to a table row)' if unclassified else ''}:  "
+          f"{len(groups[0])} without the Arcane Salvager, {len(groups[1])} with it, {len(groups[2])} unsure, "
+          f"{len(groups[None])} from addons too old to say")
+    for label, evs in (("WITH the Salvager", groups[1]), ("addons too old to say (assume with if you know they were)", groups[None])):
+        sv = salvager_estimate(evs, D.find_band)
+        if sv["events"]:
+            print(f"   Salvager, {label}: dust and essence {sv['units']} made vs {sv['base_units']:.1f} on the base tables "
+                  f"= {sv['bonus']:+.0%}; over the table's max {sv['over_max']} of {sv['events']} ({sv['over_share']:.0%}); "
+                  "quantities " + ", ".join(f"{q}x{c}" for q, c in sorted(sv["hist"].items())))
+    for label, evs in (("WITHOUT the Salvager: the base tables", groups[0]), ("addons too old to say", groups[None])):
+        comp = de_compare(evs, D.find_band)
+        comp.pop("_salvager", None)
+        if not comp:
+            continue
+        print(f"   {label}, per band: material  seen (tables)  avg qty when seen (tables)   * = differs a lot")
+        for (kind, lo, hi), b in sorted(comp.items()):
+            print(f"   {D.KIND_LABELS[kind]} item level {lo}-{hi}: {b['n']} disenchants")
+            for mat, (seen, qty, prob, mq) in sorted(b["mats"].items(), key=lambda x: -max(x[1][0], x[1][2])):
+                flag = "*" if (b["n"] >= 10 and (abs(seen - prob) > 0.15 or (seen and prob and abs(qty - mq) > 0.75))) \
+                    or (seen and not prob) else " "
+                print(f"    {flag} {names.get(mat, mat)!s:<26} {seen:>5.0%} ({prob:>4.0%})   {qty:>4.2f} ({mq:.2f})")
+    return 0
+
+
 def check_leveling(conn, houses):
     import leveling as L
     worst, total, found, variants = [], 0, 0, []
@@ -382,7 +484,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--houses", default="113", help="houses for the leveling check: 'all' or 113,114,...")
     ap.add_argument("--sample", type=int, default=400, help="market values to re-check")
-    ap.add_argument("--skip", default="", help="comma list of checks to skip: market,crafts,leveling,legacy")
+    ap.add_argument("--skip", default="", help="comma list of checks to skip: market,crafts,leveling,legacy,disenchant")
     a = ap.parse_args()
     skip = set(filter(None, a.skip.split(",")))
     with psycopg.connect(DSN) as conn:
@@ -398,6 +500,8 @@ def main() -> int:
             problems += check_leveling(conn, houses)
         if "legacy" not in skip:
             check_legacy(conn, houses)
+        if "disenchant" not in skip:
+            check_disenchant(conn)
         conn.rollback()
     print(f"\n{'ALL CHECKS MATCH' if problems == 0 else f'{problems} things to look at'}")
     return 0

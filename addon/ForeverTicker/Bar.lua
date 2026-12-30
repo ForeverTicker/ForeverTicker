@@ -100,7 +100,7 @@ local function ahLines()
   -- what in your bags is worth posting (AH value well above vendor)
   local post = {}
   for _, it in ipairs(FT.bagItems()) do
-    local m = FT.marketPrice(it.id)
+    local m = (not it.bound) and FT.marketPrice(it.id) or nil      -- soulbound items can't be posted
     local v = FT.vendorPrice(it.id) or 0
     if m and m * (1 - FT.AH_CUT) > v * 1.5 + 100 then
       post[#post + 1] = { id = it.id, n = it.count or 1, total = m * (it.count or 1) }

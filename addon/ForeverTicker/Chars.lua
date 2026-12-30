@@ -249,15 +249,20 @@ function FT.bagItems()
   if not numSlots then return out end
   for bag = 0, 4 do
     for slot = 1, (numSlots(bag) or 0) do
-      local id, count, link
+      local id, count, link, bound
       if C_Container and C_Container.GetContainerItemInfo then
         local info = C_Container.GetContainerItemInfo(bag, slot)
-        if info then id, count, link = info.itemID, info.stackCount, info.hyperlink end
+        if info then id, count, link, bound = info.itemID, info.stackCount, info.hyperlink, info.isBound end
       elseif GetContainerItemInfo then
         local _, c, _, _, _, _, l, _, _, i = GetContainerItemInfo(bag, slot)
         id, count, link = i or FT.itemIdFromLink(l), c, l
       end
-      if id then out[#out + 1] = { id = id, count = count or 1, link = link, bag = bag, slot = slot } end
+      -- soulbound (a bind-on-equip item once worn, quest rewards...): can't go on the AH
+      if id and bound == nil and C_Item and C_Item.IsBound and ItemLocation and ItemLocation.CreateFromBagAndSlot then
+        local ok, b = pcall(function() return C_Item.IsBound(ItemLocation:CreateFromBagAndSlot(bag, slot)) end)
+        if ok then bound = b end
+      end
+      if id then out[#out + 1] = { id = id, count = count or 1, link = link, bag = bag, slot = slot, bound = bound and true or false } end
     end
   end
   return out

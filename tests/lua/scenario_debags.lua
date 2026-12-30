@@ -44,4 +44,6 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid3", 13262)
 bags[0][1], bags[0][3] = nil, nil
 fire("LOOT_READY"); runTimers()
 assert(#db.floor.disenchants == 2, "ambiguous: not logged")
+
+assert(db.floor.disenchants[1][4] == 0, "no Salvager, no camp buff: counted as without it")
 print("ok")

@@ -688,6 +688,7 @@ def de_mat_prices(conn, house_id: int, item_ids) -> dict[int, tuple[int, int]]:
 
 def item_disenchant_block(conn, house_id: int, item: dict, buy_c: int, craft_c: int = 0,
                           batch: int = _disenchant.MIN_BATCH, salvager: bool = False) -> dict:
+    _disenchant.refresh_observations(conn)
     kind, reason = _disenchant.classify(item)
     if not kind:
         return {"can_de": False, "reason": reason, "ilvl": item.get("item_level")}
@@ -845,6 +846,7 @@ def addon_text(house_id: int) -> str:
             hist, hist_start = _addon_history(conn, house_id, items)
             snapshot = conn.execute("SELECT max(taken_at) FROM market.snapshot WHERE house_id = %s",
                                     (house_id,)).fetchone()[0]
+            _disenchant.refresh_observations(conn)
             return addondata.build(house_id, HOUSES[house_id], updated, items, _disenchant.table_json(),
                                    names=names, recipes=recipes, hist=hist, hist_start=hist_start,
                                    snapshot=snapshot, routes=_addon_routes(conn, house_id, recipes))
@@ -906,6 +908,8 @@ async def floor_upload(request: Request):
 @app.get("/api/disenchant/table")
 def disenchant_table():
     """The odds and quantities used, per kind and item-level band."""
+    with db() as conn:
+        _disenchant.refresh_observations(conn)
     return _disenchant.table_json()
 
 
@@ -947,6 +951,7 @@ def disenchant_deals(house_id: int, quality: int = Query(2, ge=2, le=3), type: s
                 WHERE l.house_id = %s AND l.qty > 0 AND i.quality = %s AND i.class_id IN (2, 4)
                   AND """ + ("coalesce((i.meta->>'required_level')::int, 0)" if level_by == "req" else "i.item_level")
                 + " BETWEEN %s AND %s", (house_id, quality, min_ilvl, max_ilvl))
+            _disenchant.refresh_observations(conn)
             bands, out = {}, []
             for it in items:
                 kind, _ = _disenchant.classify(it)
@@ -1008,6 +1013,7 @@ def disenchant_craft(house_id: int, per_bracket: int = Query(10, ge=1, le=50), s
                   AND NOT coalesce((c.mats->>'cooldown')::boolean, false)
                   AND coalesce(jsonb_array_length(c.mats->'farm'), 0) = 0""", (house_id,))
             now = _now_all(conn, house_id)
+            _disenchant.refresh_observations(conn)
             best, unpriced, losing = {}, 0, 0
             mat_ids = set()
             for it in items:
@@ -1070,6 +1076,7 @@ def disenchant_calc(house_id: int, kind: str = Query("armor"), ilvl: int = Query
     if not _disenchant.find_band(kind, ilvl):
         raise HTTPException(400, f"No disenchant table row for {kind} item level {ilvl}")
     with db() as conn:
+        _disenchant.refresh_observations(conn)
         prices = de_mat_prices(conn, house_id, _disenchant.model_mat_ids(kind, ilvl))
     res = _disenchant.evaluate(kind, ilvl, prices, batch=batch, cost_per_item_c=cost_c, salvager=salvager)
     res["can_de"] = True

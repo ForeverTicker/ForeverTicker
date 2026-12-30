@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import bisect
 import math
+import time
 import random
 from typing import Any
 
@@ -221,8 +222,63 @@ def mat_name(iid: int) -> str:
     return ITEM_NAMES.get(iid) or (_OBS.get("names") or {}).get(iid) or f"#{iid}"
 
 
+OBS_SQL = """
+    SELECT d.src_item_id, d.results, u.install_id::text, i.item_level, i.quality, i.class_id, i.meta
+    FROM crowd.disenchant d
+    JOIN crowd.upload u USING (upload_id)
+    JOIN game.item i ON i.item_id = d.src_item_id
+    WHERE d.at > now() - make_interval(days => %s) AND d.camp = 0"""
+
+
+def load_observations(rows, names: dict[int, str] | None = None) -> dict[str, Any]:
+    """Players' logged disenchants -> the per-band observations band_model() blends in.
+    rows: (src_item_id, results [[mat, qty], ...], install_id, item_level, quality, class_id, meta).
+    Only results logged WITHOUT the Arcane Salvager belong here (its bonus isn't the base odds);
+    each install counts for at most MAX_EVENTS_PER_CONTRIBUTOR results per band."""
+    bands: dict[tuple[str, int], dict[str, Any]] = {}
+    per: dict[tuple[str, int, str], int] = {}
+    forever, unclassified, rejected, total = set(), 0, 0, 0
+    for src, results, install, ilvl, q, cls, meta in rows:
+        kind, _ = classify({"item_level": ilvl, "quality": q, "class_id": cls, "meta": meta or {}})
+        if not kind:
+            unclassified += 1
+            continue
+        band = find_band(kind, int(ilvl))
+        ev = tuple(sorted((int(m), int(n)) for m, n in (results or [])))
+        fmats = {m for m, _ in ev if m not in ITEM_NAMES}
+        if not band or not plausible_event(kind, band[0], list(ev), fmats):
+            rejected += 1
+            continue
+        key = (kind, band[0])
+        if per.get(key + (install,), 0) >= MAX_EVENTS_PER_CONTRIBUTOR:
+            continue
+        per[key + (install,)] = per.get(key + (install,), 0) + 1
+        b = bands.setdefault(key, {"n": 0, "events": {}})
+        b["n"] += 1
+        b["events"][ev] = b["events"].get(ev, 0) + 1
+        forever |= fmats
+        total += 1
+    return {"bands": bands, "events_total": total, "unclassified": unclassified, "rejected": rejected,
+            "forever_mats": forever, "names": {m: n for m, n in (names or {}).items() if m in forever}}
+
+
 def refresh_observations(conn=None, max_age_s: int = OBS_TTL_S, force: bool = False) -> None:
-    """Logged Forever disenchants arrive with the Floor addon; until then there are none."""
+    """Reload players' disenchant results from the database at most every max_age_s seconds.
+    Any error (no table yet, no permission) leaves the last good set, or none: Classic odds."""
+    if conn is None or (not force and time.time() - _OBS["at"] < max_age_s):
+        return None
+    try:
+        rows = conn.execute(OBS_SQL, (OBS_MAX_AGE_DAYS,)).fetchall()
+        mats = {m for r in rows for m, _ in (r[1] or []) if m not in ITEM_NAMES}
+        names = dict(conn.execute("SELECT item_id, name FROM game.item WHERE item_id = ANY(%s)",
+                                  (list(mats),)).fetchall()) if mats else {}
+        _OBS.update(load_observations(rows, names))
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+    _OBS["at"] = time.time()
     return None
 
 
@@ -440,10 +496,17 @@ def table_json() -> dict:
         for lo, hi, outs in bs:
             m = band_model(kind, lo)
             rl, rh = req_band(lo, hi)
+            if m["n"]:
+                # players' results blended in: per material, how often it drops and its range, so
+                # Forever's own materials (Malleable Essence...) reach the addon and the calculator
+                outcomes = [{"item_id": i, "name": mat_name(i), "prob": round(r["p"], 4),
+                             "qty_min": int(r["qmin"]), "qty_max": int(r["qmax"])}
+                            for i, r in sorted(_material_rows(m).items()) if r["p"] > 0]
+            else:
+                outcomes = [{"item_id": i, "name": ITEM_NAMES[i], "prob": p, "qty_min": a, "qty_max": b}
+                            for i, p, a, b in outs]
             res.append({"ilvl_min": lo, "ilvl_max": hi, "req_min": rl, "req_max": rh,
-                        "observed_n": m["n"], "odds_source": m["source"],
-                        "outcomes": [{"item_id": i, "name": ITEM_NAMES[i], "prob": p, "qty_min": a, "qty_max": b}
-                                     for i, p, a, b in outs]})
+                        "observed_n": m["n"], "odds_source": m["source"], "outcomes": outcomes})
         return res
     return {"ah_cut": AH_CUT, "min_batch": MIN_BATCH, "max_batch": MAX_BATCH, "req_offset": REQ_OFFSET,
             "salvager_dust_bonus": SALVAGER_DUST_BONUS,

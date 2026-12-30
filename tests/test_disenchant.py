@@ -62,3 +62,24 @@ def test_required_level_bands():
     assert D.req_band(61, 65) == (56, 60)
     t = D.table_json()["kinds"]["armor"]
     assert any(b["req_min"] == 56 and b["ilvl_min"] == 61 for b in t)
+
+
+def test_players_results_blend_into_the_odds():
+    import disenchant as D
+    malleable = 999001
+    rows = [(1, [[20725, 1], [malleable, 2]], "a", 70, 4, 4, {"inventory_type": "CHEST"})] * 30 \
+        + [(2, [[16204, 99]], "b", 58, 2, 4, {"inventory_type": "CHEST"})]           # impossible: dropped
+    obs = D.load_observations(rows, {malleable: "Malleable Essence"})
+    band = D.find_band("epic", 70)
+    b = obs["bands"][("epic", band[0])]
+    assert b["n"] == D.MAX_EVENTS_PER_CONTRIBUTOR            # one install counts for at most 25 per band
+    assert obs["rejected"] == 1 and obs["forever_mats"] == {malleable}
+    keep = dict(D._OBS)
+    try:
+        D._OBS.update(obs)
+        m = D.band_model("epic", 70)
+        assert m["n"] == 25 and m["source"] == "blended"
+        assert malleable in D.model_mat_ids("epic", 70)       # Forever's own material is priced and valued
+        assert D.mat_name(malleable) == "Malleable Essence"
+    finally:
+        D._OBS.clear(); D._OBS.update(keep)

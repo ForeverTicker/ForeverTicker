@@ -358,8 +358,10 @@ CREATE TABLE crowd.disenchant (
     src_item_id INTEGER     NOT NULL,
     results     JSONB       NOT NULL,            -- [[mat_item_id, qty], ...]
     at          TIMESTAMPTZ NOT NULL,
-    dedupe      TEXT        NOT NULL UNIQUE
+    dedupe      TEXT        NOT NULL UNIQUE,
+    camp        SMALLINT    CHECK (camp IN (0, 1, 2))   -- Arcane Salvager: 1 on, 0 off, 2 unsure, NULL unknown (012)
 );
+GRANT SELECT ON crowd.disenchant TO ftweb;
 
 -- Opt-in link between a Discord account and an addon install, so a
 -- contributing player can use the bot. Deleted on /unlink. Never linked to a character.

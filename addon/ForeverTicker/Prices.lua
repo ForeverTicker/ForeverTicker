@@ -222,9 +222,10 @@ end
 -- What to do with an item you have: "Disenchant" only when it beats the best sure thing
 -- (vendor, or the AH after its cut) in FT.DE_SURE of disenchants; else the better of those.
 -- Returns best, its value, the disenchant's chance of beating the alternative.
-function FT.bestUse(id)
-  local de = FT.deValue(id)
-  local m = FT.marketPrice(id)
+-- bound: the item is soulbound (no AH). noDE: this character can't disenchant (no Enchanting).
+function FT.bestUse(id, bound, noDE)
+  local de = (not noDE) and FT.deValue(id) or nil
+  local m = (not bound) and FT.marketPrice(id) or nil
   local ah = m and math.floor(m * (1 - FT.AH_CUT)) or nil
   local vendor = FT.vendorPrice(id)
   local alt, altName = nil, nil
